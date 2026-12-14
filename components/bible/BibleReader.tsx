@@ -10,6 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useBibleAudio } from '../../hooks/useBibleAudio';
 import { useChapterMetadata } from '../../hooks/useChapterMetadata';
 import { useUserProgress } from '../../hooks/useUserProgress';
+import { subscribePortugueseVoices, stopSpeech } from '../../utils/speechEngine';
 
 // --- CATEGORIZAÇÃO DIDÁTICA DA BÍBLIA ---
 
@@ -63,35 +64,24 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
     const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
     const [selectedVoice, setSelectedVoice] = useState<string>('');
     const [playbackRate, setPlaybackRate] = useState(1);
-    const { isPlaying, togglePlay, currentVerseIndex, setCurrentVerseIndex } = useBibleAudio(verses, book, chapter, playbackRate, selectedVoice, voices);
+    const { isPlaying, togglePlay, currentVerseIndex, seekToVerse } = useBibleAudio(verses, book, chapter, playbackRate, selectedVoice, voices);
     
     const isRead = userProgress?.chapters_read?.includes(chapterKey);
     const isLocked = !isRead && readingTimer > 0;
 
     useEffect(() => {
-        const load = () => {
-            const v = window.speechSynthesis.getVoices().filter(voice => voice.lang.includes('pt'));
+        const unsubscribe = subscribePortugueseVoices((v) => {
             setVoices(v);
-            if(v.length > 0 && !selectedVoice) setSelectedVoice(v[0].name);
+            setSelectedVoice((prev) => {
+                if (prev && v.some((voice) => voice.name === prev)) return prev;
+                return v.length > 0 ? v[0].name : '';
+            });
+        });
+        return () => {
+            unsubscribe();
+            stopSpeech();
         };
-        load();
-        window.speechSynthesis.onvoiceschanged = load;
-        return () => window.speechSynthesis.cancel();
     }, []);
-
-    // Efeito para reiniciar áudio se mudar voz ou velocidade
-    useEffect(() => {
-        if (isPlaying) {
-            window.speechSynthesis.cancel();
-            // Pequeno delay para garantir limpeza
-            setTimeout(() => {
-                // Não reinicia automaticamente aqui para evitar loop infinito,
-                // O usuário deve dar play novamente ou o sistema pode retomar
-                // Mas geralmente resetar para false é mais seguro
-                // setIsPlaying(false); // Removido pois o hook gerencia
-            }, 100);
-        }
-    }, [playbackRate, selectedVoice]);
 
     // Efeito de Reprodução Sequencial (Avança Versículos)
     // Removido: A lógica agora está no hook useBibleAudio
@@ -296,12 +286,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                                             value={currentVerseIndex} 
                                             onChange={(e) => {
                                                 const newIndex = Number(e.target.value);
-                                                setCurrentVerseIndex(newIndex);
-                                                // Se estiver tocando, o useEffect vai reagir e tocar o novo índice automaticamente
-                                                // Se estiver pausado, apenas atualiza o marcador visual
-                                                if(isPlaying) {
-                                                    window.speechSynthesis.cancel();
-                                                }
+                                                seekToVerse(newIndex);
                                             }}
                                             className="flex-1 accent-[#8B0000] h-2 bg-gray-300 dark:bg-gray-600 rounded-lg appearance-none cursor-pointer"
                                         />

@@ -1,8 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { fixBiblePronunciation } from '../utils/ttsHelper';
+import {
+    speakUtterance,
+    stopSpeech,
+    isSpeechSupported
+} from '../utils/speechEngine';
 
 export const useBibleAudio = (
-    verses: { number: number, text: string }[],
+    verses: { number: number; text: string }[],
     book: string,
     chapter: number,
     playbackRate: number,
@@ -13,7 +18,31 @@ export const useBibleAudio = (
     const [currentVerseIndex, setCurrentVerseIndex] = useState(0);
     const wakeLock = useRef<any>(null);
 
-    const requestWakeLock = async () => {
+    const isPlayingRef = useRef(isPlaying);
+    isPlayingRef.current = isPlaying;
+
+    const currentVerseIndexRef = useRef(currentVerseIndex);
+    currentVerseIndexRef.current = currentVerseIndex;
+
+    const versesRef = useRef(verses);
+    versesRef.current = verses;
+
+    const bookRef = useRef(book);
+    bookRef.current = book;
+
+    const chapterRef = useRef(chapter);
+    chapterRef.current = chapter;
+
+    const playbackRateRef = useRef(playbackRate);
+    playbackRateRef.current = playbackRate;
+
+    const selectedVoiceRef = useRef(selectedVoice);
+    selectedVoiceRef.current = selectedVoice;
+
+    const voicesRef = useRef(voices);
+    voicesRef.current = voices;
+
+    const requestWakeLock = useCallback(async () => {
         if ('wakeLock' in navigator) {
             try {
                 wakeLock.current = await (navigator as any).wakeLock.request('screen');
@@ -21,86 +50,146 @@ export const useBibleAudio = (
                 console.error('Wake Lock Error:', err);
             }
         }
-    };
+    }, []);
 
-    const releaseWakeLock = () => {
+    const releaseWakeLock = useCallback(() => {
         if (wakeLock.current) {
-            wakeLock.current.release();
+            try {
+                Promise.resolve(wakeLock.current.release()).catch(() => {});
+            } catch {
+                // noop
+            }
             wakeLock.current = null;
         }
-    };
+    }, []);
 
-    // Efeito de Reprodução Sequencial
-    useEffect(() => {
-        if (isPlaying && verses.length > 0) {
-            window.speechSynthesis.cancel();
-            
-            if (currentVerseIndex >= verses.length) {
-                setIsPlaying(false);
-                setCurrentVerseIndex(0);
-                releaseWakeLock();
-                return;
-            }
+    const stop = useCallback(() => {
+        stopSpeech();
+        isPlayingRef.current = false;
+        setIsPlaying(false);
+        releaseWakeLock();
+    }, [releaseWakeLock]);
 
-            const verse = verses[currentVerseIndex];
-            if (!verse) return;
+    const playVerseAtIndex = useCallback((index: number, interrupt: boolean) => {
+        const list = versesRef.current;
+        if (!isPlayingRef.current || list.length === 0) return;
 
-            // Rola para o versículo atual
-            const activeVerseEl = document.getElementById(`verse-${currentVerseIndex}`);
-            if (activeVerseEl) {
-                const rect = activeVerseEl.getBoundingClientRect();
-                const isVisible = rect.top >= 100 && rect.bottom <= window.innerHeight;
-                if (!isVisible) {
-                    const y = activeVerseEl.getBoundingClientRect().top + window.scrollY - 150;
-                    window.scrollTo({ top: y, behavior: 'smooth' });
-                }
-            }
-
-            const rawText = currentVerseIndex === 0 
-                ? `${book} capítulo ${chapter}. ${verse.text}` 
-                : verse.text;
-            
-            const textToRead = fixBiblePronunciation(rawText);
-            
-            const utter = new SpeechSynthesisUtterance(textToRead);
-            utter.lang = 'pt-BR';
-            utter.rate = playbackRate;
-            const v = voices.find(vo => vo.name === selectedVoice);
-            if (v) utter.voice = v;
-
-            utter.onend = () => {
-                setCurrentVerseIndex(prev => prev + 1);
-            };
-            
-            utter.onerror = (e) => {
-                console.error("Erro no áudio", e);
-                setIsPlaying(false);
-                releaseWakeLock();
-            };
-
-            window.speechSynthesis.speak(utter);
-        }
-    }, [isPlaying, currentVerseIndex, verses, book, chapter, playbackRate, selectedVoice, voices]);
-
-    const togglePlay = () => {
-        if (isPlaying) { 
-            window.speechSynthesis.cancel();
-            setIsPlaying(false); 
+        if (index >= list.length) {
+            stopSpeech();
+            isPlayingRef.current = false;
+            setIsPlaying(false);
+            setCurrentVerseIndex(0);
             releaseWakeLock();
+            return;
+        }
+
+        const safeIndex = Math.max(0, index);
+        const verse = list[safeIndex];
+        if (!verse) {
+            stop();
+            return;
+        }
+
+        // Rola para o versículo atual
+        const activeVerseEl = document.getElementById(`verse-${safeIndex}`);
+        if (activeVerseEl) {
+            const rect = activeVerseEl.getBoundingClientRect();
+            const isVisible = rect.top >= 100 && rect.bottom <= window.innerHeight;
+            if (!isVisible) {
+                const y = activeVerseEl.getBoundingClientRect().top + window.scrollY - 150;
+                window.scrollTo({ top: y, behavior: 'smooth' });
+            }
+        }
+
+        const rawText = safeIndex === 0
+            ? `${bookRef.current} capítulo ${chapterRef.current}. ${verse.text}`
+            : verse.text;
+
+        const textToRead = fixBiblePronunciation(rawText);
+        const chosenVoice = voicesRef.current.find((vo) => vo.name === selectedVoiceRef.current) || null;
+
+        speakUtterance({
+            text: textToRead,
+            rate: playbackRateRef.current,
+            voice: chosenVoice,
+            interrupt,
+            onEnd: () => {
+                if (!isPlayingRef.current) return;
+                const nextIndex = safeIndex + 1;
+                if (nextIndex >= versesRef.current.length) {
+                    stopSpeech();
+                    isPlayingRef.current = false;
+                    setIsPlaying(false);
+                    setCurrentVerseIndex(0);
+                    releaseWakeLock();
+                } else {
+                    currentVerseIndexRef.current = nextIndex;
+                    setCurrentVerseIndex(nextIndex);
+                    playVerseAtIndex(nextIndex, false);
+                }
+            },
+            onError: (e) => {
+                console.error('Erro no áudio', e);
+                isPlayingRef.current = false;
+                setIsPlaying(false);
+                releaseWakeLock();
+            }
+        });
+    }, [releaseWakeLock, stop]);
+
+    // Reinicia se mudar velocidade ou voz enquanto estiver tocando
+    const isInitialMountRef = useRef(true);
+    useEffect(() => {
+        if (isInitialMountRef.current) {
+            isInitialMountRef.current = false;
+            return;
+        }
+        if (isPlayingRef.current && versesRef.current.length > 0) {
+            playVerseAtIndex(currentVerseIndexRef.current, true);
+        }
+    }, [playbackRate, selectedVoice, playVerseAtIndex]);
+
+    const togglePlay = useCallback(() => {
+        if (!isSpeechSupported()) return;
+        if (isPlayingRef.current) {
+            stop();
         } else {
-            if (verses.length === 0) return;
+            if (versesRef.current.length === 0) return;
+            isPlayingRef.current = true;
             setIsPlaying(true);
             requestWakeLock();
+            // Chamada síncrona dentro do toque do usuário (obrigatório no iOS Safari)
+            playVerseAtIndex(currentVerseIndexRef.current, false);
         }
-    };
+    }, [playVerseAtIndex, requestWakeLock, stop]);
+
+    const seekToVerse = useCallback((newIndex: number) => {
+        const list = versesRef.current;
+        if (list.length === 0) return;
+        const clamped = Math.min(Math.max(0, newIndex), list.length - 1);
+        currentVerseIndexRef.current = clamped;
+        setCurrentVerseIndex(clamped);
+        if (isPlayingRef.current) {
+            playVerseAtIndex(clamped, true);
+        }
+    }, [playVerseAtIndex]);
 
     // Reset ao mudar de capítulo
     useEffect(() => {
+        stopSpeech();
+        isPlayingRef.current = false;
+        currentVerseIndexRef.current = 0;
         setCurrentVerseIndex(0);
         setIsPlaying(false);
-        window.speechSynthesis.cancel();
         releaseWakeLock();
-    }, [book, chapter]);
+    }, [book, chapter, releaseWakeLock]);
 
-    return { isPlaying, togglePlay, currentVerseIndex, setCurrentVerseIndex };
+    useEffect(() => {
+        return () => {
+            stopSpeech();
+            releaseWakeLock();
+        };
+    }, [releaseWakeLock]);
+
+    return { isPlaying, togglePlay, currentVerseIndex, setCurrentVerseIndex, seekToVerse };
 };

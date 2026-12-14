@@ -16,6 +16,12 @@ import { format, addDays, differenceInDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { fixBiblePronunciation } from '../../utils/ttsHelper';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  subscribePortugueseVoices,
+  speakUtterance,
+  stopSpeech,
+  isSpeechSupported
+} from '../../utils/speechEngine';
 
 export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigate }: any) {
   const [devotional, setDevotional] = useState<Devotional | null>(null);
@@ -31,31 +37,37 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isAudioLoading, setIsAudioLoading] = useState(false);
   
-  // NATIVA DO NAVEGADOR
+  // NATIVA DO NAVEGADOR (Compatível iOS/Android)
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>('');
 
-  useEffect(() => {
-    const loadVoices = () => {
-      let voices = window.speechSynthesis.getVoices().filter(v => v.lang.startsWith('pt'));
-      if(voices.length === 0) voices = window.speechSynthesis.getVoices(); // Fallback to all if no pt found yet
-      setAvailableVoices(voices);
-      if (voices.length > 0 && !selectedVoiceURI) {
-        // Tenta achar vozes com melhor pronúncia primeiro
-        const bestVoice = voices.find(v => v.name.includes('Google') || v.name.includes('Premium')) || voices[0];
-        setSelectedVoiceURI(bestVoice.voiceURI);
-      }
-    };
-    
-    loadVoices();
-    if (window.speechSynthesis.onvoiceschanged !== undefined) {
-      window.speechSynthesis.onvoiceschanged = loadVoices;
-    }
-  }, []);
-  
-  // NOVA LÓGICA DE ÁUDIO: Controle Indexado
+  // NOVA LÓGICA DE ÁUDIO: Controle Indexado com refs síncronas para iOS Safari
   const [currentChunkIndex, setCurrentChunkIndex] = useState(0);
   const wakeLock = useRef<any>(null);
+
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+  const currentChunkIndexRef = useRef(currentChunkIndex);
+  currentChunkIndexRef.current = currentChunkIndex;
+  const playbackRateRef = useRef(playbackRate);
+  playbackRateRef.current = playbackRate;
+  const availableVoicesRef = useRef(availableVoices);
+  availableVoicesRef.current = availableVoices;
+  const selectedVoiceURIRef = useRef(selectedVoiceURI);
+  selectedVoiceURIRef.current = selectedVoiceURI;
+
+  useEffect(() => {
+    const unsubscribe = subscribePortugueseVoices((voices) => {
+      setAvailableVoices(voices);
+      setSelectedVoiceURI((prev) => {
+        if (prev && voices.some((v) => v.voiceURI === prev)) return prev;
+        return voices.length > 0 ? voices[0].voiceURI : '';
+      });
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   // Função para manter a tela acesa
   const requestWakeLock = async () => {
@@ -71,7 +83,11 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
   // Função para liberar a tela
   const releaseWakeLock = () => {
       if (wakeLock.current) {
-          wakeLock.current.release();
+          try {
+              Promise.resolve(wakeLock.current.release()).catch(() => {});
+          } catch {
+              // noop
+          }
           wakeLock.current = null;
       }
   };
@@ -124,84 +140,100 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
       return chunks;
   }, [devotional]);
 
-  useEffect(() => {
-      let isSubscribed = true;
+  const audioChunksRef = useRef(audioChunks);
+  audioChunksRef.current = audioChunks;
 
-      const playCurrentChunk = async () => {
-          if (!isPlaying || audioChunks.length === 0) return;
-          
-          if (currentChunkIndex >= audioChunks.length) {
-              setIsPlaying(false);
-              setCurrentChunkIndex(0);
-              return;
-          }
+  const playChunkAtIndex = (index: number, interrupt: boolean) => {
+      const list = audioChunksRef.current;
+      if (!isPlayingRef.current || list.length === 0) return;
 
-          const chunkObj = audioChunks[currentChunkIndex];
-          if (!chunkObj || !chunkObj.text.trim()) {
-              setCurrentChunkIndex(prev => prev + 1);
-              return;
-          }
-
-          // Auto-scroll
-          const activeBlock = document.getElementById(chunkObj.blockId);
-          if (activeBlock) {
-              const rect = activeBlock.getBoundingClientRect();
-              const isVisible = rect.top >= 100 && rect.bottom <= window.innerHeight;
-              if (!isVisible) {
-                  const y = activeBlock.getBoundingClientRect().top + window.scrollY - 150;
-                  window.scrollTo({ top: y, behavior: 'smooth' });
-              }
-          }
-
-          window.speechSynthesis.cancel(); // Cancelar qualquer áudio tocando
-
-          const textToRead = fixBiblePronunciation(chunkObj.text);
-          const utterance = new SpeechSynthesisUtterance(textToRead);
-          utterance.lang = 'pt-BR';
-          utterance.rate = playbackRate;
-          
-          const targetVoice = availableVoices.find(v => v.voiceURI === selectedVoiceURI);
-          if (targetVoice) {
-              utterance.voice = targetVoice;
-          }
-
-          utterance.onend = () => {
-              if (!isSubscribed) return;
-              if (currentChunkIndex + 1 >= audioChunks.length) {
-                  releaseWakeLock();
-              }
-              setCurrentChunkIndex(prev => prev + 1);
-          };
-
-          utterance.onerror = (e) => {
-              console.error("Erro reproduzindo Audio", e);
-              if (!isSubscribed || e.error === 'canceled' || e.error === 'interrupted') return;
-              setCurrentChunkIndex(prev => prev + 1); // Pular o falho
-          };
-
-          window.speechSynthesis.speak(utterance);
-      };
-
-      if (isPlaying) {
-          playCurrentChunk();
+      if (index >= list.length) {
+          stopSpeech();
+          isPlayingRef.current = false;
+          setIsPlaying(false);
+          currentChunkIndexRef.current = 0;
+          setCurrentChunkIndex(0);
+          releaseWakeLock();
+          return;
       }
 
-      return () => {
-          isSubscribed = false;
-      };
-  }, [isPlaying, currentChunkIndex, audioChunks, playbackRate, selectedVoiceURI, availableVoices]);
+      const safeIndex = Math.max(0, index);
+      const chunkObj = list[safeIndex];
+      if (!chunkObj || !chunkObj.text.trim()) {
+          const nextIdx = safeIndex + 1;
+          currentChunkIndexRef.current = nextIdx;
+          setCurrentChunkIndex(nextIdx);
+          playChunkAtIndex(nextIdx, false);
+          return;
+      }
+
+      const activeBlock = document.getElementById(chunkObj.blockId);
+      if (activeBlock) {
+          const rect = activeBlock.getBoundingClientRect();
+          const isVisible = rect.top >= 100 && rect.bottom <= window.innerHeight;
+          if (!isVisible) {
+              const y = activeBlock.getBoundingClientRect().top + window.scrollY - 150;
+              window.scrollTo({ top: y, behavior: 'smooth' });
+          }
+      }
+
+      const textToRead = fixBiblePronunciation(chunkObj.text);
+      const targetVoice = availableVoicesRef.current.find(v => v.voiceURI === selectedVoiceURIRef.current) || null;
+
+      speakUtterance({
+          text: textToRead,
+          rate: playbackRateRef.current,
+          voice: targetVoice,
+          interrupt,
+          onEnd: () => {
+              if (!isPlayingRef.current) return;
+              const nextIdx = safeIndex + 1;
+              if (nextIdx >= audioChunksRef.current.length) {
+                  stopSpeech();
+                  isPlayingRef.current = false;
+                  setIsPlaying(false);
+                  currentChunkIndexRef.current = 0;
+                  setCurrentChunkIndex(0);
+                  releaseWakeLock();
+              } else {
+                  currentChunkIndexRef.current = nextIdx;
+                  setCurrentChunkIndex(nextIdx);
+                  playChunkAtIndex(nextIdx, false);
+              }
+          },
+          onError: (e) => {
+              console.error('Erro reproduzindo Audio', e);
+              isPlayingRef.current = false;
+              setIsPlaying(false);
+              releaseWakeLock();
+          }
+      });
+  };
+
+  const isFirstRateRender = useRef(true);
+  useEffect(() => {
+      if (isFirstRateRender.current) {
+          isFirstRateRender.current = false;
+          return;
+      }
+      if (isPlayingRef.current && audioChunksRef.current.length > 0) {
+          playChunkAtIndex(currentChunkIndexRef.current, true);
+      }
+  }, [playbackRate, selectedVoiceURI]);
 
   useEffect(() => {
+      stopSpeech();
+      isPlayingRef.current = false;
+      currentChunkIndexRef.current = 0;
       setCurrentChunkIndex(0);
       setIsPlaying(false);
-      window.speechSynthesis.cancel();
       releaseWakeLock();
-  }, [devotional, selectedVoiceURI]);
+  }, [devotional]);
 
   useEffect(() => {
       // Init e Cleanup
       return () => {
-          window.speechSynthesis.cancel();
+          stopSpeech();
           releaseWakeLock();
       };
   }, []);
@@ -212,9 +244,11 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
 
   const loadDevotional = async () => {
     setDevotional(null);
+    isPlayingRef.current = false;
     setIsPlaying(false);
+    currentChunkIndexRef.current = 0;
     setCurrentChunkIndex(0);
-    window.speechSynthesis.cancel();
+    stopSpeech();
 
     if (isFuture) {
         setLoading(false);
@@ -329,15 +363,19 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
   };
 
   const togglePlay = () => {
-    if(!devotional) return;
-    if (isPlaying) {
-        window.speechSynthesis.cancel();
+    if (!devotional || !isSpeechSupported()) return;
+    if (isPlayingRef.current) {
+        stopSpeech();
+        isPlayingRef.current = false;
         setIsPlaying(false);
         releaseWakeLock();
     } else {
-        if (audioChunks.length === 0) return;
+        if (audioChunksRef.current.length === 0) return;
+        isPlayingRef.current = true;
         setIsPlaying(true);
         requestWakeLock();
+        // Disparo síncrono no clique para destravar áudio no iOS Safari
+        playChunkAtIndex(currentChunkIndexRef.current, false);
     }
   };
 
@@ -488,8 +526,11 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                               value={currentChunkIndex} 
                               onChange={(e) => {
                                   const newIndex = Number(e.target.value);
+                                  currentChunkIndexRef.current = newIndex;
                                   setCurrentChunkIndex(newIndex);
-                                  if(isPlaying) window.speechSynthesis.cancel();
+                                  if (isPlayingRef.current) {
+                                      playChunkAtIndex(newIndex, true);
+                                  }
                               }}
                               className="w-full accent-primary h-1.5 bg-gray-200 dark:bg-gray-800 rounded-lg appearance-none cursor-pointer"
                           />

@@ -1,5 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { fixBiblePronunciation } from '../utils/ttsHelper';
+import {
+    speakUtterance,
+    stopSpeech,
+    subscribePortugueseVoices,
+    isSpeechSupported
+} from '../utils/speechEngine';
 
 interface GlobalSentence {
     text: string;
@@ -16,7 +22,31 @@ export function usePanoramaAudio(pages: string[], currentPage: number, onPageCha
     const [currentGlobalIndex, setCurrentGlobalIndex] = useState(0);
     const wakeLock = useRef<any>(null);
 
-    const requestWakeLock = async () => {
+    const isPlayingRef = useRef(isPlaying);
+    isPlayingRef.current = isPlaying;
+
+    const globalSentencesRef = useRef(globalSentences);
+    globalSentencesRef.current = globalSentences;
+
+    const currentGlobalIndexRef = useRef(currentGlobalIndex);
+    currentGlobalIndexRef.current = currentGlobalIndex;
+
+    const currentPageRef = useRef(currentPage);
+    currentPageRef.current = currentPage;
+
+    const onPageChangeRef = useRef(onPageChange);
+    onPageChangeRef.current = onPageChange;
+
+    const playbackRateRef = useRef(playbackRate);
+    playbackRateRef.current = playbackRate;
+
+    const selectedVoiceRef = useRef(selectedVoice);
+    selectedVoiceRef.current = selectedVoice;
+
+    const voicesRef = useRef(voices);
+    voicesRef.current = voices;
+
+    const requestWakeLock = useCallback(async () => {
         if ('wakeLock' in navigator) {
             try {
                 wakeLock.current = await (navigator as any).wakeLock.request('screen');
@@ -24,42 +54,57 @@ export function usePanoramaAudio(pages: string[], currentPage: number, onPageCha
                 console.warn('Wake Lock not available:', err);
             }
         }
-    };
+    }, []);
 
     const releaseWakeLock = useCallback(() => {
         if (wakeLock.current) {
-            wakeLock.current.release();
+            try {
+                Promise.resolve(wakeLock.current.release()).catch(() => {});
+            } catch {
+                // noop
+            }
             wakeLock.current = null;
         }
     }, []);
 
     useEffect(() => {
-        const loadVoices = () => {
-            let ptVoices = window.speechSynthesis.getVoices().filter(v => v.lang.includes('pt'));
-            ptVoices.sort((a, b) => (b.name.includes('Google') || b.name.includes('Neural') ? 1 : -1));
+        const unsubscribe = subscribePortugueseVoices((ptVoices) => {
             setVoices(ptVoices);
-            if (ptVoices.length > 0 && !selectedVoice) setSelectedVoice(ptVoices[0].name);
+            setSelectedVoice((prev) => {
+                if (prev && ptVoices.some((v) => v.name === prev)) return prev;
+                return ptVoices.length > 0 ? ptVoices[0].name : '';
+            });
+        });
+        return () => {
+            unsubscribe();
         };
-        loadVoices();
-        window.speechSynthesis.onvoiceschanged = loadVoices;
-        return () => window.speechSynthesis.cancel();
-    }, [selectedVoice]);
+    }, []);
 
     useEffect(() => {
+        return () => {
+            stopSpeech();
+            releaseWakeLock();
+        };
+    }, [releaseWakeLock]);
+
+    useEffect(() => {
+        stopSpeech();
+        setIsPlaying(false);
+        releaseWakeLock();
+
         if (pages.length > 0) {
-            let accumulatedSentences: GlobalSentence[] = [];
+            const accumulatedSentences: GlobalSentence[] = [];
             pages.forEach((pageText, pageIndex) => {
                 const lines = pageText.split('\n');
                 lines.forEach((line, blockIndex) => {
                     const tr = line.trim();
                     if (tr.length === 0) return;
-                    const tempDiv = document.createElement("div");
+                    const tempDiv = document.createElement('div');
                     tempDiv.innerHTML = line.replace(/__CONTINUATION_MARKER__/g, '. ').replace(/<br>/g, '. ');
-                    let clean = tempDiv.textContent || tempDiv.innerText || "";
-                    
-                    // Limpar tags customizadas antes de dividir em sentenças para evitar que pontos internos quebrem a frase
+                    let clean = tempDiv.textContent || tempDiv.innerText || '';
+
                     // {{Autor | Referência | Comando Oculto}} -> "Autor, Referência"
-                    clean = clean.replace(/\{\{(.*?)\}\}/g, (match, inner) => {
+                    clean = clean.replace(/\{\{(.*?)\}\}/g, (_match, inner) => {
                         const parts = inner.split('|');
                         if (parts.length >= 2) {
                             return `${parts[0].trim()}, ${parts[1].trim()}`;
@@ -67,12 +112,12 @@ export function usePanoramaAudio(pages: string[], currentPage: number, onPageCha
                         return parts[0].trim();
                     });
                     // [[Termo | Explicação]] -> "Termo"
-                    clean = clean.replace(/\[\[(.*?)\|.*?\]\]/g, (match, term) => term.trim());
+                    clean = clean.replace(/\[\[(.*?)\|.*?\]\]/g, (_match, term) => term.trim());
 
                     clean = clean.replace(/\*\*/g, '').replace(/\*/g, '').replace(/#/g, '').trim();
                     if (!clean) return;
                     const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
-                    sentences.forEach(s => {
+                    sentences.forEach((s) => {
                         if (s.trim().length > 0) {
                             accumulatedSentences.push({
                                 text: s.trim(),
@@ -89,99 +134,112 @@ export function usePanoramaAudio(pages: string[], currentPage: number, onPageCha
             setGlobalSentences([]);
             setCurrentGlobalIndex(0);
         }
-    }, [pages]);
+    }, [pages, releaseWakeLock]);
 
     const stop = useCallback(() => {
-        window.speechSynthesis.cancel();
+        stopSpeech();
+        isPlayingRef.current = false;
         setIsPlaying(false);
         releaseWakeLock();
     }, [releaseWakeLock]);
 
-    const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
+    const playSentenceAtIndex = useCallback((index: number, interrupt: boolean) => {
+        const list = globalSentencesRef.current;
+        if (!isPlayingRef.current || list.length === 0) return;
 
-    const isPlayingRef = useRef(isPlaying);
-    useEffect(() => {
-        isPlayingRef.current = isPlaying;
-    }, [isPlaying]);
-
-    const currentPageRef = useRef(currentPage);
-    useEffect(() => {
-        currentPageRef.current = currentPage;
-    }, [currentPage]);
-
-    const onPageChangeRef = useRef(onPageChange);
-    useEffect(() => {
-        onPageChangeRef.current = onPageChange;
-    }, [onPageChange]);
-
-    useEffect(() => {
-        if (isPlaying && globalSentences.length > 0) {
-            if (utterRef.current) {
-                utterRef.current.onend = null;
-                utterRef.current.onerror = null;
-            }
-            window.speechSynthesis.cancel();
-
-            if (currentGlobalIndex >= globalSentences.length) {
-                setIsPlaying(false);
-                setCurrentGlobalIndex(0);
-                return;
-            }
-
-            const currentSentenceObj = globalSentences[currentGlobalIndex];
-            console.log("[usePanoramaAudio] Playing sentence:", currentGlobalIndex, "Target page Index:", currentSentenceObj.pageIndex, "Current page ref:", currentPageRef.current, "Sentence sample:", currentSentenceObj.text.substring(0, 30));
-
-            if (currentSentenceObj.pageIndex !== undefined && currentSentenceObj.pageIndex !== currentPageRef.current) {
-                console.log("[usePanoramaAudio] Page discrepancy detected. Triggering page change from", currentPageRef.current, "to", currentSentenceObj.pageIndex);
-                onPageChangeRef.current(currentSentenceObj.pageIndex);
-            }
-
-            const text = fixBiblePronunciation(currentSentenceObj.text);
-            const utter = new SpeechSynthesisUtterance(text);
-            utterRef.current = utter; // Prevent garbage collection
-            utter.lang = 'pt-BR';
-            utter.rate = playbackRate;
-            const v = voices.find(vo => vo.name === selectedVoice);
-            if (v) utter.voice = v;
-
-            utter.onend = () => {
-                if (!isPlayingRef.current) return; // Don't increment if paused
-                if (currentGlobalIndex + 1 >= globalSentences.length) {
-                    releaseWakeLock();
-                }
-                setCurrentGlobalIndex(prev => prev + 1);
-            };
-            
-            utter.onerror = (e) => {
-                if (e.error === 'canceled' || e.error === 'interrupted') return;
-                console.error("Audio error", e);
-                setIsPlaying(false);
-            }
-
-            window.speechSynthesis.speak(utter);
+        if (index >= list.length) {
+            stopSpeech();
+            isPlayingRef.current = false;
+            setIsPlaying(false);
+            setCurrentGlobalIndex(0);
+            releaseWakeLock();
+            return;
         }
-    }, [isPlaying, currentGlobalIndex, globalSentences, playbackRate, selectedVoice, voices, releaseWakeLock]);
 
-    const togglePlay = () => {
-        if (isPlaying) {
+        const safeIndex = Math.max(0, index);
+        const currentSentenceObj = list[safeIndex];
+        if (!currentSentenceObj) {
+            stop();
+            return;
+        }
+
+        if (currentSentenceObj.pageIndex !== undefined && currentSentenceObj.pageIndex !== currentPageRef.current) {
+            onPageChangeRef.current(currentSentenceObj.pageIndex);
+        }
+
+        const text = fixBiblePronunciation(currentSentenceObj.text);
+        const chosenVoice = voicesRef.current.find((vo) => vo.name === selectedVoiceRef.current) || null;
+
+        speakUtterance({
+            text,
+            rate: playbackRateRef.current,
+            voice: chosenVoice,
+            interrupt,
+            onEnd: () => {
+                if (!isPlayingRef.current) return;
+                const nextIndex = safeIndex + 1;
+                if (nextIndex >= globalSentencesRef.current.length) {
+                    stopSpeech();
+                    isPlayingRef.current = false;
+                    setIsPlaying(false);
+                    setCurrentGlobalIndex(0);
+                    releaseWakeLock();
+                } else {
+                    currentGlobalIndexRef.current = nextIndex;
+                    setCurrentGlobalIndex(nextIndex);
+                    playSentenceAtIndex(nextIndex, false);
+                }
+            },
+            onError: (err) => {
+                console.error('Audio error', err);
+                isPlayingRef.current = false;
+                setIsPlaying(false);
+                releaseWakeLock();
+            }
+        });
+    }, [releaseWakeLock, stop]);
+
+    // Atualiza voz ou velocidade durante reprodução ativa sem perder estado
+    const isInitialMountRef = useRef(true);
+    useEffect(() => {
+        if (isInitialMountRef.current) {
+            isInitialMountRef.current = false;
+            return;
+        }
+        if (isPlayingRef.current && globalSentencesRef.current.length > 0) {
+            playSentenceAtIndex(currentGlobalIndexRef.current, true);
+        }
+    }, [playbackRate, selectedVoice, playSentenceAtIndex]);
+
+    const togglePlay = useCallback(() => {
+        if (!isSpeechSupported()) return;
+        if (isPlayingRef.current) {
             stop();
         } else {
-            if (globalSentences.length === 0) return;
+            if (globalSentencesRef.current.length === 0) return;
+            isPlayingRef.current = true;
             setIsPlaying(true);
             requestWakeLock();
+            // Chamada síncrona dentro do toque para destravar áudio no iPhone (iOS Safari)
+            playSentenceAtIndex(currentGlobalIndexRef.current, false);
         }
-    };
+    }, [playSentenceAtIndex, requestWakeLock, stop]);
 
     const seekAudio = useCallback((percentage: number) => {
-        if (globalSentences.length === 0) return;
-        const newIndex = Math.floor(percentage * globalSentences.length);
-        window.speechSynthesis.cancel();
-        setCurrentGlobalIndex(Math.min(newIndex, globalSentences.length - 1));
-        if (!isPlaying) {
-            setIsPlaying(true);
-            requestWakeLock();
-        }
-    }, [globalSentences.length, isPlaying, requestWakeLock]);
+        const list = globalSentencesRef.current;
+        if (list.length === 0 || !isSpeechSupported()) return;
+        const clampedPct = Math.min(1, Math.max(0, percentage));
+        const newIndex = Math.min(Math.floor(clampedPct * list.length), list.length - 1);
+        const wasPlaying = isPlayingRef.current;
+
+        currentGlobalIndexRef.current = newIndex;
+        setCurrentGlobalIndex(newIndex);
+        isPlayingRef.current = true;
+        setIsPlaying(true);
+        requestWakeLock();
+
+        playSentenceAtIndex(newIndex, wasPlaying);
+    }, [playSentenceAtIndex, requestWakeLock]);
 
     return {
         isPlaying,

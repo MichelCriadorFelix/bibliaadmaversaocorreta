@@ -5,6 +5,14 @@ import { generateContent } from '../../services/geminiService';
 import { generateVerseKey } from '../../constants';
 import { DictionaryEntry, Commentary, ContentReport, Highlight } from '../../types';
 import { Type } from "@google/genai";
+import {
+    subscribePortugueseVoices,
+    speakUtterance,
+    stopSpeech,
+    splitTextIntoSentences,
+    isSpeechSupported
+} from '../../utils/speechEngine';
+import { fixBiblePronunciation } from '../../utils/ttsHelper';
 
 // ==========================================================================================
 // COMPONENTE: VERSE PANEL - EDIÇÃO MAGNUM OPUS (v103.0 - COM HIGHLIGHTS)
@@ -90,6 +98,24 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
   const isOT = OLD_TESTAMENT_BOOKS.includes(book);
   const lang = isOT ? 'hebraico' : 'grego';
 
+  const isPlayingRef = useRef(false);
+  const currentSpeechIdRef = useRef<string | null>(null);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  const selectedVoiceRef = useRef('');
+  const playbackRateRef = useRef(1);
+
+  voicesRef.current = voices;
+  selectedVoiceRef.current = selectedVoice;
+  playbackRateRef.current = playbackRate;
+
+  const stopAllAudio = () => {
+      stopSpeech();
+      isPlayingRef.current = false;
+      currentSpeechIdRef.current = null;
+      setIsPlaying(false);
+      setCurrentSpeechId(null);
+  };
+
   useEffect(() => {
     if (isOpen) {
         setCommentary(null);
@@ -108,9 +134,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
         setShowHighlightOptions(false); // Reset highlight menu
     }
     if (!isOpen) {
-        window.speechSynthesis.cancel();
-        setIsPlaying(false);
-        setCurrentSpeechId(null);
+        stopAllAudio();
     }
   }, [isOpen, verseKey]); 
 
@@ -119,21 +143,29 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
   }, [chatMessages, activeTab]);
 
   useEffect(() => {
-    const loadVoices = () => {
-        const available = window.speechSynthesis.getVoices().filter(v => v.lang.includes('pt'));
+    const unsubscribe = subscribePortugueseVoices((available) => {
         setVoices(available);
-        if(available.length > 0) setSelectedVoice(available[0].name);
+        setSelectedVoice((prev) => {
+            if (prev && available.some((v) => v.name === prev)) return prev;
+            return available.length > 0 ? available[0].name : '';
+        });
+    });
+    return () => {
+        unsubscribe();
+        stopAllAudio();
     };
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
   }, []);
 
+  const isFirstRateRender = useRef(true);
   useEffect(() => {
-    if (isPlaying && activeTab === 'professor') {
-        window.speechSynthesis.cancel();
-        speakText();
+    if (isFirstRateRender.current) {
+        isFirstRateRender.current = false;
+        return;
     }
-  }, [playbackRate]);
+    if (isPlayingRef.current && activeTab === 'professor' && !currentSpeechIdRef.current) {
+        speakText(true);
+    }
+  }, [playbackRate, selectedVoice]);
 
   // --- LÓGICA DE HIGHLIGHT (NOVO) ---
   const handleHighlight = async (colorClass: string) => {
@@ -323,58 +355,84 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
       }
   };
 
-  const speakChatMessage = (text: string, id: string) => {
-      if (isPlaying && currentSpeechId === id) {
-          window.speechSynthesis.cancel();
-          setIsPlaying(false);
-          setCurrentSpeechId(null);
+  const playSentencesSequentially = (
+      sentences: string[],
+      index: number,
+      speechId: string | null,
+      interrupt: boolean
+  ) => {
+      if (!isPlayingRef.current || currentSpeechIdRef.current !== speechId) return;
+      if (index >= sentences.length) {
+          stopAllAudio();
           return;
       }
-      window.speechSynthesis.cancel();
-      const cleanText = text.replace(/\*\*/g, '').replace(/\*/g, '').replace(/#/g, '');
-      const utter = new SpeechSynthesisUtterance(cleanText);
-      utter.lang = 'pt-BR';
-      utter.rate = playbackRate;
-      const voice = voices.find(v => v.name === selectedVoice);
-      if (voice) utter.voice = voice;
-      
-      utter.onstart = () => {
-          setIsPlaying(true);
-          setCurrentSpeechId(id);
-      };
-      
-      utter.onend = () => {
-          setIsPlaying(false);
-          setCurrentSpeechId(null);
-      };
 
-      utter.onerror = () => {
-          setIsPlaying(false);
-          setCurrentSpeechId(null);
-      };
+      const voice = voicesRef.current.find(v => v.name === selectedVoiceRef.current) || null;
+      const sentenceText = fixBiblePronunciation(sentences[index]);
 
-      window.speechSynthesis.speak(utter);
+      speakUtterance({
+          text: sentenceText,
+          rate: playbackRateRef.current,
+          voice,
+          interrupt,
+          onEnd: () => {
+              if (!isPlayingRef.current || currentSpeechIdRef.current !== speechId) return;
+              if (index + 1 >= sentences.length) {
+                  stopAllAudio();
+              } else {
+                  playSentencesSequentially(sentences, index + 1, speechId, false);
+              }
+          },
+          onError: () => {
+              stopAllAudio();
+          }
+      });
   };
 
-  const speakText = () => {
+  const speakChatMessage = (text: string, id: string) => {
+      if (!isSpeechSupported()) {
+          onShowToast('Áudio indisponível neste navegador.', 'error');
+          return;
+      }
+      if (isPlayingRef.current && currentSpeechIdRef.current === id) {
+          stopAllAudio();
+          return;
+      }
+      const sentences = splitTextIntoSentences(text);
+      if (sentences.length === 0) return;
+
+      const wasPlaying = isPlayingRef.current;
+      isPlayingRef.current = true;
+      currentSpeechIdRef.current = id;
+      setIsPlaying(true);
+      setCurrentSpeechId(id);
+
+      playSentencesSequentially(sentences, 0, id, wasPlaying);
+  };
+
+  const speakText = (interruptOverride?: boolean) => {
     if (!commentary || activeTab !== 'professor') return;
-    const cleanText = commentary.commentary_text.replace(/\*\*/g, '').replace(/\*/g, '');
-    const utter = new SpeechSynthesisUtterance(cleanText);
-    utter.lang = 'pt-BR';
-    utter.rate = playbackRate;
-    const voice = voices.find(vo => vo.name === selectedVoice);
-    if (voice) utter.voice = voice;
-    utter.onend = () => setIsPlaying(false);
-    window.speechSynthesis.speak(utter);
+    if (!isSpeechSupported()) {
+        onShowToast('Áudio indisponível neste navegador.', 'error');
+        return;
+    }
+    const sentences = splitTextIntoSentences(commentary.commentary_text);
+    if (sentences.length === 0) return;
+
+    const wasPlaying = interruptOverride ?? isPlayingRef.current;
+    isPlayingRef.current = true;
+    currentSpeechIdRef.current = null;
     setIsPlaying(true);
+    setCurrentSpeechId(null);
+
+    playSentencesSequentially(sentences, 0, null, wasPlaying);
   };
 
   const togglePlay = () => {
-    if (isPlaying) {
-        window.speechSynthesis.cancel();
-        setIsPlaying(false);
+    if (isPlayingRef.current) {
+        stopAllAudio();
     } else {
-        speakText();
+        speakText(false);
     }
   };
 
