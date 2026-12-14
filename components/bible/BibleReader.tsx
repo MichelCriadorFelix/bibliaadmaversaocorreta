@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useBibleAudio } from '../../hooks/useBibleAudio';
 import { useChapterMetadata } from '../../hooks/useChapterMetadata';
 import { useUserProgress } from '../../hooks/useUserProgress';
-import { subscribePortugueseVoices, stopSpeech } from '../../utils/speechEngine';
+import { subscribePortugueseVoices, resolvePreferredVoiceSelection, stopSpeech } from '../../utils/speechEngine';
 
 // --- CATEGORIZAÇÃO DIDÁTICA DA BÍBLIA ---
 
@@ -72,10 +72,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
     useEffect(() => {
         const unsubscribe = subscribePortugueseVoices((v) => {
             setVoices(v);
-            setSelectedVoice((prev) => {
-                if (prev && v.some((voice) => voice.name === prev)) return prev;
-                return v.length > 0 ? v[0].name : '';
-            });
+            setSelectedVoice((prev) => resolvePreferredVoiceSelection(v, prev, 'name'));
         });
         return () => {
             unsubscribe();
@@ -302,6 +299,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                                     value={selectedVoice} 
                                     onChange={e => setSelectedVoice(e.target.value)}
                                 >
+                                    <option value="">Padrão do Sistema (Recomendado iPhone)</option>
                                     {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                                 </select>
                                 <div className="flex items-center justify-between">

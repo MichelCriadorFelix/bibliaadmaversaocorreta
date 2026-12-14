@@ -97,6 +97,7 @@ export default async function handler(request, response) {
       try {
           const ai = new GoogleGenAI({ 
               apiKey: apiKey,
+              apiVersion: 'v1beta',
               httpOptions: {
                   headers: {
                       'User-Agent': 'aistudio-build',
@@ -106,10 +107,11 @@ export default async function handler(request, response) {
 
           // Usando o modelo oficial Gemini 3.8 Flash Lite TTS
           const instructions = "Você é um narrador profissional de audiolivros bíblicos. Adote um tom solene, reverente e pausado. Responda APENAS com a leitura do texto recebido, sem comentários adicionais.\n\nTexto:\n";
+          const cleanInput = String(textoVersiculo).trim().slice(0, 1500);
           
           const aiResponse = await ai.models.generateContent({
             model: 'gemini-3.8-flash-lite-tts',
-            contents: instructions + textoVersiculo,
+            contents: instructions + cleanInput,
             config: {
               responseModalities: ["AUDIO"],
               speechConfig: {

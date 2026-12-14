@@ -1,5 +1,5 @@
-// Service Worker Vercel Friendly - v12 (Cache Busting Update)
-const CACHE_NAME = 'adma-bible-v12';
+// Service Worker Vercel Friendly - v13 (iPhone Audio Fix Cache Busting)
+const CACHE_NAME = 'adma-bible-v13';
 
 // Assets críticos que devem estar sempre disponíveis offline
 const PRECACHE_ASSETS = [

@@ -4,6 +4,7 @@ import {
     speakUtterance,
     stopSpeech,
     subscribePortugueseVoices,
+    resolvePreferredVoiceSelection,
     isSpeechSupported
 } from '../utils/speechEngine';
 
@@ -70,10 +71,7 @@ export function usePanoramaAudio(pages: string[], currentPage: number, onPageCha
     useEffect(() => {
         const unsubscribe = subscribePortugueseVoices((ptVoices) => {
             setVoices(ptVoices);
-            setSelectedVoice((prev) => {
-                if (prev && ptVoices.some((v) => v.name === prev)) return prev;
-                return ptVoices.length > 0 ? ptVoices[0].name : '';
-            });
+            setSelectedVoice((prev) => resolvePreferredVoiceSelection(ptVoices, prev, 'name'));
         });
         return () => {
             unsubscribe();

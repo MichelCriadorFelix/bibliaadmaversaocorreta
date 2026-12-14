@@ -7,6 +7,7 @@ import { DictionaryEntry, Commentary, ContentReport, Highlight } from '../../typ
 import { Type } from "@google/genai";
 import {
     subscribePortugueseVoices,
+    resolvePreferredVoiceSelection,
     speakUtterance,
     stopSpeech,
     splitTextIntoSentences,
@@ -145,10 +146,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
   useEffect(() => {
     const unsubscribe = subscribePortugueseVoices((available) => {
         setVoices(available);
-        setSelectedVoice((prev) => {
-            if (prev && available.some((v) => v.name === prev)) return prev;
-            return available.length > 0 ? available[0].name : '';
-        });
+        setSelectedVoice((prev) => resolvePreferredVoiceSelection(available, prev, 'name'));
     });
     return () => {
         unsubscribe();
@@ -722,6 +720,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                             {isPlaying ? 'Pausar' : 'Ouvir Comentário'}
                         </button>
                         <select className="p-1 text-xs border rounded w-1/2 dark:bg-gray-800 dark:text-white" value={selectedVoice} onChange={e => setSelectedVoice(e.target.value)}>
+                            <option value="">Padrão do Sistema (iPhone)</option>
                             {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                         </select>
                     </div>

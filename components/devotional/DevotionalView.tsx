@@ -18,6 +18,7 @@ import { fixBiblePronunciation } from '../../utils/ttsHelper';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   subscribePortugueseVoices,
+  resolvePreferredVoiceSelection,
   speakUtterance,
   stopSpeech,
   isSpeechSupported
@@ -59,10 +60,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
   useEffect(() => {
     const unsubscribe = subscribePortugueseVoices((voices) => {
       setAvailableVoices(voices);
-      setSelectedVoiceURI((prev) => {
-        if (prev && voices.some((v) => v.voiceURI === prev)) return prev;
-        return voices.length > 0 ? voices[0].voiceURI : '';
-      });
+      setSelectedVoiceURI((prev) => resolvePreferredVoiceSelection(voices, prev, 'voiceURI'));
     });
     return () => {
       unsubscribe();
@@ -578,7 +576,8 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                           value={selectedVoiceURI} 
                           onChange={e => setSelectedVoiceURI(e.target.value)}
                         >
-                            {availableVoices.length > 0 ? availableVoices.map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>) : <option>Carregando vozes...</option>}
+                            <option value="">Padrão do Sistema (Recomendado iPhone)</option>
+                            {availableVoices.map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}
                         </select>
                         <p className="text-[9px] text-gray-400 mt-2 uppercase tracking-tighter">Vozes baseadas no sistema (Grátis)</p>
                     </div>

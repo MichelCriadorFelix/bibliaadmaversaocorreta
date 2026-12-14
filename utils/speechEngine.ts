@@ -1,23 +1,29 @@
-// Engine unificado e compatível com iOS Safari / WebKit, Android Chrome e Desktop
-// Resolve os principais bloqueios do iPhone:
-// 1. Disparo síncrono de speak() dentro do toque do usuário (User Activation)
-// 2. Evita chamar cancel() no mesmo tick antes de speak() quando ocioso (bug clássico do WebKit)
-// 3. Prioriza vozes pt-BR locais e faz fallback automático para voz padrão do iOS caso falhe
-// 4. Mantém referência viva do SpeechSynthesisUtterance contra Garbage Collector do Safari
-// 5. Divide textos longos em frases curtas para evitar cortes silenciosos de ~15s no iOS
+// Engine unificado e compatível com iOS Safari / WebKit, Chrome iOS, PWA, Android e Desktop
+// Resolve os bloqueios de áudio no iPhone:
+// 1. Configura navigator.audioSession.type = 'playback' no iOS 16.4+ (evita mudo pelo botão lateral)
+// 2. Destrava AudioContext e HTMLAudioElement de fallback sincronamente dentro do toque do usuário
+// 3. Não força utter.voice automaticamente no iOS (evita falha muda de vozes Eloquence/Siri no WebKit)
+// 4. Watchdog de onstart (950ms): detecta silêncio sem onerror e faz fallback para voz padrão ou áudio WAV (/api/tts)
+// 5. Evita chamar cancel() quando ocioso e mantém referência viva contra GC do Safari
 
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let playbackToken = 0;
 let pendingSpeakTimer: ReturnType<typeof setTimeout> | null = null;
+let startWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
 let resumeWatchdogTimer: ReturnType<typeof setInterval> | null = null;
+let chainNextTimer: ReturnType<typeof setTimeout> | null = null;
 
-export const isSpeechSupported = (): boolean => {
-    return (
-        typeof window !== 'undefined' &&
-        'speechSynthesis' in window &&
-        typeof SpeechSynthesisUtterance !== 'undefined'
-    );
-};
+// Fallback real em <audio> para quando o Web Speech do iOS está mudo/bloqueado (ex: WebViews, Chrome iOS, iOS 18+)
+let fallbackAudioEl: HTMLAudioElement | null = null;
+let audioUnlocked = false;
+let unlockedAudioCtx: AudioContext | null = null;
+let nativeSpeechSilentlyBlocked = false;
+const ttsBlobUrlCache = new Map<string, string>();
+const MAX_TTS_CACHE = 40;
+
+// WAV silencioso mínimo (44 bytes + 2 amostras) para destravar HTMLAudioElement no primeiro toque do usuário no iOS
+const SILENT_WAV_DATA_URI =
+    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 export const isIOSDevice = (): boolean => {
     if (typeof navigator === 'undefined') return false;
@@ -25,6 +31,21 @@ export const isIOSDevice = (): boolean => {
     const isAppleMobile = /iPad|iPhone|iPod/.test(ua);
     const isIPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
     return isAppleMobile || isIPadOS;
+};
+
+export const hasNativeSpeechSynthesis = (): boolean => {
+    return (
+        typeof window !== 'undefined' &&
+        'speechSynthesis' in window &&
+        typeof SpeechSynthesisUtterance !== 'undefined'
+    );
+};
+
+export const isSpeechSupported = (): boolean => {
+    return (
+        hasNativeSpeechSynthesis() ||
+        (typeof window !== 'undefined' && typeof Audio !== 'undefined')
+    );
 };
 
 const normalizeLang = (lang?: string): string =>
@@ -47,21 +68,35 @@ const scorePortugueseVoice = (voice: SpeechSynthesisVoice): number => {
 };
 
 export const getPortugueseVoices = (): SpeechSynthesisVoice[] => {
-    if (!isSpeechSupported()) return [];
+    if (!hasNativeSpeechSynthesis()) return [];
     try {
         const all = window.speechSynthesis.getVoices() || [];
         const ptVoices = all.filter(v => normalizeLang(v.lang).startsWith('pt'));
-        const sorted = [...ptVoices].sort((a, b) => scorePortugueseVoice(b) - scorePortugueseVoice(a));
-        return sorted;
+        return [...ptVoices].sort((a, b) => scorePortugueseVoice(b) - scorePortugueseVoice(a));
     } catch {
         return [];
     }
 };
 
+// No iOS, o padrão deve ser '' (usa voz nativa pt-BR sem forçar utter.voice, evitando mudo silencioso)
+export const resolvePreferredVoiceSelection = (
+    voices: SpeechSynthesisVoice[],
+    prevSelection: string,
+    keyField: 'name' | 'voiceURI' = 'name'
+): string => {
+    if (prevSelection && voices.some((v) => v[keyField] === prevSelection)) {
+        return prevSelection;
+    }
+    if (isIOSDevice()) {
+        return '';
+    }
+    return voices.length > 0 ? voices[0][keyField] : '';
+};
+
 export const subscribePortugueseVoices = (
     onVoices: (voices: SpeechSynthesisVoice[]) => void
 ): (() => void) => {
-    if (!isSpeechSupported()) {
+    if (!hasNativeSpeechSynthesis()) {
         onVoices([]);
         return () => {};
     }
@@ -79,7 +114,6 @@ export const subscribePortugueseVoices = (
         synth.onvoiceschanged = update;
     }
 
-    // No iOS Safari, voiceschanged frequentemente não dispara; fazemos poucas tentativas leves
     const t1 = setTimeout(update, 200);
     const t2 = setTimeout(update, 700);
     const t3 = setTimeout(update, 1600);
@@ -96,14 +130,89 @@ export const subscribePortugueseVoices = (
     };
 };
 
+// Destrava sessão de áudio no iOS (deve ser chamado sincronamente dentro do toque do usuário)
+export const unlockAudioSessionSync = (): void => {
+    if (typeof window === 'undefined') return;
+
+    // 1. iOS Safari 16.4+: força canal de mídia ('playback') para não ficar mudo com a chave lateral silenciosa
+    try {
+        const navAny = navigator as any;
+        if (navAny.audioSession && navAny.audioSession.type !== 'playback') {
+            navAny.audioSession.type = 'playback';
+        }
+    } catch {
+        // noop
+    }
+
+    // 2. Cria/destrava o HTMLAudioElement singleton dentro do gesto do usuário para fallback futuro sem NotAllowedError
+    try {
+        if (!fallbackAudioEl && typeof Audio !== 'undefined') {
+            fallbackAudioEl = new Audio();
+            fallbackAudioEl.setAttribute('playsinline', 'true');
+            fallbackAudioEl.preload = 'auto';
+        }
+        if (fallbackAudioEl && !audioUnlocked) {
+            fallbackAudioEl.muted = true;
+            fallbackAudioEl.src = SILENT_WAV_DATA_URI;
+            const playPromise = fallbackAudioEl.play();
+            if (playPromise && typeof playPromise.then === 'function') {
+                playPromise
+                    .then(() => {
+                        if (fallbackAudioEl) {
+                            fallbackAudioEl.pause();
+                            fallbackAudioEl.muted = false;
+                        }
+                        audioUnlocked = true;
+                    })
+                    .catch(() => {
+                        if (fallbackAudioEl) fallbackAudioEl.muted = false;
+                    });
+            } else {
+                fallbackAudioEl.muted = false;
+                audioUnlocked = true;
+            }
+        }
+    } catch {
+        // noop
+    }
+
+    // 3. Desperta o Web AudioContext do Safari/WebKit
+    try {
+        const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+        if (AudioCtx) {
+            if (!unlockedAudioCtx) {
+                unlockedAudioCtx = new AudioCtx();
+            }
+            if (unlockedAudioCtx.state === 'suspended') {
+                unlockedAudioCtx.resume().catch(() => {});
+            }
+            const buffer = unlockedAudioCtx.createBuffer(1, 1, 22050);
+            const source = unlockedAudioCtx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(unlockedAudioCtx.destination);
+            source.start(0);
+        }
+    } catch {
+        // noop
+    }
+};
+
 const clearTimers = () => {
     if (pendingSpeakTimer) {
         clearTimeout(pendingSpeakTimer);
         pendingSpeakTimer = null;
     }
+    if (startWatchdogTimer) {
+        clearTimeout(startWatchdogTimer);
+        startWatchdogTimer = null;
+    }
     if (resumeWatchdogTimer) {
         clearInterval(resumeWatchdogTimer);
         resumeWatchdogTimer = null;
+    }
+    if (chainNextTimer) {
+        clearTimeout(chainNextTimer);
+        chainNextTimer = null;
     }
 };
 
@@ -114,17 +223,116 @@ const detachUtteranceHandlers = (utter: SpeechSynthesisUtterance | null) => {
     utter.onerror = null;
 };
 
+const stopFallbackAudio = () => {
+    if (!fallbackAudioEl) return;
+    try {
+        fallbackAudioEl.onplay = null;
+        fallbackAudioEl.onended = null;
+        fallbackAudioEl.onerror = null;
+        fallbackAudioEl.pause();
+        fallbackAudioEl.currentTime = 0;
+    } catch {
+        // noop
+    }
+};
+
 export const stopSpeech = (): void => {
     playbackToken += 1;
     clearTimers();
     detachUtteranceHandlers(activeUtterance);
     activeUtterance = null;
-    if (isSpeechSupported()) {
+    stopFallbackAudio();
+
+    if (hasNativeSpeechSynthesis()) {
         try {
-            window.speechSynthesis.cancel();
+            const synth = window.speechSynthesis;
+            if (synth.speaking || synth.pending || synth.paused) {
+                synth.cancel();
+            }
         } catch {
             // Ignora falhas de cancelamento em WebViews restritas
         }
+    }
+};
+
+const base64WavToObjectUrl = (base64Wav: string): string => {
+    const binary = atob(base64Wav);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: 'audio/wav' });
+    return URL.createObjectURL(blob);
+};
+
+const playViaServerTts = async (
+    text: string,
+    rate: number,
+    token: number,
+    onStart?: () => void,
+    onEnd?: () => void,
+    onError?: (errorCode: string) => void
+) => {
+    if (token !== playbackToken) return;
+
+    try {
+        let blobUrl = ttsBlobUrlCache.get(text);
+        if (!blobUrl) {
+            const res = await fetch('/api/tts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ textoVersiculo: text.slice(0, 1500), voiceName: 'Kore' }),
+            });
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+            const data = await res.json();
+            if (!data?.audio) {
+                throw new Error('Áudio vazio do servidor');
+            }
+            blobUrl = base64WavToObjectUrl(data.audio);
+            if (ttsBlobUrlCache.size >= MAX_TTS_CACHE) {
+                const oldestKey = ttsBlobUrlCache.keys().next().value;
+                if (oldestKey) {
+                    const oldUrl = ttsBlobUrlCache.get(oldestKey);
+                    if (oldUrl) URL.revokeObjectURL(oldUrl);
+                    ttsBlobUrlCache.delete(oldestKey);
+                }
+            }
+            ttsBlobUrlCache.set(text, blobUrl);
+        }
+
+        if (token !== playbackToken) return;
+
+        if (!fallbackAudioEl) {
+            fallbackAudioEl = new Audio();
+            fallbackAudioEl.setAttribute('playsinline', 'true');
+        }
+        stopFallbackAudio();
+
+        fallbackAudioEl.muted = false;
+        fallbackAudioEl.src = blobUrl;
+        fallbackAudioEl.playbackRate = Math.min(2, Math.max(0.5, rate || 1));
+
+        fallbackAudioEl.onplay = () => {
+            if (token !== playbackToken) return;
+            onStart?.();
+        };
+        fallbackAudioEl.onended = () => {
+            if (token !== playbackToken) return;
+            onEnd?.();
+        };
+        fallbackAudioEl.onerror = () => {
+            if (token !== playbackToken) return;
+            onError?.('fallback-audio-error');
+        };
+
+        await fallbackAudioEl.play();
+    } catch (err: any) {
+        if (token !== playbackToken) return;
+        console.error('Fallback TTS falhou:', err);
+        onError?.(err?.name === 'NotAllowedError' ? 'ios-autoplay-blocked' : 'tts-fallback-failed');
     }
 };
 
@@ -147,23 +355,33 @@ export const speakUtterance = ({
     onEnd,
     onError
 }: SpeakOptions): boolean => {
-    if (!isSpeechSupported()) {
-        onError?.('not-supported');
-        return false;
-    }
-
     const cleanText = (text || '').trim();
     if (!cleanText) {
         onEnd?.();
         return true;
     }
 
-    const synth = window.speechSynthesis;
+    // Sempre destrava AudioSession/AudioContext/HTMLAudioElement sincronamente durante o toque
+    unlockAudioSessionSync();
+
     const currentToken = ++playbackToken;
     clearTimers();
     detachUtteranceHandlers(activeUtterance);
+    stopFallbackAudio();
 
-    const startSpeaking = (useVoice: SpeechSynthesisVoice | null, didFallbackRetry: boolean) => {
+    if (!hasNativeSpeechSynthesis() || nativeSpeechSilentlyBlocked) {
+        void playViaServerTts(cleanText, rate, currentToken, onStart, onEnd, onError);
+        return true;
+    }
+
+    const synth = window.speechSynthesis;
+    const isIOS = isIOSDevice();
+
+    const startSpeaking = (
+        useVoice: SpeechSynthesisVoice | null,
+        didVoiceFallbackRetry: boolean,
+        didQueueResetRetry: boolean
+    ) => {
         if (currentToken !== playbackToken) return;
 
         try {
@@ -181,13 +399,70 @@ export const speakUtterance = ({
         utter.lang = targetLang;
         utter.rate = Math.min(2, Math.max(0.5, rate || 1));
 
-        // No iOS, algumas vozes remotas/não-baixadas ficam mudas ao serem forçadas em utter.voice
-        if (useVoice && (!isIOSDevice() || useVoice.localService)) {
+        // No iOS só atribui utter.voice quando o usuário escolheu explicitamente (e se for localService)
+        if (useVoice && (!isIOS || useVoice.localService)) {
             utter.voice = useVoice;
         }
 
+        let hasStarted = false;
+
+        // Watchdog de silêncio: no iOS Safari/Chrome iOS/WebViews, speak() pode travar mudo sem disparar onerror
+        if (startWatchdogTimer) clearTimeout(startWatchdogTimer);
+        startWatchdogTimer = setTimeout(() => {
+            startWatchdogTimer = null;
+            if (currentToken !== playbackToken || hasStarted) return;
+
+            // 1) Se estava usando um objeto voice específico, tenta novamente com a voz padrão do sistema (lang pt-BR)
+            if (!didVoiceFallbackRetry && utter.voice) {
+                detachUtteranceHandlers(utter);
+                try {
+                    if (synth.speaking || synth.pending) synth.cancel();
+                } catch {
+                    // noop
+                }
+                pendingSpeakTimer = setTimeout(() => {
+                    pendingSpeakTimer = null;
+                    startSpeaking(null, true, didQueueResetRetry);
+                }, isIOS ? 90 : 30);
+                return;
+            }
+
+            // 2) Se ainda não começou no iOS, tenta resetar a fila do synth 1x
+            if (isIOS && !didQueueResetRetry) {
+                detachUtteranceHandlers(utter);
+                try {
+                    synth.cancel();
+                } catch {
+                    // noop
+                }
+                pendingSpeakTimer = setTimeout(() => {
+                    pendingSpeakTimer = null;
+                    startSpeaking(null, true, true);
+                }, 110);
+                return;
+            }
+
+            // 3) Web Speech está completamente mudo/bloqueado neste navegador iOS -> usa áudio WAV real (/api/tts)
+            detachUtteranceHandlers(utter);
+            activeUtterance = null;
+            try {
+                if (synth.speaking || synth.pending) synth.cancel();
+            } catch {
+                // noop
+            }
+            if (isIOS) {
+                nativeSpeechSilentlyBlocked = true;
+            }
+            void playViaServerTts(cleanText, rate, currentToken, onStart, onEnd, onError);
+        }, isIOS ? 950 : 1800);
+
         utter.onstart = () => {
             if (currentToken !== playbackToken) return;
+            hasStarted = true;
+            if (startWatchdogTimer) {
+                clearTimeout(startWatchdogTimer);
+                startWatchdogTimer = null;
+            }
             onStart?.();
         };
 
@@ -197,7 +472,12 @@ export const speakUtterance = ({
             if (activeUtterance === utter) {
                 activeUtterance = null;
             }
-            onEnd?.();
+            // Pequeno respiro para o WebKit finalizar a utterance anterior antes de enfileirar a próxima frase/versículo
+            chainNextTimer = setTimeout(() => {
+                chainNextTimer = null;
+                if (currentToken !== playbackToken) return;
+                onEnd?.();
+            }, isIOS ? 25 : 0);
         };
 
         utter.onerror = (event: any) => {
@@ -207,9 +487,17 @@ export const speakUtterance = ({
                 return;
             }
 
-            // Se falhou por causa do objeto de voz específico no iOS/Safari, tenta 1x com a voz padrão do sistema
-            if (!didFallbackRetry && utter.voice) {
-                startSpeaking(null, true);
+            if (startWatchdogTimer) {
+                clearTimeout(startWatchdogTimer);
+                startWatchdogTimer = null;
+            }
+
+            if (!didVoiceFallbackRetry && utter.voice) {
+                detachUtteranceHandlers(utter);
+                pendingSpeakTimer = setTimeout(() => {
+                    pendingSpeakTimer = null;
+                    startSpeaking(null, true, didQueueResetRetry);
+                }, isIOS ? 80 : 25);
                 return;
             }
 
@@ -217,10 +505,17 @@ export const speakUtterance = ({
             if (activeUtterance === utter) {
                 activeUtterance = null;
             }
+
+            // Fallback automático em áudio real caso o sintetizador do sistema falhe no iOS
+            if (isIOS) {
+                nativeSpeechSilentlyBlocked = true;
+                void playViaServerTts(cleanText, rate, currentToken, onStart, onEnd, onError);
+                return;
+            }
+
             onError?.(errCode);
         };
 
-        // Watchdog leve contra pausa involuntária em iOS/Chrome durante leituras médias
         resumeWatchdogTimer = setInterval(() => {
             if (currentToken !== playbackToken) {
                 clearTimers();
@@ -238,7 +533,8 @@ export const speakUtterance = ({
         synth.speak(utter);
     };
 
-    const needsCancel = interrupt && (synth.speaking || synth.pending);
+    const isQueueBusy = synth.speaking || synth.pending;
+    const needsCancel = isQueueBusy && (interrupt || isIOS);
 
     if (needsCancel) {
         try {
@@ -246,15 +542,14 @@ export const speakUtterance = ({
         } catch {
             // noop
         }
-        // WebKit no iOS cancela a fala recém-enfileirada se speak() rodar no mesmo tick de cancel()
-        const delayMs = isIOSDevice() ? 75 : 25;
+        const delayMs = isIOS ? 80 : 25;
         pendingSpeakTimer = setTimeout(() => {
             pendingSpeakTimer = null;
-            startSpeaking(voice, false);
+            startSpeaking(voice, false, false);
         }, delayMs);
     } else {
         // Chamada 100% síncrona dentro do toque do usuário para destravar o áudio no iOS Safari
-        startSpeaking(voice, false);
+        startSpeaking(voice, false, false);
     }
 
     return true;
@@ -284,7 +579,6 @@ export const splitTextIntoSentences = (rawText: string, maxChunkLength: number =
             continue;
         }
 
-        // Quebra sentenças muito longas em vírgulas/ponto-e-vírgula para não exceder limite do iOS/Chrome
         const subParts = trimmed.split(/(?<=[,;:])\s+/);
         let buffer = '';
         for (const part of subParts) {

@@ -57,7 +57,16 @@ async function startServer() {
     }
   });
 
-  // Rota para TTS de Devocional (Google GenAI)
+  // Rota para TTS (Google GenAI)
+  app.all('/api/tts', async (req, res) => {
+    try {
+      await ttsHandler(req, res);
+    } catch (error: any) {
+      console.error('Error in /api/tts:', error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.all('/api/narrar-biblia', async (req, res) => {
     try {
       await ttsHandler(req, res);
