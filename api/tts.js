@@ -178,20 +178,27 @@ export default async function handler(request, response) {
             }
           }
 
-          // 2) GenerateContent TTS: envia SOMENTE o texto a ser narrado em contents (sem instruções faladas)
+          // 2) GenerateContent TTS: 3.8 recebe texto literal puro; 2.5 recebe diretiva curta canonica para travar sotaque pt-BR
           if (!audioBase64) {
-            const ttsPayload = {
-              contents: cleanInput,
-              config: {
-                responseModalities: ["AUDIO"],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: voiceToUse
-                    }
+            const baseConfig = {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: voiceToUse
                   }
                 }
               }
+            };
+
+            const payload38 = {
+              contents: cleanInput,
+              config: baseConfig
+            };
+
+            const payload25 = {
+              contents: `Say in a natural Brazilian Portuguese accent: ${cleanInput}`,
+              config: baseConfig
             };
 
             let aiResponse;
@@ -199,7 +206,7 @@ export default async function handler(request, response) {
               try {
                 aiResponse = await ai.models.generateContent({
                   model: 'gemini-3.8-flash-lite-tts',
-                  ...ttsPayload
+                  ...payload38
                 });
               } catch (modelErr) {
                 const errMsg = String(modelErr?.message || '').toLowerCase();
@@ -207,7 +214,7 @@ export default async function handler(request, response) {
                   global.tts38UnavailableUntil = Date.now() + 30 * 60 * 1000;
                   aiResponse = await ai.models.generateContent({
                     model: 'gemini-2.5-flash-preview-tts',
-                    ...ttsPayload
+                    ...payload25
                   });
                 } else {
                   throw modelErr;
@@ -216,7 +223,7 @@ export default async function handler(request, response) {
             } else {
               aiResponse = await ai.models.generateContent({
                 model: 'gemini-2.5-flash-preview-tts',
-                ...ttsPayload
+                ...payload25
               });
             }
 

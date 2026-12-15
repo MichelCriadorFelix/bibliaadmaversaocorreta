@@ -524,7 +524,13 @@ const playViaServerTts = async (
                         activeBufferSource = null;
                     }
                     if (token !== playbackToken) return;
-                    onEnd?.();
+                    const pauseMs = Math.round(620 / Math.max(0.75, Math.min(1.5, rate || 1)));
+                    if (chainNextTimer) clearTimeout(chainNextTimer);
+                    chainNextTimer = setTimeout(() => {
+                        chainNextTimer = null;
+                        if (token !== playbackToken) return;
+                        onEnd?.();
+                    }, pauseMs);
                 };
 
                 onStart?.();
@@ -554,7 +560,13 @@ const playViaServerTts = async (
         audio.onended = () => {
             URL.revokeObjectURL(blobUrl);
             if (token !== playbackToken) return;
-            onEnd?.();
+            const pauseMs = Math.round(500 / Math.max(0.75, Math.min(1.5, rate || 1)));
+            if (chainNextTimer) clearTimeout(chainNextTimer);
+            chainNextTimer = setTimeout(() => {
+                chainNextTimer = null;
+                if (token !== playbackToken) return;
+                onEnd?.();
+            }, pauseMs);
         };
         audio.onerror = () => {
             URL.revokeObjectURL(blobUrl);
