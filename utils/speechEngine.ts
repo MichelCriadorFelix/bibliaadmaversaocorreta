@@ -108,7 +108,11 @@ const getBestIOSPortugueseVoice = (): SpeechSynthesisVoice | null => {
     return realVoice || ptVoices[0] || null;
 };
 
-// No iOS, o padrão deve ser '' (usa voz padrão ou alternância inteligente), preservando escolha explícita (incluindo __server_tts__)
+export const getInitialVoiceSelection = (): string => {
+    return isIOSDevice() ? SERVER_TTS_VOICE_VALUE : '';
+};
+
+// No iOS, preserva escolha explícita (incluindo __server_tts__ ou ''), sem sobrescrever para Luciana
 export const resolvePreferredVoiceSelection = (
     voices: SpeechSynthesisVoice[],
     prevSelection: string,

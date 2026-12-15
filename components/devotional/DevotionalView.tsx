@@ -23,7 +23,8 @@ import {
   stopSpeech,
   isSpeechSupported,
   SERVER_TTS_VOICE_VALUE,
-  formatSpeechErrorMessage
+  formatSpeechErrorMessage,
+  getInitialVoiceSelection
 } from '../../utils/speechEngine';
 
 export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigate }: any) {
@@ -42,7 +43,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
   
   // NATIVA DO NAVEGADOR (Compatível iOS/Android)
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>('');
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>(() => getInitialVoiceSelection());
 
   // NOVA LÓGICA DE ÁUDIO: Controle Indexado com refs síncronas para iOS Safari
   const [currentChunkIndex, setCurrentChunkIndex] = useState(0);

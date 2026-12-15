@@ -7,7 +7,8 @@ import {
     resolvePreferredVoiceSelection,
     isSpeechSupported,
     SERVER_TTS_VOICE_VALUE,
-    formatSpeechErrorMessage
+    formatSpeechErrorMessage,
+    getInitialVoiceSelection
 } from '../utils/speechEngine';
 
 interface GlobalSentence {
@@ -24,7 +25,7 @@ export function usePanoramaAudio(
 ) {
     const [isPlaying, setIsPlaying] = useState(false);
     const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-    const [selectedVoice, setSelectedVoice] = useState<string>('');
+    const [selectedVoice, setSelectedVoice] = useState<string>(() => getInitialVoiceSelection());
     const [playbackRate, setPlaybackRate] = useState(1);
     const [globalSentences, setGlobalSentences] = useState<GlobalSentence[]>([]);
     const [currentGlobalIndex, setCurrentGlobalIndex] = useState(0);

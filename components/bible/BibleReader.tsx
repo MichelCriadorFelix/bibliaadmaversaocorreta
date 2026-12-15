@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useBibleAudio } from '../../hooks/useBibleAudio';
 import { useChapterMetadata } from '../../hooks/useChapterMetadata';
 import { useUserProgress } from '../../hooks/useUserProgress';
-import { subscribePortugueseVoices, resolvePreferredVoiceSelection, stopSpeech, SERVER_TTS_VOICE_VALUE } from '../../utils/speechEngine';
+import { subscribePortugueseVoices, resolvePreferredVoiceSelection, stopSpeech, SERVER_TTS_VOICE_VALUE, getInitialVoiceSelection } from '../../utils/speechEngine';
 
 // --- CATEGORIZAÇÃO DIDÁTICA DA BÍBLIA ---
 
@@ -62,7 +62,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
 
     // AUDIO SYSTEM - ATUALIZADO COM PROGRESSO SEQUENCIAL
     const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-    const [selectedVoice, setSelectedVoice] = useState<string>('');
+    const [selectedVoice, setSelectedVoice] = useState<string>(() => getInitialVoiceSelection());
     const [playbackRate, setPlaybackRate] = useState(1);
     const { isPlaying, togglePlay, currentVerseIndex, seekToVerse } = useBibleAudio(verses, book, chapter, playbackRate, selectedVoice, voices, onShowToast);
     

@@ -105,49 +105,113 @@ export default async function handler(request, response) {
               }
           });
 
-          const instructions = "Você é um narrador profissional de audiolivros bíblicos. Adote um tom solene, reverente e pausado. Responda APENAS com a leitura do texto recebido, sem comentários adicionais.\n\nTexto:\n";
-          const cleanInput = String(textoVersiculo).trim().slice(0, 1500);
-          const ttsPayload = {
-            contents: instructions + cleanInput,
-            config: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: voiceToUse
-                  }
-                }
-              }
-            }
-          };
+          const cleanInput = String(textoVersiculo)
+            .replace(/\*\*/g, '')
+            .replace(/\*/g, '')
+            .replace(/#/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 1500);
 
-          let aiResponse;
-          try {
-            aiResponse = await ai.models.generateContent({
-              model: 'gemini-3.8-flash-lite-tts',
-              ...ttsPayload
-            });
-          } catch (modelErr) {
-            const errMsg = String(modelErr?.message || '').toLowerCase();
-            if (errMsg.includes('404') || errMsg.includes('not found') || errMsg.includes('not supported') || errMsg.includes('invalid')) {
-              aiResponse = await ai.models.generateContent({
-                model: 'gemini-2.5-flash-preview-tts',
-                ...ttsPayload
+          if (!cleanInput) {
+            return response.status(400).json({ error: 'O texto é obrigatório.' });
+          }
+
+          let audioBase64 = null;
+
+          // 1) Tenta Interactions API (Gemini 3.8 Flash Lite TTS) passando estilo apenas em speech_metadata, nunca no texto
+          if (typeof ai.interactions?.create === 'function') {
+            try {
+              const interaction = await ai.interactions.create({
+                model: 'gemini-3.8-flash-lite-tts',
+                input: [
+                  {
+                    type: 'text',
+                    text: cleanInput,
+                    annotations: [
+                      {
+                        type: 'speech_metadata',
+                        style: 'Solemn, calm, reverent Brazilian Portuguese narrator'
+                      }
+                    ]
+                  }
+                ],
+                response_format: { type: 'audio' },
+                generation_config: {
+                  speech_config: [
+                    {
+                      language: 'pt-BR',
+                      voice: voiceToUse
+                    }
+                  ]
+                },
+                store: false
               });
-            } else {
-              throw modelErr;
+              if (interaction?.output_audio?.data) {
+                audioBase64 = interaction.output_audio.data;
+              }
+            } catch (interactionErr) {
+              const errMsg = String(interactionErr?.message || '').toLowerCase();
+              const isModelOrEndpointUnavailable =
+                errMsg.includes('404') ||
+                errMsg.includes('not found') ||
+                errMsg.includes('not supported') ||
+                errMsg.includes('invalid') ||
+                errMsg.includes('interactions');
+              if (!isModelOrEndpointUnavailable) {
+                throw interactionErr;
+              }
             }
           }
 
-          // Check if there's audio data
-          if (aiResponse?.candidates?.[0]?.content?.parts) {
-            const inlineData = aiResponse.candidates[0].content.parts.find(p => p.inlineData)?.inlineData;
-            if (inlineData && inlineData.data) {
-                const audioBuffer = Buffer.from(inlineData.data, 'base64');
-                // No Gemini 3.8 TTS unary, a resposta por padrão já é um arquivo WAV completo (com cabeçalho RIFF de 44 bytes)
-                if (audioBuffer.length >= 4 && audioBuffer.toString('ascii', 0, 4) === 'RIFF') {
-                    return response.status(200).json({ audio: audioBuffer.toString('base64') });
+          // 2) GenerateContent TTS: envia SOMENTE o texto a ser narrado em contents (sem instruções faladas)
+          if (!audioBase64) {
+            const ttsPayload = {
+              contents: cleanInput,
+              config: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: voiceToUse
+                    }
+                  }
                 }
+              }
+            };
+
+            let aiResponse;
+            try {
+              aiResponse = await ai.models.generateContent({
+                model: 'gemini-3.8-flash-lite-tts',
+                ...ttsPayload
+              });
+            } catch (modelErr) {
+              const errMsg = String(modelErr?.message || '').toLowerCase();
+              if (errMsg.includes('404') || errMsg.includes('not found') || errMsg.includes('not supported') || errMsg.includes('invalid')) {
+                aiResponse = await ai.models.generateContent({
+                  model: 'gemini-2.5-flash-preview-tts',
+                  ...ttsPayload
+                });
+              } else {
+                throw modelErr;
+              }
+            }
+
+            if (aiResponse?.candidates?.[0]?.content?.parts) {
+              const inlineData = aiResponse.candidates[0].content.parts.find(p => p.inlineData)?.inlineData;
+              if (inlineData && inlineData.data) {
+                audioBase64 = inlineData.data;
+              }
+            }
+          }
+
+          if (audioBase64) {
+            const audioBuffer = Buffer.from(audioBase64, 'base64');
+            // Se já vier um WAV completo (cabeçalho RIFF de 44 bytes), devolve direto
+            if (audioBuffer.length >= 4 && audioBuffer.toString('ascii', 0, 4) === 'RIFF') {
+                return response.status(200).json({ audio: audioBuffer.toString('base64') });
+            }
 
                 // Fallback: caso venha PCM raw (16-bit 24kHz mono), encapsula com cabeçalho RIFF/WAVE
                 const sampleRate = 24000;
@@ -182,7 +246,6 @@ export default async function handler(request, response) {
                 audioBuffer.copy(wavBuffer, 44);
 
                 return response.status(200).json({ audio: wavBuffer.toString('base64') });
-            }
           }
 
           throw new Error("Não foi possível gerar fluxo de áudio.");

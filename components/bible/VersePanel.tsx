@@ -13,7 +13,8 @@ import {
     splitTextIntoSentences,
     isSpeechSupported,
     SERVER_TTS_VOICE_VALUE,
-    formatSpeechErrorMessage
+    formatSpeechErrorMessage,
+    getInitialVoiceSelection
 } from '../../utils/speechEngine';
 import { fixBiblePronunciation } from '../../utils/ttsHelper';
 
@@ -93,7 +94,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentSpeechId, setCurrentSpeechId] = useState<string | null>(null); 
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [selectedVoice, setSelectedVoice] = useState<string>('');
+  const [selectedVoice, setSelectedVoice] = useState<string>(() => getInitialVoiceSelection());
   const [playbackRate, setPlaybackRate] = useState(1);
   const [showAudioSettings, setShowAudioSettings] = useState(false);
 
