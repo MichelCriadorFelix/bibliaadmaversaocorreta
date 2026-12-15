@@ -96,7 +96,7 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
         togglePlay,
         stop: stopAudio,
         seekAudio
-    } = usePanoramaAudio(pages, currentPage, setCurrentPage);
+    } = usePanoramaAudio(pages, currentPage, setCurrentPage, onShowToast);
 
     const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
     const [quizLoading, setQuizLoading] = useState(false);

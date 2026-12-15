@@ -105,12 +105,9 @@ export default async function handler(request, response) {
               }
           });
 
-          // Usando o modelo oficial Gemini 3.8 Flash Lite TTS
           const instructions = "Você é um narrador profissional de audiolivros bíblicos. Adote um tom solene, reverente e pausado. Responda APENAS com a leitura do texto recebido, sem comentários adicionais.\n\nTexto:\n";
           const cleanInput = String(textoVersiculo).trim().slice(0, 1500);
-          
-          const aiResponse = await ai.models.generateContent({
-            model: 'gemini-3.8-flash-lite-tts',
+          const ttsPayload = {
             contents: instructions + cleanInput,
             config: {
               responseModalities: ["AUDIO"],
@@ -122,7 +119,25 @@ export default async function handler(request, response) {
                 }
               }
             }
-          });
+          };
+
+          let aiResponse;
+          try {
+            aiResponse = await ai.models.generateContent({
+              model: 'gemini-3.8-flash-lite-tts',
+              ...ttsPayload
+            });
+          } catch (modelErr) {
+            const errMsg = String(modelErr?.message || '').toLowerCase();
+            if (errMsg.includes('404') || errMsg.includes('not found') || errMsg.includes('not supported') || errMsg.includes('invalid')) {
+              aiResponse = await ai.models.generateContent({
+                model: 'gemini-2.5-flash-preview-tts',
+                ...ttsPayload
+              });
+            } else {
+              throw modelErr;
+            }
+          }
 
           // Check if there's audio data
           if (aiResponse?.candidates?.[0]?.content?.parts) {

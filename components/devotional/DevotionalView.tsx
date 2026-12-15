@@ -21,7 +21,9 @@ import {
   resolvePreferredVoiceSelection,
   speakUtterance,
   stopSpeech,
-  isSpeechSupported
+  isSpeechSupported,
+  SERVER_TTS_VOICE_VALUE,
+  formatSpeechErrorMessage
 } from '../../utils/speechEngine';
 
 export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigate }: any) {
@@ -176,13 +178,17 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
       }
 
       const textToRead = fixBiblePronunciation(chunkObj.text);
-      const targetVoice = availableVoicesRef.current.find(v => v.voiceURI === selectedVoiceURIRef.current) || null;
+      const forceServerAudio = selectedVoiceURIRef.current === SERVER_TTS_VOICE_VALUE;
+      const targetVoice = forceServerAudio
+          ? null
+          : (availableVoicesRef.current.find(v => v.voiceURI === selectedVoiceURIRef.current) || null);
 
       speakUtterance({
           text: textToRead,
           rate: playbackRateRef.current,
           voice: targetVoice,
           interrupt,
+          forceServerAudio,
           onEnd: () => {
               if (!isPlayingRef.current) return;
               const nextIdx = safeIndex + 1;
@@ -204,6 +210,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
               isPlayingRef.current = false;
               setIsPlaying(false);
               releaseWakeLock();
+              onShowToast(formatSpeechErrorMessage(e), e === 'ios-tap-required' ? 'info' : 'error');
           }
       });
   };
@@ -577,6 +584,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                           onChange={e => setSelectedVoiceURI(e.target.value)}
                         >
                             <option value="">Padrão do Sistema (Recomendado iPhone)</option>
+                            <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Compatível c/ iPhone s/ Som)</option>
                             {availableVoices.map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}
                         </select>
                         <p className="text-[9px] text-gray-400 mt-2 uppercase tracking-tighter">Vozes baseadas no sistema (Grátis)</p>

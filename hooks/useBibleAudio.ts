@@ -3,7 +3,9 @@ import { fixBiblePronunciation } from '../utils/ttsHelper';
 import {
     speakUtterance,
     stopSpeech,
-    isSpeechSupported
+    isSpeechSupported,
+    SERVER_TTS_VOICE_VALUE,
+    formatSpeechErrorMessage
 } from '../utils/speechEngine';
 
 export const useBibleAudio = (
@@ -12,7 +14,8 @@ export const useBibleAudio = (
     chapter: number,
     playbackRate: number,
     selectedVoice: string,
-    voices: SpeechSynthesisVoice[]
+    voices: SpeechSynthesisVoice[],
+    onShowToast?: (msg: string, type: 'success' | 'error' | 'info') => void
 ) => {
     const [isPlaying, setIsPlaying] = useState(false);
     const [currentVerseIndex, setCurrentVerseIndex] = useState(0);
@@ -41,6 +44,9 @@ export const useBibleAudio = (
 
     const voicesRef = useRef(voices);
     voicesRef.current = voices;
+
+    const onShowToastRef = useRef(onShowToast);
+    onShowToastRef.current = onShowToast;
 
     const requestWakeLock = useCallback(async () => {
         if ('wakeLock' in navigator) {
@@ -106,12 +112,16 @@ export const useBibleAudio = (
             : verse.text;
 
         const textToRead = fixBiblePronunciation(rawText);
-        const chosenVoice = voicesRef.current.find((vo) => vo.name === selectedVoiceRef.current) || null;
+        const forceServerAudio = selectedVoiceRef.current === SERVER_TTS_VOICE_VALUE;
+        const chosenVoice = forceServerAudio
+            ? null
+            : (voicesRef.current.find((vo) => vo.name === selectedVoiceRef.current) || null);
 
         speakUtterance({
             text: textToRead,
             rate: playbackRateRef.current,
             voice: chosenVoice,
+            forceServerAudio,
             interrupt,
             onEnd: () => {
                 if (!isPlayingRef.current) return;
@@ -133,6 +143,7 @@ export const useBibleAudio = (
                 isPlayingRef.current = false;
                 setIsPlaying(false);
                 releaseWakeLock();
+                onShowToastRef.current?.(formatSpeechErrorMessage(e), e === 'ios-tap-required' ? 'info' : 'error');
             }
         });
     }, [releaseWakeLock, stop]);

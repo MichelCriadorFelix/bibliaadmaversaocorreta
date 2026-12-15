@@ -5,7 +5,9 @@ import {
     stopSpeech,
     subscribePortugueseVoices,
     resolvePreferredVoiceSelection,
-    isSpeechSupported
+    isSpeechSupported,
+    SERVER_TTS_VOICE_VALUE,
+    formatSpeechErrorMessage
 } from '../utils/speechEngine';
 
 interface GlobalSentence {
@@ -14,7 +16,12 @@ interface GlobalSentence {
     blockIndex: number;
 }
 
-export function usePanoramaAudio(pages: string[], currentPage: number, onPageChange: (page: number) => void) {
+export function usePanoramaAudio(
+    pages: string[],
+    currentPage: number,
+    onPageChange: (page: number) => void,
+    onShowToast?: (msg: string, type: 'success' | 'error' | 'info') => void
+) {
     const [isPlaying, setIsPlaying] = useState(false);
     const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
     const [selectedVoice, setSelectedVoice] = useState<string>('');
@@ -46,6 +53,9 @@ export function usePanoramaAudio(pages: string[], currentPage: number, onPageCha
 
     const voicesRef = useRef(voices);
     voicesRef.current = voices;
+
+    const onShowToastRef = useRef(onShowToast);
+    onShowToastRef.current = onShowToast;
 
     const requestWakeLock = useCallback(async () => {
         if ('wakeLock' in navigator) {
@@ -166,12 +176,16 @@ export function usePanoramaAudio(pages: string[], currentPage: number, onPageCha
         }
 
         const text = fixBiblePronunciation(currentSentenceObj.text);
-        const chosenVoice = voicesRef.current.find((vo) => vo.name === selectedVoiceRef.current) || null;
+        const forceServerAudio = selectedVoiceRef.current === SERVER_TTS_VOICE_VALUE;
+        const chosenVoice = forceServerAudio
+            ? null
+            : (voicesRef.current.find((vo) => vo.name === selectedVoiceRef.current) || null);
 
         speakUtterance({
             text,
             rate: playbackRateRef.current,
             voice: chosenVoice,
+            forceServerAudio,
             interrupt,
             onEnd: () => {
                 if (!isPlayingRef.current) return;
@@ -193,6 +207,7 @@ export function usePanoramaAudio(pages: string[], currentPage: number, onPageCha
                 isPlayingRef.current = false;
                 setIsPlaying(false);
                 releaseWakeLock();
+                onShowToastRef.current?.(formatSpeechErrorMessage(err), err === 'ios-tap-required' ? 'info' : 'error');
             }
         });
     }, [releaseWakeLock, stop]);

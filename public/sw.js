@@ -1,5 +1,5 @@
-// Service Worker Vercel Friendly - v14 (iOS No-Store Navigation & Instant Update)
-const CACHE_NAME = 'adma-bible-v14';
+// Service Worker Vercel Friendly - v15 (iOS No-Store Navigation & Definitive Audio Fix)
+const CACHE_NAME = 'adma-bible-v15';
 
 // Assets estáticos seguros para fallback offline
 const PRECACHE_ASSETS = [

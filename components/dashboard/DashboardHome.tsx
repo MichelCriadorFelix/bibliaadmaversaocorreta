@@ -177,7 +177,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));
       }
-      sessionStorage.removeItem('adma_sw_reloaded_v14');
+      sessionStorage.removeItem('adma_sw_reloaded_v15');
     } catch (e) {
       console.warn('Erro ao limpar cache:', e);
     }

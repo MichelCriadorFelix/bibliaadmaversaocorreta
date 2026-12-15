@@ -49,6 +49,7 @@ import { BibleReference } from './BibleReference';
 import { GlossaryTerm } from './GlossaryTerm';
 import { PrimarySource } from './PrimarySource';
 import { presenceService } from '../../services/presenceService';
+import { SERVER_TTS_VOICE_VALUE } from '../../utils/speechEngine';
 
 interface PanoramaProps {
     isAdmin: boolean;
@@ -617,6 +618,7 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                                 <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-4">Voz do Narrador</label>
                                 <select value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)} className="w-full bg-gray-50 dark:bg-black/20 border-2 border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm outline-none">
                                     <option value="">Padrão do Sistema (Recomendado iPhone)</option>
+                                    <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Compatível c/ iPhone s/ Som)</option>
                                     {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                                 </select>
                             </div>

@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useBibleAudio } from '../../hooks/useBibleAudio';
 import { useChapterMetadata } from '../../hooks/useChapterMetadata';
 import { useUserProgress } from '../../hooks/useUserProgress';
-import { subscribePortugueseVoices, resolvePreferredVoiceSelection, stopSpeech } from '../../utils/speechEngine';
+import { subscribePortugueseVoices, resolvePreferredVoiceSelection, stopSpeech, SERVER_TTS_VOICE_VALUE } from '../../utils/speechEngine';
 
 // --- CATEGORIZAÇÃO DIDÁTICA DA BÍBLIA ---
 
@@ -64,7 +64,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
     const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
     const [selectedVoice, setSelectedVoice] = useState<string>('');
     const [playbackRate, setPlaybackRate] = useState(1);
-    const { isPlaying, togglePlay, currentVerseIndex, seekToVerse } = useBibleAudio(verses, book, chapter, playbackRate, selectedVoice, voices);
+    const { isPlaying, togglePlay, currentVerseIndex, seekToVerse } = useBibleAudio(verses, book, chapter, playbackRate, selectedVoice, voices, onShowToast);
     
     const isRead = userProgress?.chapters_read?.includes(chapterKey);
     const isLocked = !isRead && readingTimer > 0;
@@ -300,6 +300,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                                     onChange={e => setSelectedVoice(e.target.value)}
                                 >
                                     <option value="">Padrão do Sistema (Recomendado iPhone)</option>
+                                    <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Compatível c/ iPhone s/ Som)</option>
                                     {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                                 </select>
                                 <div className="flex items-center justify-between">

@@ -11,7 +11,9 @@ import {
     speakUtterance,
     stopSpeech,
     splitTextIntoSentences,
-    isSpeechSupported
+    isSpeechSupported,
+    SERVER_TTS_VOICE_VALUE,
+    formatSpeechErrorMessage
 } from '../../utils/speechEngine';
 import { fixBiblePronunciation } from '../../utils/ttsHelper';
 
@@ -365,7 +367,10 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
           return;
       }
 
-      const voice = voicesRef.current.find(v => v.name === selectedVoiceRef.current) || null;
+      const forceServerAudio = selectedVoiceRef.current === SERVER_TTS_VOICE_VALUE;
+      const voice = forceServerAudio
+          ? null
+          : (voicesRef.current.find(v => v.name === selectedVoiceRef.current) || null);
       const sentenceText = fixBiblePronunciation(sentences[index]);
 
       speakUtterance({
@@ -373,6 +378,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
           rate: playbackRateRef.current,
           voice,
           interrupt,
+          forceServerAudio,
           onEnd: () => {
               if (!isPlayingRef.current || currentSpeechIdRef.current !== speechId) return;
               if (index + 1 >= sentences.length) {
@@ -381,8 +387,9 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                   playSentencesSequentially(sentences, index + 1, speechId, false);
               }
           },
-          onError: () => {
+          onError: (err) => {
               stopAllAudio();
+              onShowToast(formatSpeechErrorMessage(err), err === 'ios-tap-required' ? 'info' : 'error');
           }
       });
   };
@@ -721,6 +728,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                         </button>
                         <select className="p-1 text-xs border rounded w-1/2 dark:bg-gray-800 dark:text-white" value={selectedVoice} onChange={e => setSelectedVoice(e.target.value)}>
                             <option value="">Padrão do Sistema (iPhone)</option>
+                            <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (iPhone)</option>
                             {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                         </select>
                     </div>
