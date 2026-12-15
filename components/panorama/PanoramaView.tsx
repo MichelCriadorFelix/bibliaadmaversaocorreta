@@ -617,8 +617,8 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                             <div>
                                 <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-4">Voz do Narrador</label>
                                 <select value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)} className="w-full bg-gray-50 dark:bg-black/20 border-2 border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm outline-none">
-                                    <option value="">Padrão do Sistema (Recomendado iPhone)</option>
-                                    <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Compatível c/ iPhone s/ Som)</option>
+                                    <option value="">Padrão do Sistema (Grátis/Offline)</option>
+                                    <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Narrador Natural)</option>
                                     {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                                 </select>
                             </div>

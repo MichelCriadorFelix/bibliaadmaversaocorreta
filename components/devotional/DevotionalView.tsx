@@ -596,8 +596,8 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                           value={selectedVoiceURI} 
                           onChange={e => setSelectedVoiceURI(e.target.value)}
                         >
-                            <option value="">Padrão do Sistema (Recomendado iPhone)</option>
-                            <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Compatível c/ iPhone s/ Som)</option>
+                            <option value="">Padrão do Sistema (Grátis/Offline)</option>
+                            <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Narrador Natural)</option>
                             {availableVoices.map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}
                         </select>
                         <p className="text-[9px] text-gray-400 mt-2 uppercase tracking-tighter">Vozes baseadas no sistema (Grátis)</p>

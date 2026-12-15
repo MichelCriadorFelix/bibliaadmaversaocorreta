@@ -740,8 +740,8 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                             {isPlaying ? 'Pausar' : 'Ouvir Comentário'}
                         </button>
                         <select className="p-1 text-xs border rounded w-1/2 dark:bg-gray-800 dark:text-white" value={selectedVoice} onChange={e => setSelectedVoice(e.target.value)}>
-                            <option value="">Padrão do Sistema (iPhone)</option>
-                            <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (iPhone)</option>
+                            <option value="">Padrão do Sistema</option>
+                            <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Natural)</option>
                             {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                         </select>
                     </div>

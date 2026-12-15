@@ -36,6 +36,12 @@ export const isIOSDevice = (): boolean => {
     return isAppleMobile || isIPadOS;
 };
 
+export const isMobileDevice = (): boolean => {
+    if (typeof navigator === 'undefined') return false;
+    if (isIOSDevice()) return true;
+    return /Android|webOS|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '');
+};
+
 export const hasNativeSpeechSynthesis = (): boolean => {
     return (
         typeof window !== 'undefined' &&
@@ -111,7 +117,7 @@ const getBestIOSPortugueseVoice = (): SpeechSynthesisVoice | null => {
 };
 
 export const getInitialVoiceSelection = (): string => {
-    return isIOSDevice() ? SERVER_TTS_VOICE_VALUE : '';
+    return isMobileDevice() ? SERVER_TTS_VOICE_VALUE : '';
 };
 
 // No iOS, preserva escolha explícita (incluindo __server_tts__ ou ''), sem sobrescrever para Luciana
@@ -562,6 +568,34 @@ const playViaServerTts = async (
         console.error('Fallback TTS falhou:', err);
         if (err?.name === 'NotAllowedError' || serverAudioCtx?.state === 'suspended') {
             onError?.('ios-tap-required');
+        } else if (!isIOSDevice() && hasNativeSpeechSynthesis()) {
+            // Em Android/Desktop, se ficar offline ou atingir cota do servidor, cai automaticamente para a voz do aparelho
+            try {
+                const synth = window.speechSynthesis;
+                const ptVoices = getPortugueseVoices();
+                const utter = new SpeechSynthesisUtterance(text);
+                activeUtterance = utter;
+                utter.lang = ptVoices[0]?.lang?.replace('_', '-') || 'pt-BR';
+                if (ptVoices[0]) utter.voice = ptVoices[0];
+                utter.rate = Math.min(2, Math.max(0.5, rate || 1));
+                utter.onstart = () => {
+                    if (token === playbackToken) onStart?.();
+                };
+                utter.onend = () => {
+                    if (token !== playbackToken) return;
+                    if (activeUtterance === utter) activeUtterance = null;
+                    onEnd?.();
+                };
+                utter.onerror = (ev: any) => {
+                    if (token !== playbackToken) return;
+                    if (ev?.error === 'canceled' || ev?.error === 'interrupted') return;
+                    onError?.('tts-fallback-failed');
+                };
+                synth.speak(utter);
+                return;
+            } catch {
+                onError?.('tts-fallback-failed');
+            }
         } else {
             onError?.('tts-fallback-failed');
         }

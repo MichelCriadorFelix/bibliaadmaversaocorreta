@@ -299,8 +299,8 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                                     value={selectedVoice} 
                                     onChange={e => setSelectedVoice(e.target.value)}
                                 >
-                                    <option value="">Padrão do Sistema (Recomendado iPhone)</option>
-                                    <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Compatível c/ iPhone s/ Som)</option>
+                                    <option value="">Padrão do Sistema (Grátis/Offline)</option>
+                                    <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Narrador Natural)</option>
                                     {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                                 </select>
                                 <div className="flex items-center justify-between">
