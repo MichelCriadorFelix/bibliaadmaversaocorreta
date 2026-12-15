@@ -1,5 +1,5 @@
-// Service Worker Vercel Friendly - v15.1 (iOS Voz HD Fix)
-const CACHE_NAME = 'adma-bible-v15.1';
+// Service Worker Vercel Friendly - v15.2 (Voz HD Prefetch + Pitch-Safe Speed)
+const CACHE_NAME = 'adma-bible-v15.2';
 
 // Assets estáticos seguros para fallback offline
 const PRECACHE_ASSETS = [

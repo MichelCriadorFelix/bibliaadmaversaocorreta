@@ -24,7 +24,9 @@ let nativeSpeechSilentlyBlocked = false;
 let speechGestureUnlocked = false;
 
 const ttsArrayBufferCache = new Map<string, ArrayBuffer>();
-const MAX_TTS_CACHE = 35;
+const decodedAudioBufferCache = new Map<string, AudioBuffer>();
+const inFlightTtsRequests = new Map<string, Promise<ArrayBuffer>>();
+const MAX_TTS_CACHE = 45;
 
 export const isIOSDevice = (): boolean => {
     if (typeof navigator === 'undefined') return false;
@@ -305,25 +307,167 @@ const fetchServerTtsArrayBuffer = async (text: string): Promise<ArrayBuffer> => 
     const cached = ttsArrayBufferCache.get(text);
     if (cached) return cached;
 
-    const res = await fetch('/api/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ textoVersiculo: text.slice(0, 1500), voiceName: 'Kore' }),
+    const existingPromise = inFlightTtsRequests.get(text);
+    if (existingPromise) return existingPromise;
+
+    const requestPromise = (async () => {
+        const res = await fetch('/api/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ textoVersiculo: text.slice(0, 1500), voiceName: 'Kore' }),
+        });
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        if (!data?.audio) {
+            throw new Error('Áudio vazio do servidor');
+        }
+        const buffer = base64ToArrayBuffer(data.audio);
+        if (ttsArrayBufferCache.size >= MAX_TTS_CACHE) {
+            const oldestKey = ttsArrayBufferCache.keys().next().value;
+            if (oldestKey) ttsArrayBufferCache.delete(oldestKey);
+        }
+        ttsArrayBufferCache.set(text, buffer);
+        return buffer;
+    })().finally(() => {
+        inFlightTtsRequests.delete(text);
     });
-    if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+
+    inFlightTtsRequests.set(text, requestPromise);
+    return requestPromise;
+};
+
+const getOrDecodeAudioBuffer = async (
+    ctx: AudioContext,
+    cacheKey: string,
+    rawArrayBuffer: ArrayBuffer
+): Promise<AudioBuffer> => {
+    const cachedDecoded = decodedAudioBufferCache.get(cacheKey);
+    if (cachedDecoded) return cachedDecoded;
+
+    const decoded = await ctx.decodeAudioData(rawArrayBuffer.slice(0));
+    if (decodedAudioBufferCache.size >= MAX_TTS_CACHE) {
+        const oldestKey = decodedAudioBufferCache.keys().next().value;
+        if (oldestKey) decodedAudioBufferCache.delete(oldestKey);
     }
-    const data = await res.json();
-    if (!data?.audio) {
-        throw new Error('Áudio vazio do servidor');
+    decodedAudioBufferCache.set(cacheKey, decoded);
+    return decoded;
+};
+
+// Time-stretch WSOLA preservando o timbre/tom natural da voz em qualquer velocidade (0.8x, 1.2x, 1.5x)
+const stretchAudioBufferWSOLA = (
+    ctx: AudioContext,
+    sourceBuffer: AudioBuffer,
+    tempo: number
+): AudioBuffer => {
+    const safeTempo = Math.min(2.0, Math.max(0.5, tempo || 1));
+    if (Math.abs(safeTempo - 1) < 0.02) {
+        return sourceBuffer;
     }
-    const buffer = base64ToArrayBuffer(data.audio);
-    if (ttsArrayBufferCache.size >= MAX_TTS_CACHE) {
-        const oldestKey = ttsArrayBufferCache.keys().next().value;
-        if (oldestKey) ttsArrayBufferCache.delete(oldestKey);
+
+    const sampleRate = sourceBuffer.sampleRate;
+    const numChannels = sourceBuffer.numberOfChannels;
+    const inputLen = sourceBuffer.length;
+
+    const winLen = Math.max(256, Math.round(sampleRate * 0.036) & ~1);
+    const halfWin = winLen >> 1;
+    const searchDelta = Math.max(64, Math.round(sampleRate * 0.012));
+
+    if (inputLen <= winLen * 2) {
+        return sourceBuffer;
     }
-    ttsArrayBufferCache.set(text, buffer);
-    return buffer;
+
+    const hann = new Float32Array(winLen);
+    for (let i = 0; i < winLen; i++) {
+        hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / winLen));
+    }
+
+    const refChannel = sourceBuffer.getChannelData(0);
+    const maxInputStart = inputLen - winLen;
+    const analysisHop = halfWin * safeTempo;
+
+    const frameOffsets: number[] = [];
+    let prevPos = 0;
+    let frameIdx = 0;
+
+    while (true) {
+        const nominalPos = Math.round(frameIdx * analysisHop);
+        if (nominalPos >= maxInputStart) break;
+
+        let bestPos = Math.min(maxInputStart, Math.max(0, nominalPos));
+        if (frameIdx > 0) {
+            const naturalPos = Math.min(maxInputStart, prevPos + halfWin);
+            const minSearch = Math.max(0, nominalPos - searchDelta);
+            const maxSearch = Math.min(maxInputStart, nominalPos + searchDelta);
+
+            let bestScore = -Infinity;
+            for (let cand = minSearch; cand <= maxSearch; cand += 2) {
+                let dot = 0;
+                let normA = 0;
+                let normB = 0;
+                for (let j = 0; j < halfWin; j += 2) {
+                    const a = refChannel[naturalPos + j];
+                    const b = refChannel[cand + j];
+                    dot += a * b;
+                    normA += a * a;
+                    normB += b * b;
+                }
+                const denom = Math.sqrt(normA * normB) + 1e-8;
+                const score = dot / denom;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestPos = cand;
+                }
+            }
+        }
+
+        frameOffsets.push(bestPos);
+        prevPos = bestPos;
+        frameIdx += 1;
+    }
+
+    if (frameOffsets.length < 2) {
+        return sourceBuffer;
+    }
+
+    const outLen = (frameOffsets.length - 1) * halfWin + winLen;
+    const outBuffer = ctx.createBuffer(numChannels, outLen, sampleRate);
+
+    for (let ch = 0; ch < numChannels; ch++) {
+        const inData = sourceBuffer.getChannelData(ch);
+        const outData = outBuffer.getChannelData(ch);
+
+        for (let k = 0; k < frameOffsets.length; k++) {
+            const srcStart = frameOffsets[k];
+            const dstStart = k * halfWin;
+            for (let i = 0; i < winLen; i++) {
+                outData[dstStart + i] += inData[srcStart + i] * hann[i];
+            }
+        }
+    }
+
+    return outBuffer;
+};
+
+export const prefetchSpeech = (texts: string[], forceServerAudio: boolean = false): void => {
+    if (!forceServerAudio && !nativeSpeechSilentlyBlocked && hasNativeSpeechSynthesis()) {
+        return;
+    }
+    for (const raw of texts) {
+        const clean = sanitizeSpeechText(raw);
+        if (!clean || decodedAudioBufferCache.has(clean)) continue;
+        void fetchServerTtsArrayBuffer(clean)
+            .then((rawBuf) => {
+                if (serverAudioCtx && serverAudioCtx.state === 'running' && !decodedAudioBufferCache.has(clean)) {
+                    return getOrDecodeAudioBuffer(serverAudioCtx, clean, rawBuf).catch(() => undefined);
+                }
+                return undefined;
+            })
+            .catch(() => {
+                // prefetch silencioso não interrompe o áudio em andamento
+            });
+    }
 };
 
 const playViaServerTts = async (
@@ -356,13 +500,16 @@ const playViaServerTts = async (
             }
 
             if (serverAudioCtx.state === 'running') {
-                const decoded = await serverAudioCtx.decodeAudioData(rawArrayBuffer.slice(0));
+                const decoded = await getOrDecodeAudioBuffer(serverAudioCtx, text, rawArrayBuffer);
                 if (token !== playbackToken) return;
+
+                // Preserva o tom/timbre natural da voz ao acelerar/desacelerar
+                const stretchedBuffer = stretchAudioBufferWSOLA(serverAudioCtx, decoded, rate);
 
                 stopServerAudioPlayback();
                 const source = serverAudioCtx.createBufferSource();
-                source.buffer = decoded;
-                source.playbackRate.value = Math.min(2, Math.max(0.5, rate || 1));
+                source.buffer = stretchedBuffer;
+                source.playbackRate.value = 1;
                 source.connect(serverAudioCtx.destination);
                 activeBufferSource = source;
 
@@ -390,6 +537,8 @@ const playViaServerTts = async (
         audio.preload = 'auto';
         audio.src = blobUrl;
         audio.playbackRate = Math.min(2, Math.max(0.5, rate || 1));
+        (audio as any).preservesPitch = true;
+        (audio as any).webkitPreservesPitch = true;
         fallbackAudioEl = audio;
 
         audio.onplay = () => {

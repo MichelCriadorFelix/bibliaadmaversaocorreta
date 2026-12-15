@@ -91,19 +91,31 @@ export default async function handler(request, response) {
   const validVoices = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'];
   const voiceToUse = validVoices.includes(voiceName) ? voiceName : 'Kore';
 
+  if (!global.ttsClientCache) {
+      global.ttsClientCache = new Map();
+  }
+
+  const nowTs = Date.now();
+  const skipInteractions = global.ttsInteractionsUnavailableUntil && nowTs < global.ttsInteractionsUnavailableUntil;
+  const skipTts38 = global.tts38UnavailableUntil && nowTs < global.tts38UnavailableUntil;
+
   let lastError = null;
 
   for (const apiKey of orderedKeysToTry) {
       try {
-          const ai = new GoogleGenAI({ 
-              apiKey: apiKey,
-              apiVersion: 'v1beta',
-              httpOptions: {
-                  headers: {
-                      'User-Agent': 'aistudio-build',
-                  }
-              }
-          });
+          let ai = global.ttsClientCache.get(apiKey);
+          if (!ai) {
+            ai = new GoogleGenAI({ 
+                apiKey: apiKey,
+                apiVersion: 'v1beta',
+                httpOptions: {
+                    headers: {
+                        'User-Agent': 'aistudio-build',
+                    }
+                }
+            });
+            global.ttsClientCache.set(apiKey, ai);
+          }
 
           const cleanInput = String(textoVersiculo)
             .replace(/\*\*/g, '')
@@ -120,7 +132,7 @@ export default async function handler(request, response) {
           let audioBase64 = null;
 
           // 1) Tenta Interactions API (Gemini 3.8 Flash Lite TTS) passando estilo apenas em speech_metadata, nunca no texto
-          if (typeof ai.interactions?.create === 'function') {
+          if (!skipInteractions && !skipTts38 && typeof ai.interactions?.create === 'function') {
             try {
               const interaction = await ai.interactions.create({
                 model: 'gemini-3.8-flash-lite-tts',
@@ -158,7 +170,9 @@ export default async function handler(request, response) {
                 errMsg.includes('not supported') ||
                 errMsg.includes('invalid') ||
                 errMsg.includes('interactions');
-              if (!isModelOrEndpointUnavailable) {
+              if (isModelOrEndpointUnavailable) {
+                global.ttsInteractionsUnavailableUntil = Date.now() + 30 * 60 * 1000;
+              } else {
                 throw interactionErr;
               }
             }
@@ -181,21 +195,29 @@ export default async function handler(request, response) {
             };
 
             let aiResponse;
-            try {
-              aiResponse = await ai.models.generateContent({
-                model: 'gemini-3.8-flash-lite-tts',
-                ...ttsPayload
-              });
-            } catch (modelErr) {
-              const errMsg = String(modelErr?.message || '').toLowerCase();
-              if (errMsg.includes('404') || errMsg.includes('not found') || errMsg.includes('not supported') || errMsg.includes('invalid')) {
+            if (!skipTts38) {
+              try {
                 aiResponse = await ai.models.generateContent({
-                  model: 'gemini-2.5-flash-preview-tts',
+                  model: 'gemini-3.8-flash-lite-tts',
                   ...ttsPayload
                 });
-              } else {
-                throw modelErr;
+              } catch (modelErr) {
+                const errMsg = String(modelErr?.message || '').toLowerCase();
+                if (errMsg.includes('404') || errMsg.includes('not found') || errMsg.includes('not supported') || errMsg.includes('invalid')) {
+                  global.tts38UnavailableUntil = Date.now() + 30 * 60 * 1000;
+                  aiResponse = await ai.models.generateContent({
+                    model: 'gemini-2.5-flash-preview-tts',
+                    ...ttsPayload
+                  });
+                } else {
+                  throw modelErr;
+                }
               }
+            } else {
+              aiResponse = await ai.models.generateContent({
+                model: 'gemini-2.5-flash-preview-tts',
+                ...ttsPayload
+              });
             }
 
             if (aiResponse?.candidates?.[0]?.content?.parts) {

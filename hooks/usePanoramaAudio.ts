@@ -8,7 +8,8 @@ import {
     isSpeechSupported,
     SERVER_TTS_VOICE_VALUE,
     formatSpeechErrorMessage,
-    getInitialVoiceSelection
+    getInitialVoiceSelection,
+    prefetchSpeech
 } from '../utils/speechEngine';
 
 interface GlobalSentence {
@@ -211,6 +212,17 @@ export function usePanoramaAudio(
                 onShowToastRef.current?.(formatSpeechErrorMessage(err), err === 'ios-tap-required' ? 'info' : 'error');
             }
         });
+
+        const upcomingTexts: string[] = [];
+        for (let offset = 1; offset <= 2; offset++) {
+            const nextSentence = list[safeIndex + offset];
+            if (nextSentence?.text) {
+                upcomingTexts.push(fixBiblePronunciation(nextSentence.text));
+            }
+        }
+        if (upcomingTexts.length > 0) {
+            prefetchSpeech(upcomingTexts, forceServerAudio);
+        }
     }, [releaseWakeLock, stop]);
 
     // Atualiza voz ou velocidade durante reprodução ativa sem perder estado

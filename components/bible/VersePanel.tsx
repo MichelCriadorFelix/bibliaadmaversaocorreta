@@ -14,7 +14,8 @@ import {
     isSpeechSupported,
     SERVER_TTS_VOICE_VALUE,
     formatSpeechErrorMessage,
-    getInitialVoiceSelection
+    getInitialVoiceSelection,
+    prefetchSpeech
 } from '../../utils/speechEngine';
 import { fixBiblePronunciation } from '../../utils/ttsHelper';
 
@@ -393,6 +394,17 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
               onShowToast(formatSpeechErrorMessage(err), err === 'ios-tap-required' ? 'info' : 'error');
           }
       });
+
+      const upcomingTexts: string[] = [];
+      for (let offset = 1; offset <= 2; offset++) {
+          const nextSentence = sentences[index + offset];
+          if (nextSentence?.trim()) {
+              upcomingTexts.push(fixBiblePronunciation(nextSentence));
+          }
+      }
+      if (upcomingTexts.length > 0) {
+          prefetchSpeech(upcomingTexts, forceServerAudio);
+      }
   };
 
   const speakChatMessage = (text: string, id: string) => {

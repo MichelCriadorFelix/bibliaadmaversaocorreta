@@ -24,7 +24,8 @@ import {
   isSpeechSupported,
   SERVER_TTS_VOICE_VALUE,
   formatSpeechErrorMessage,
-  getInitialVoiceSelection
+  getInitialVoiceSelection,
+  prefetchSpeech
 } from '../../utils/speechEngine';
 
 export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigate }: any) {
@@ -214,6 +215,17 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
               onShowToast(formatSpeechErrorMessage(e), e === 'ios-tap-required' ? 'info' : 'error');
           }
       });
+
+      const upcomingTexts: string[] = [];
+      for (let offset = 1; offset <= 2; offset++) {
+          const nextChunk = list[safeIndex + offset];
+          if (nextChunk?.text?.trim()) {
+              upcomingTexts.push(fixBiblePronunciation(nextChunk.text));
+          }
+      }
+      if (upcomingTexts.length > 0) {
+          prefetchSpeech(upcomingTexts, forceServerAudio);
+      }
   };
 
   const isFirstRateRender = useRef(true);

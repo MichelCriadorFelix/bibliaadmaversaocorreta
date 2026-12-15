@@ -5,7 +5,8 @@ import {
     stopSpeech,
     isSpeechSupported,
     SERVER_TTS_VOICE_VALUE,
-    formatSpeechErrorMessage
+    formatSpeechErrorMessage,
+    prefetchSpeech
 } from '../utils/speechEngine';
 
 export const useBibleAudio = (
@@ -146,6 +147,17 @@ export const useBibleAudio = (
                 onShowToastRef.current?.(formatSpeechErrorMessage(e), e === 'ios-tap-required' ? 'info' : 'error');
             }
         });
+
+        const upcomingTexts: string[] = [];
+        for (let offset = 1; offset <= 2; offset++) {
+            const nextVerse = list[safeIndex + offset];
+            if (nextVerse?.text) {
+                upcomingTexts.push(fixBiblePronunciation(nextVerse.text));
+            }
+        }
+        if (upcomingTexts.length > 0) {
+            prefetchSpeech(upcomingTexts, forceServerAudio);
+        }
     }, [releaseWakeLock, stop]);
 
     // Reinicia se mudar velocidade ou voz enquanto estiver tocando

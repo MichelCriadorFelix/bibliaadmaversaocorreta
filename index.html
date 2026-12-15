@@ -176,9 +176,9 @@
             var refreshing = false;
             navigator.serviceWorker.addEventListener('controllerchange', function () {
               if (refreshing) return;
-              if (sessionStorage.getItem('adma_sw_reloaded_v15_1')) return;
+              if (sessionStorage.getItem('adma_sw_reloaded_v15_2')) return;
               refreshing = true;
-              sessionStorage.setItem('adma_sw_reloaded_v15_1', '1');
+              sessionStorage.setItem('adma_sw_reloaded_v15_2', '1');
               window.location.reload();
             });
 
