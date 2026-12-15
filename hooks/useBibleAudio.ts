@@ -4,7 +4,7 @@ import {
     speakUtterance,
     stopSpeech,
     isSpeechSupported,
-    SERVER_TTS_VOICE_VALUE,
+    NEURAL_TTS_VOICE_VALUE,
     formatSpeechErrorMessage,
     prefetchSpeech
 } from '../utils/speechEngine';
@@ -113,8 +113,8 @@ export const useBibleAudio = (
             : verse.text;
 
         const textToRead = fixBiblePronunciation(rawText);
-        const forceServerAudio = selectedVoiceRef.current === SERVER_TTS_VOICE_VALUE;
-        const chosenVoice = forceServerAudio
+        const forceNeuralAudio = selectedVoiceRef.current === NEURAL_TTS_VOICE_VALUE;
+        const chosenVoice = forceNeuralAudio
             ? null
             : (voicesRef.current.find((vo) => vo.name === selectedVoiceRef.current) || null);
 
@@ -122,8 +122,13 @@ export const useBibleAudio = (
             text: textToRead,
             rate: playbackRateRef.current,
             voice: chosenVoice,
-            forceServerAudio,
+            forceNeuralAudio,
             interrupt,
+            onStatus: (status) => {
+                if (status === 'downloading-model') {
+                    onShowToastRef.current?.('Baixando voz neural gratuita (1ª vez, ~60 MB)... aguarde um instante.', 'info');
+                }
+            },
             onEnd: () => {
                 if (!isPlayingRef.current) return;
                 const nextIndex = safeIndex + 1;
@@ -156,7 +161,7 @@ export const useBibleAudio = (
             }
         }
         if (upcomingTexts.length > 0) {
-            prefetchSpeech(upcomingTexts, forceServerAudio);
+            prefetchSpeech(upcomingTexts, forceNeuralAudio);
         }
     }, [releaseWakeLock, stop]);
 

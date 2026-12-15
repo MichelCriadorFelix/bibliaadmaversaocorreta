@@ -1,5 +1,5 @@
-// Service Worker Vercel Friendly - v15.4 (pt-BR Accent + Verse Pause)
-const CACHE_NAME = 'adma-bible-v15.4';
+// Service Worker Vercel Friendly - v16.0 (Voz Neural Gratuita Local)
+const CACHE_NAME = 'adma-bible-v16.0';
 
 // Assets estáticos seguros para fallback offline
 const PRECACHE_ASSETS = [

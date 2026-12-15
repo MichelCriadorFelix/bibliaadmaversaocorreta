@@ -12,7 +12,7 @@ import {
     stopSpeech,
     splitTextIntoSentences,
     isSpeechSupported,
-    SERVER_TTS_VOICE_VALUE,
+    NEURAL_TTS_VOICE_VALUE,
     formatSpeechErrorMessage,
     getInitialVoiceSelection,
     prefetchSpeech
@@ -369,8 +369,8 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
           return;
       }
 
-      const forceServerAudio = selectedVoiceRef.current === SERVER_TTS_VOICE_VALUE;
-      const voice = forceServerAudio
+      const forceNeuralAudio = selectedVoiceRef.current === NEURAL_TTS_VOICE_VALUE;
+      const voice = forceNeuralAudio
           ? null
           : (voicesRef.current.find(v => v.name === selectedVoiceRef.current) || null);
       const sentenceText = fixBiblePronunciation(sentences[index]);
@@ -380,7 +380,12 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
           rate: playbackRateRef.current,
           voice,
           interrupt,
-          forceServerAudio,
+          forceNeuralAudio,
+          onStatus: (status) => {
+              if (status === 'downloading-model') {
+                  onShowToast('Baixando voz neural gratuita (1ª vez, ~60 MB)... aguarde um instante.', 'info');
+              }
+          },
           onEnd: () => {
               if (!isPlayingRef.current || currentSpeechIdRef.current !== speechId) return;
               if (index + 1 >= sentences.length) {
@@ -403,7 +408,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
           }
       }
       if (upcomingTexts.length > 0) {
-          prefetchSpeech(upcomingTexts, forceServerAudio);
+          prefetchSpeech(upcomingTexts, forceNeuralAudio);
       }
   };
 
@@ -741,7 +746,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                         </button>
                         <select className="p-1 text-xs border rounded w-1/2 dark:bg-gray-800 dark:text-white" value={selectedVoice} onChange={e => setSelectedVoice(e.target.value)}>
                             <option value="">Padrão do Sistema</option>
-                            <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Natural)</option>
+                            <option value={NEURAL_TTS_VOICE_VALUE}>Voz Neural Gratuita</option>
                             {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                         </select>
                     </div>

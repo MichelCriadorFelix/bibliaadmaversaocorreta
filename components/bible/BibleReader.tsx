@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useBibleAudio } from '../../hooks/useBibleAudio';
 import { useChapterMetadata } from '../../hooks/useChapterMetadata';
 import { useUserProgress } from '../../hooks/useUserProgress';
-import { subscribePortugueseVoices, resolvePreferredVoiceSelection, stopSpeech, SERVER_TTS_VOICE_VALUE, getInitialVoiceSelection } from '../../utils/speechEngine';
+import { subscribePortugueseVoices, resolvePreferredVoiceSelection, stopSpeech, NEURAL_TTS_VOICE_VALUE, getInitialVoiceSelection } from '../../utils/speechEngine';
 
 // --- CATEGORIZAÇÃO DIDÁTICA DA BÍBLIA ---
 
@@ -299,8 +299,8 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                                     value={selectedVoice} 
                                     onChange={e => setSelectedVoice(e.target.value)}
                                 >
-                                    <option value="">Padrão do Sistema (Grátis/Offline)</option>
-                                    <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Narrador Natural)</option>
+                                    <option value="">Padrão do Sistema (Instantâneo/Offline)</option>
+                                    <option value={NEURAL_TTS_VOICE_VALUE}>Voz Neural Gratuita (Português BR)</option>
                                     {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
                                 </select>
                                 <div className="flex items-center justify-between">

@@ -1,12 +1,12 @@
 // Engine unificado e compatível com iOS Safari / WebKit, Chrome iOS, PWA, Android e Desktop
-// Resolve definitivamente os bloqueios do iPhone:
-// 1. Não reproduz <audio muted> durante o speechSynthesis (evita roubo de AVAudioSession no WebKit)
-// 2. Sanitiza caracteres que travam o AVSpeechSynthesizer no iOS 17/18/26 (<, >, aspas curvas)
-// 3. No iOS, tenta primeiro a voz padrão (ou Luciana/pt-BR local) e faz fallback cruzado caso onstart não dispare
-// 4. Se o sintetizador nativo do iPhone estiver bloqueado/mudo pelo sistema, ativa automaticamente modo HD via AudioContext (/api/tts)
-// 5. No modo HD (AudioContext + decodeAudioData), o desbloqueio no toque vale para todos os versículos seguintes sem NotAllowedError
+// 100% GRATUITO e ILIMITADO:
+// - Usa Voz Neural Gratuita local no navegador (Piper pt_BR-faber-medium via WebAssembly/ONNX + OPFS cache)
+// - Toca via AudioContext (mantém permissão desbloqueada no iPhone entre versículos) + WSOLA (velocidade sem distorção)
+// - Pré-carrega em fila os próximos versículos com pausa natural de respiro (~0.6s)
+// - Suporta também vozes nativas do sistema (Google no Android, Luciana no iOS) com desbloqueio seguro no WebKit
 
-export const SERVER_TTS_VOICE_VALUE = '__server_tts__';
+export const NEURAL_TTS_VOICE_VALUE = '__neural_tts__';
+const NEURAL_VOICE_ID = 'pt_BR-faber-medium';
 
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let playbackToken = 0;
@@ -15,13 +15,18 @@ let startWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
 let resumeWatchdogTimer: ReturnType<typeof setInterval> | null = null;
 let chainNextTimer: ReturnType<typeof setTimeout> | null = null;
 
-// Modo Áudio Real HD (AudioContext + fallback HTMLAudioElement)
+// Modo Voz Neural Gratuita Local (AudioContext + Piper WASM)
 let serverAudioCtx: AudioContext | null = null;
 let activeBufferSource: AudioBufferSourceNode | null = null;
 let fallbackAudioEl: HTMLAudioElement | null = null;
 let nativeSpeechSilentlyBlocked = false;
 // iOS descarta em silêncio speak() fora de um toque até o 1º speak() feito DENTRO do toque
 let speechGestureUnlocked = false;
+
+let neuralSessionPromise: Promise<any> | null = null;
+let neuralSynthesisQueue: Promise<any> = Promise.resolve();
+let neuralDownloadNotified = false;
+let neuralModelCachedFlag: boolean | null = null;
 
 const ttsArrayBufferCache = new Map<string, ArrayBuffer>();
 const decodedAudioBufferCache = new Map<string, AudioBuffer>();
@@ -60,12 +65,13 @@ export const isSpeechSupported = (): boolean => {
 export const formatSpeechErrorMessage = (errorCode: string): string => {
     switch (errorCode) {
         case 'ios-tap-required':
-            return 'Modo compatível iPhone ativado! Toque em Ouvir novamente para iniciar o áudio.';
+            return 'Áudio desbloqueado! Toque em Ouvir novamente para iniciar.';
         case 'not-supported':
             return 'Áudio indisponível neste navegador.';
+        case 'neural-tts-failed':
         case 'tts-fallback-failed':
         case 'fallback-audio-error':
-            return 'Não foi possível iniciar o áudio. Verifique a conexão ou desative o modo silencioso do iPhone.';
+            return 'Não foi possível carregar a Voz Neural Gratuita. Verifique a internet na 1ª vez ou escolha outra voz nas configurações.';
         default:
             return 'Não foi possível reproduzir o áudio agora. Tente novamente.';
     }
@@ -117,23 +123,23 @@ const getBestIOSPortugueseVoice = (): SpeechSynthesisVoice | null => {
 };
 
 export const getInitialVoiceSelection = (): string => {
-    return isMobileDevice() ? SERVER_TTS_VOICE_VALUE : '';
+    return isMobileDevice() ? NEURAL_TTS_VOICE_VALUE : '';
 };
 
-// No iOS, preserva escolha explícita (incluindo __server_tts__ ou ''), sem sobrescrever para Luciana
+// Preserva escolha explícita (incluindo __neural_tts__ ou ''), sem sobrescrever para Luciana no iOS
 export const resolvePreferredVoiceSelection = (
     voices: SpeechSynthesisVoice[],
     prevSelection: string,
     keyField: 'name' | 'voiceURI' = 'name'
 ): string => {
-    if (prevSelection === SERVER_TTS_VOICE_VALUE) {
-        return SERVER_TTS_VOICE_VALUE;
+    if (prevSelection === NEURAL_TTS_VOICE_VALUE) {
+        return NEURAL_TTS_VOICE_VALUE;
     }
     if (prevSelection && voices.some((v) => v[keyField] === prevSelection)) {
         return prevSelection;
     }
     if (isIOSDevice()) {
-        return nativeSpeechSilentlyBlocked ? SERVER_TTS_VOICE_VALUE : '';
+        return nativeSpeechSilentlyBlocked ? NEURAL_TTS_VOICE_VALUE : '';
     }
     return voices.length > 0 ? voices[0][keyField] : '';
 };
@@ -309,34 +315,98 @@ const base64ToArrayBuffer = (base64: string): ArrayBuffer => {
     return bytes.buffer;
 };
 
-const fetchServerTtsArrayBuffer = async (text: string): Promise<ArrayBuffer> => {
+const isNeuralModelDownloaded = async (): Promise<boolean> => {
+    if (neuralModelCachedFlag) return true;
+    try {
+        const piper = await import('@mintplex-labs/piper-tts-web');
+        const list = await piper.stored();
+        const found = Array.isArray(list) && list.includes(NEURAL_VOICE_ID);
+        if (found) neuralModelCachedFlag = true;
+        return found;
+    } catch {
+        return false;
+    }
+};
+
+const getOrCreateNeuralSession = async (
+    onStatus?: (statusCode: 'downloading-model') => void
+): Promise<any> => {
+    if (neuralSessionPromise) {
+        return neuralSessionPromise;
+    }
+
+    neuralSessionPromise = (async () => {
+        const alreadyStored = await isNeuralModelDownloaded();
+        if (!alreadyStored && !neuralDownloadNotified) {
+            neuralDownloadNotified = true;
+            onStatus?.('downloading-model');
+        }
+
+        const piper = await import('@mintplex-labs/piper-tts-web');
+        const session = await piper.TtsSession.create({
+            voiceId: NEURAL_VOICE_ID,
+            progress: (p) => {
+                if (!alreadyStored && !neuralDownloadNotified && p.total > 0 && p.loaded < p.total) {
+                    neuralDownloadNotified = true;
+                    onStatus?.('downloading-model');
+                }
+            }
+        });
+        neuralModelCachedFlag = true;
+        return session;
+    })().catch((err) => {
+        neuralSessionPromise = null;
+        throw err;
+    });
+
+    return neuralSessionPromise;
+};
+
+const synthesizeNeuralWavBuffer = async (
+    text: string,
+    tokenToMatch: number,
+    onStatus?: (statusCode: 'downloading-model') => void
+): Promise<ArrayBuffer> => {
     const cached = ttsArrayBufferCache.get(text);
     if (cached) return cached;
 
     const existingPromise = inFlightTtsRequests.get(text);
     if (existingPromise) return existingPromise;
 
-    const requestPromise = (async () => {
-        const res = await fetch('/api/tts', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ textoVersiculo: text.slice(0, 1500), voiceName: 'Kore' }),
-        });
-        if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
-        }
-        const data = await res.json();
-        if (!data?.audio) {
-            throw new Error('Áudio vazio do servidor');
-        }
-        const buffer = base64ToArrayBuffer(data.audio);
-        if (ttsArrayBufferCache.size >= MAX_TTS_CACHE) {
-            const oldestKey = ttsArrayBufferCache.keys().next().value;
-            if (oldestKey) ttsArrayBufferCache.delete(oldestKey);
-        }
-        ttsArrayBufferCache.set(text, buffer);
-        return buffer;
-    })().finally(() => {
+    const requestPromise = new Promise<ArrayBuffer>((resolve, reject) => {
+        // Serializa inferência WASM para não executar duas sessões ONNX em paralelo
+        neuralSynthesisQueue = neuralSynthesisQueue
+            .catch(() => undefined)
+            .then(async () => {
+                if (tokenToMatch !== playbackToken) {
+                    throw new Error('stale-token');
+                }
+                const againCached = ttsArrayBufferCache.get(text);
+                if (againCached) {
+                    resolve(againCached);
+                    return;
+                }
+
+                const session = await getOrCreateNeuralSession(onStatus);
+                if (tokenToMatch !== playbackToken) {
+                    throw new Error('stale-token');
+                }
+
+                const ttsText = /[.!?…]$/.test(text) ? text : `${text}.`;
+                const wavBlob: Blob = await session.predict(ttsText);
+                const buffer = await wavBlob.arrayBuffer();
+
+                if (ttsArrayBufferCache.size >= MAX_TTS_CACHE) {
+                    const oldestKey = ttsArrayBufferCache.keys().next().value;
+                    if (oldestKey) ttsArrayBufferCache.delete(oldestKey);
+                }
+                ttsArrayBufferCache.set(text, buffer);
+                resolve(buffer);
+            })
+            .catch((err) => {
+                reject(err);
+            });
+    }).finally(() => {
         inFlightTtsRequests.delete(text);
     });
 
@@ -456,15 +526,17 @@ const stretchAudioBufferWSOLA = (
     return outBuffer;
 };
 
-export const prefetchSpeech = (texts: string[], forceServerAudio: boolean = false): void => {
-    if (!forceServerAudio && !nativeSpeechSilentlyBlocked && hasNativeSpeechSynthesis()) {
+export const prefetchSpeech = (texts: string[], forceNeuralAudio: boolean = false): void => {
+    if (!forceNeuralAudio && !nativeSpeechSilentlyBlocked && hasNativeSpeechSynthesis()) {
         return;
     }
+    const currentToken = playbackToken;
     for (const raw of texts) {
         const clean = sanitizeSpeechText(raw);
         if (!clean || decodedAudioBufferCache.has(clean)) continue;
-        void fetchServerTtsArrayBuffer(clean)
+        void synthesizeNeuralWavBuffer(clean, currentToken)
             .then((rawBuf) => {
+                if (currentToken !== playbackToken) return undefined;
                 if (serverAudioCtx && serverAudioCtx.state === 'running' && !decodedAudioBufferCache.has(clean)) {
                     return getOrDecodeAudioBuffer(serverAudioCtx, clean, rawBuf).catch(() => undefined);
                 }
@@ -476,19 +548,20 @@ export const prefetchSpeech = (texts: string[], forceServerAudio: boolean = fals
     }
 };
 
-const playViaServerTts = async (
+const playViaNeuralTts = async (
     text: string,
     rate: number,
     token: number,
     onStart?: () => void,
     onEnd?: () => void,
-    onError?: (errorCode: string) => void
+    onError?: (errorCode: string) => void,
+    onStatus?: (statusCode: 'downloading-model') => void
 ) => {
     if (token !== playbackToken) return;
     setPlaybackAudioSession();
 
     try {
-        const rawArrayBuffer = await fetchServerTtsArrayBuffer(text);
+        const rawArrayBuffer = await synthesizeNeuralWavBuffer(text, token, onStatus);
         if (token !== playbackToken) return;
 
         // Caminho principal: AudioContext (mantém permissão desbloqueada no iOS por toda a sessão após 1 toque)
@@ -576,12 +649,12 @@ const playViaServerTts = async (
 
         await audio.play();
     } catch (err: any) {
-        if (token !== playbackToken) return;
-        console.error('Fallback TTS falhou:', err);
+        if (token !== playbackToken || err?.message === 'stale-token') return;
+        console.error('Voz Neural Gratuita falhou:', err);
         if (err?.name === 'NotAllowedError' || serverAudioCtx?.state === 'suspended') {
             onError?.('ios-tap-required');
         } else if (!isIOSDevice() && hasNativeSpeechSynthesis()) {
-            // Em Android/Desktop, se ficar offline ou atingir cota do servidor, cai automaticamente para a voz do aparelho
+            // Em Android/Desktop, se ficar offline antes do 1º download, cai automaticamente para a voz do aparelho
             try {
                 const synth = window.speechSynthesis;
                 const ptVoices = getPortugueseVoices();
@@ -601,15 +674,15 @@ const playViaServerTts = async (
                 utter.onerror = (ev: any) => {
                     if (token !== playbackToken) return;
                     if (ev?.error === 'canceled' || ev?.error === 'interrupted') return;
-                    onError?.('tts-fallback-failed');
+                    onError?.('neural-tts-failed');
                 };
                 synth.speak(utter);
                 return;
             } catch {
-                onError?.('tts-fallback-failed');
+                onError?.('neural-tts-failed');
             }
         } else {
-            onError?.('tts-fallback-failed');
+            onError?.('neural-tts-failed');
         }
     }
 };
@@ -618,22 +691,24 @@ export interface SpeakOptions {
     text: string;
     rate?: number;
     voice?: SpeechSynthesisVoice | null;
-    forceServerAudio?: boolean;
+    forceNeuralAudio?: boolean;
     interrupt?: boolean;
     onStart?: () => void;
     onEnd?: () => void;
     onError?: (errorCode: string) => void;
+    onStatus?: (statusCode: 'downloading-model') => void;
 }
 
 export const speakUtterance = ({
     text,
     rate = 1,
     voice = null,
-    forceServerAudio = false,
+    forceNeuralAudio = false,
     interrupt = false,
     onStart,
     onEnd,
-    onError
+    onError,
+    onStatus
 }: SpeakOptions): boolean => {
     const cleanText = sanitizeSpeechText(text);
     if (!cleanText) {
@@ -646,14 +721,14 @@ export const speakUtterance = ({
     detachUtteranceHandlers(activeUtterance);
     stopServerAudioPlayback();
 
-    const shouldUseServerDirectly =
-        forceServerAudio ||
+    const shouldUseNeuralDirectly =
+        forceNeuralAudio ||
         !hasNativeSpeechSynthesis() ||
         nativeSpeechSilentlyBlocked;
 
-    if (shouldUseServerDirectly) {
+    if (shouldUseNeuralDirectly) {
         unlockServerAudioSync();
-        void playViaServerTts(cleanText, rate, currentToken, onStart, onEnd, onError);
+        void playViaNeuralTts(cleanText, rate, currentToken, onStart, onEnd, onError, onStatus);
         return true;
     }
 
@@ -734,7 +809,7 @@ export const speakUtterance = ({
                 return;
             }
 
-            // 3) Sintetizador nativo do iOS permaneceu mudo -> chaveia definitivamente para Áudio HD (/api/tts)
+            // 3) Sintetizador nativo do iOS permaneceu mudo -> chaveia definitivamente para Voz Neural Gratuita local
             detachUtteranceHandlers(utter);
             activeUtterance = null;
             try {
@@ -745,7 +820,7 @@ export const speakUtterance = ({
             if (isIOS) {
                 nativeSpeechSilentlyBlocked = true;
             }
-            void playViaServerTts(cleanText, rate, currentToken, onStart, onEnd, onError);
+            void playViaNeuralTts(cleanText, rate, currentToken, onStart, onEnd, onError, onStatus);
         }, isIOS ? 1400 : 2000);
 
         utter.onstart = () => {
@@ -799,7 +874,7 @@ export const speakUtterance = ({
 
             if (isIOS) {
                 nativeSpeechSilentlyBlocked = true;
-                void playViaServerTts(cleanText, rate, currentToken, onStart, onEnd, onError);
+                void playViaNeuralTts(cleanText, rate, currentToken, onStart, onEnd, onError, onStatus);
                 return;
             }
 

@@ -6,7 +6,7 @@ import {
     subscribePortugueseVoices,
     resolvePreferredVoiceSelection,
     isSpeechSupported,
-    SERVER_TTS_VOICE_VALUE,
+    NEURAL_TTS_VOICE_VALUE,
     formatSpeechErrorMessage,
     getInitialVoiceSelection,
     prefetchSpeech
@@ -178,8 +178,8 @@ export function usePanoramaAudio(
         }
 
         const text = fixBiblePronunciation(currentSentenceObj.text);
-        const forceServerAudio = selectedVoiceRef.current === SERVER_TTS_VOICE_VALUE;
-        const chosenVoice = forceServerAudio
+        const forceNeuralAudio = selectedVoiceRef.current === NEURAL_TTS_VOICE_VALUE;
+        const chosenVoice = forceNeuralAudio
             ? null
             : (voicesRef.current.find((vo) => vo.name === selectedVoiceRef.current) || null);
 
@@ -187,8 +187,13 @@ export function usePanoramaAudio(
             text,
             rate: playbackRateRef.current,
             voice: chosenVoice,
-            forceServerAudio,
+            forceNeuralAudio,
             interrupt,
+            onStatus: (status) => {
+                if (status === 'downloading-model') {
+                    onShowToastRef.current?.('Baixando voz neural gratuita (1ª vez, ~60 MB)... aguarde um instante.', 'info');
+                }
+            },
             onEnd: () => {
                 if (!isPlayingRef.current) return;
                 const nextIndex = safeIndex + 1;
@@ -221,7 +226,7 @@ export function usePanoramaAudio(
             }
         }
         if (upcomingTexts.length > 0) {
-            prefetchSpeech(upcomingTexts, forceServerAudio);
+            prefetchSpeech(upcomingTexts, forceNeuralAudio);
         }
     }, [releaseWakeLock, stop]);
 

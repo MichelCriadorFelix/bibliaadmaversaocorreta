@@ -22,7 +22,7 @@ import {
   speakUtterance,
   stopSpeech,
   isSpeechSupported,
-  SERVER_TTS_VOICE_VALUE,
+  NEURAL_TTS_VOICE_VALUE,
   formatSpeechErrorMessage,
   getInitialVoiceSelection,
   prefetchSpeech
@@ -180,8 +180,8 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
       }
 
       const textToRead = fixBiblePronunciation(chunkObj.text);
-      const forceServerAudio = selectedVoiceURIRef.current === SERVER_TTS_VOICE_VALUE;
-      const targetVoice = forceServerAudio
+      const forceNeuralAudio = selectedVoiceURIRef.current === NEURAL_TTS_VOICE_VALUE;
+      const targetVoice = forceNeuralAudio
           ? null
           : (availableVoicesRef.current.find(v => v.voiceURI === selectedVoiceURIRef.current) || null);
 
@@ -190,7 +190,12 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
           rate: playbackRateRef.current,
           voice: targetVoice,
           interrupt,
-          forceServerAudio,
+          forceNeuralAudio,
+          onStatus: (status) => {
+              if (status === 'downloading-model') {
+                  onShowToast('Baixando voz neural gratuita (1ª vez, ~60 MB)... aguarde um instante.', 'info');
+              }
+          },
           onEnd: () => {
               if (!isPlayingRef.current) return;
               const nextIdx = safeIndex + 1;
@@ -224,7 +229,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
           }
       }
       if (upcomingTexts.length > 0) {
-          prefetchSpeech(upcomingTexts, forceServerAudio);
+          prefetchSpeech(upcomingTexts, forceNeuralAudio);
       }
   };
 
@@ -596,8 +601,8 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                           value={selectedVoiceURI} 
                           onChange={e => setSelectedVoiceURI(e.target.value)}
                         >
-                            <option value="">Padrão do Sistema (Grátis/Offline)</option>
-                            <option value={SERVER_TTS_VOICE_VALUE}>Voz HD (Narrador Natural)</option>
+                            <option value="">Padrão do Sistema (Instantâneo/Offline)</option>
+                            <option value={NEURAL_TTS_VOICE_VALUE}>Voz Neural Gratuita (Português BR)</option>
                             {availableVoices.map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}
                         </select>
                         <p className="text-[9px] text-gray-400 mt-2 uppercase tracking-tighter">Vozes baseadas no sistema (Grátis)</p>

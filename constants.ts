@@ -3,7 +3,7 @@ import { BibleBook, ReadingPlan, Quiz, QuizUnitRelease, UserProgress } from './t
 export const CHURCH_NAME = "Assembleia de Deus Ministério Ágape";
 export const CHURCH_INSTAGRAM = "@adma.vilardosteles";
 export const PASTOR_PRESIDENT = "Pr. Daniel Barbosa";
-export const APP_VERSION = "v15.4";
+export const APP_VERSION = "v16.0";
 
 export type ChurchUnit = 'sede' | 'praca_gil';
 
