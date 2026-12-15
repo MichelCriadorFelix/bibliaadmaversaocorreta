@@ -13,6 +13,7 @@ import {
     splitTextIntoSentences,
     isSpeechSupported,
     NEURAL_TTS_VOICE_VALUE,
+    isNeuralVoiceActive,
     formatSpeechErrorMessage,
     getInitialVoiceSelection,
     prefetchSpeech
@@ -421,7 +422,8 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
           stopAllAudio();
           return;
       }
-      const sentences = splitTextIntoSentences(text);
+      const maxChunkLen = isNeuralVoiceActive(selectedVoiceRef.current) ? 320 : 220;
+      const sentences = splitTextIntoSentences(text, maxChunkLen);
       if (sentences.length === 0) return;
 
       const wasPlaying = isPlayingRef.current;
@@ -439,7 +441,8 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
         onShowToast('Áudio indisponível neste navegador.', 'error');
         return;
     }
-    const sentences = splitTextIntoSentences(commentary.commentary_text);
+    const maxChunkLen = isNeuralVoiceActive(selectedVoiceRef.current) ? 320 : 220;
+    const sentences = splitTextIntoSentences(commentary.commentary_text, maxChunkLen);
     if (sentences.length === 0) return;
 
     const wasPlaying = interruptOverride ?? isPlayingRef.current;

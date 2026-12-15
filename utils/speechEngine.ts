@@ -392,7 +392,7 @@ const synthesizeNeuralWavBuffer = async (
                     throw new Error('stale-token');
                 }
 
-                const ttsText = /[.!?…]$/.test(text) ? text : `${text}.`;
+                const ttsText = /[.!?…,;:]$/.test(text) ? text : `${text}.`;
                 const wavBlob: Blob = await session.predict(ttsText);
                 const buffer = await wavBlob.arrayBuffer();
 
@@ -597,7 +597,9 @@ const playViaNeuralTts = async (
                         activeBufferSource = null;
                     }
                     if (token !== playbackToken) return;
-                    const pauseMs = Math.round(620 / Math.max(0.75, Math.min(1.5, rate || 1)));
+                    const endsSentence = /[.!?…]["')\]]*$/.test(text.trim());
+                    const basePause = endsSentence ? 330 : 120;
+                    const pauseMs = Math.round(basePause / Math.max(0.75, Math.min(1.5, rate || 1)));
                     if (chainNextTimer) clearTimeout(chainNextTimer);
                     chainNextTimer = setTimeout(() => {
                         chainNextTimer = null;
@@ -633,7 +635,9 @@ const playViaNeuralTts = async (
         audio.onended = () => {
             URL.revokeObjectURL(blobUrl);
             if (token !== playbackToken) return;
-            const pauseMs = Math.round(500 / Math.max(0.75, Math.min(1.5, rate || 1)));
+            const endsSentence = /[.!?…]["')\]]*$/.test(text.trim());
+            const basePause = endsSentence ? 330 : 120;
+            const pauseMs = Math.round(basePause / Math.max(0.75, Math.min(1.5, rate || 1)));
             if (chainNextTimer) clearTimeout(chainNextTimer);
             chainNextTimer = setTimeout(() => {
                 chainNextTimer = null;
@@ -924,6 +928,11 @@ export const speakUtterance = ({
 
     return true;
 };
+
+export const isNeuralVoiceActive = (selectedVoiceValue?: string): boolean =>
+    selectedVoiceValue === NEURAL_TTS_VOICE_VALUE ||
+    nativeSpeechSilentlyBlocked ||
+    !hasNativeSpeechSynthesis();
 
 export const splitTextIntoSentences = (rawText: string, maxChunkLength: number = 220): string[] => {
     const clean = (rawText || '')
