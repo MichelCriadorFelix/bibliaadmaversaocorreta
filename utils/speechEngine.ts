@@ -18,6 +18,8 @@ let fallbackAudioEl: HTMLAudioElement | null = null;
 let audioUnlocked = false;
 let unlockedAudioCtx: AudioContext | null = null;
 let nativeSpeechSilentlyBlocked = false;
+// iOS descarta em silêncio speak() fora de um toque até o 1º speak() feito DENTRO do toque
+let speechGestureUnlocked = false;
 const ttsBlobUrlCache = new Map<string, string>();
 const MAX_TTS_CACHE = 40;
 
@@ -171,26 +173,6 @@ export const unlockAudioSessionSync = (): void => {
                 fallbackAudioEl.muted = false;
                 audioUnlocked = true;
             }
-        }
-    } catch {
-        // noop
-    }
-
-    // 3. Desperta o Web AudioContext do Safari/WebKit
-    try {
-        const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
-        if (AudioCtx) {
-            if (!unlockedAudioCtx) {
-                unlockedAudioCtx = new AudioCtx();
-            }
-            if (unlockedAudioCtx.state === 'suspended') {
-                unlockedAudioCtx.resume().catch(() => {});
-            }
-            const buffer = unlockedAudioCtx.createBuffer(1, 1, 22050);
-            const source = unlockedAudioCtx.createBufferSource();
-            source.buffer = buffer;
-            source.connect(unlockedAudioCtx.destination);
-            source.start(0);
         }
     } catch {
         // noop
@@ -454,7 +436,7 @@ export const speakUtterance = ({
                 nativeSpeechSilentlyBlocked = true;
             }
             void playViaServerTts(cleanText, rate, currentToken, onStart, onEnd, onError);
-        }, isIOS ? 950 : 1800);
+        }, isIOS ? 4500 : 1800);
 
         utter.onstart = () => {
             if (currentToken !== playbackToken) return;
@@ -542,13 +524,18 @@ export const speakUtterance = ({
         } catch {
             // noop
         }
-        const delayMs = isIOS ? 80 : 25;
+    }
+
+    if (isIOS && !speechGestureUnlocked) {
+        // O primeiro speak() TEM de ser síncrono dentro do toque; senão o iOS descarta sem erro.
+        speechGestureUnlocked = true;
+        startSpeaking(voice, false, false);
+    } else if (needsCancel) {
         pendingSpeakTimer = setTimeout(() => {
             pendingSpeakTimer = null;
             startSpeaking(voice, false, false);
-        }, delayMs);
+        }, isIOS ? 80 : 25);
     } else {
-        // Chamada 100% síncrona dentro do toque do usuário para destravar o áudio no iOS Safari
         startSpeaking(voice, false, false);
     }
 
