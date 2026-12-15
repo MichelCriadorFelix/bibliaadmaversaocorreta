@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, BookOpen, GraduationCap, ShieldCheck, Trophy, Calendar, ListChecks, Mail, Moon, Sun, X, Share, LogOut, Sparkles, Brain, FileText, Link as LinkIcon, Star, MapPin, Monitor, PlusSquare, Instagram, Zap, ZapOff, ClipboardList, ChevronRight, User, Video } from 'lucide-react';
+import { Search, BookOpen, GraduationCap, ShieldCheck, Trophy, Calendar, ListChecks, Mail, Moon, Sun, X, Share, LogOut, Sparkles, Brain, FileText, Link as LinkIcon, Star, MapPin, Monitor, PlusSquare, Instagram, Zap, ZapOff, ClipboardList, ChevronRight, User, Video, RefreshCw } from 'lucide-react';
 
 // Variável global para capturar o evento de instalação fora do ciclo de vida do componente
 // Isso evita perder o evento se o usuário navegar para outra tela e voltar
@@ -15,7 +15,7 @@ if (typeof window !== 'undefined') {
     });
 }
 
-import { CHURCH_NAME, TOTAL_CHAPTERS, PASTOR_PRESIDENT, ChurchUnit, getChurchUnitInfo } from '../../constants';
+import { CHURCH_NAME, TOTAL_CHAPTERS, PASTOR_PRESIDENT, APP_VERSION, ChurchUnit, getChurchUnitInfo } from '../../constants';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AppConfig, DynamicModule } from '../../types';
 import { db } from '../../services/database';
@@ -164,6 +164,28 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
         setClicks(0);
     }
     setTimeout(() => setClicks(0), 3000);
+  };
+
+  const handleForceAppUpdate = async () => {
+    onShowToast('Limpando cache e abrindo a versão atual...', 'info');
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      sessionStorage.removeItem('adma_sw_reloaded_v14');
+    } catch (e) {
+      console.warn('Erro ao limpar cache:', e);
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete('atualizar');
+    url.searchParams.delete('limpar');
+    url.searchParams.set('v', String(Date.now()));
+    window.location.replace(url.toString());
   };
 
   const baseMenuItems = [
@@ -564,6 +586,17 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                 <ShieldCheck className="w-4 h-4 text-gray-400 group-hover:text-[#C5A059]" />
                 <span className="text-[10px] text-gray-500 dark:text-gray-400 font-bold uppercase tracking-widest">Privacidade & Proteção de Dados (LGPD)</span>
             </motion.button>
+
+            <button
+                type="button"
+                onClick={handleForceAppUpdate}
+                className="col-span-2 bg-white/40 dark:bg-white/5 px-4 py-3 rounded-2xl flex items-center justify-center gap-2.5 border border-gray-200 dark:border-white/10 hover:border-[#C5A059]/50 hover:bg-[#C5A059]/10 transition-all active:scale-95"
+            >
+                <RefreshCw className="w-3.5 h-3.5 text-[#C5A059]" />
+                <span className="text-[10px] text-gray-600 dark:text-gray-300 font-bold uppercase tracking-widest">
+                    Atualizar Versão / Limpar Cache ({APP_VERSION})
+                </span>
+            </button>
         </div>
     </div>
   );

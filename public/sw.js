@@ -1,10 +1,8 @@
-// Service Worker Vercel Friendly - v13 (iPhone Audio Fix Cache Busting)
-const CACHE_NAME = 'adma-bible-v13';
+// Service Worker Vercel Friendly - v14 (iOS No-Store Navigation & Instant Update)
+const CACHE_NAME = 'adma-bible-v14';
 
-// Assets críticos que devem estar sempre disponíveis offline
+// Assets estáticos seguros para fallback offline
 const PRECACHE_ASSETS = [
-  '/',
-  '/index.html',
   '/icon.svg',
   '/icon-192.png',
   '/icon-512.png',
@@ -15,12 +13,17 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      // Tenta cachear individualmente para que um erro não quebre todo o cache
       return Promise.allSettled(
         PRECACHE_ASSETS.map(asset => cache.add(asset).catch(err => console.warn(`Failed to cache ${asset}:`, err)))
       );
     })
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -36,42 +39,44 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Ignora requisições que não sejam GET
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
 
-  // 1. APIs do próprio app (Next/Vercel) e Google Gemini NÃO devem ser cacheadas pelo SW
-  // Elas são dinâmicas ou gerenciadas pela lógica da aplicação (Database Cache)
+  // 1. APIs dinâmicas nunca passam pelo cache do SW
   if (url.pathname.startsWith('/api/') || url.hostname.includes('googleapis')) {
-      return; 
+    return;
   }
 
-  // 2. Fontes e Scripts Externos (Google Fonts, Tailwind, Lucide via ESM)
-  // Estratégia: Stale-While-Revalidate (Usa cache se tiver, mas atualiza em background)
+  // 2. Fontes e Scripts Externos (Stale-While-Revalidate)
   if (url.hostname.includes('fonts') || url.hostname.includes('cdn.tailwindcss') || url.hostname.includes('esm.sh')) {
-     event.respondWith(
-        caches.open(CACHE_NAME).then(async (cache) => {
-           const cachedResponse = await cache.match(event.request);
-           const fetchPromise = fetch(event.request).then((networkResponse) => {
-              cache.put(event.request, networkResponse.clone());
-              return networkResponse;
-           }).catch(() => cachedResponse); // Se falhar rede, retorna o que tem (mesmo se stale)
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cachedResponse = await cache.match(event.request);
+        const fetchPromise = fetch(event.request).then((networkResponse) => {
+          if (networkResponse && networkResponse.ok) {
+            cache.put(event.request, networkResponse.clone());
+          }
+          return networkResponse;
+        }).catch(() => cachedResponse);
 
-           return cachedResponse || fetchPromise;
-        })
-     );
-     return;
+        return cachedResponse || fetchPromise;
+      })
+    );
+    return;
   }
 
-  // 3. Navegação (HTML) e Assets Locais
-  // Estratégia: Network First, falling back to Cache
+  // 3. Navegação (HTML) e Assets locais: ignora HTTP disk cache do iOS para sempre puxar versão nova
   if (event.request.mode === 'navigate' || url.origin === self.location.origin) {
+    const isHtmlNavigation = event.request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html');
+    const networkRequest = isHtmlNavigation
+      ? new Request(event.request.url, { cache: 'no-store', credentials: 'same-origin' })
+      : event.request;
+
     event.respondWith(
-      fetch(event.request)
+      fetch(networkRequest)
         .then(response => {
-          // Clona a resposta e salva no cache para uso offline
-          if (response && response.status === 200 && response.type === 'basic') {
+          if (response && response.status === 200 && response.type === 'basic' && !isHtmlNavigation) {
             const responseToCache = response.clone();
             caches.open(CACHE_NAME).then(cache => {
               cache.put(event.request, responseToCache);
@@ -81,10 +86,9 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => {
           return caches.match(event.request, { ignoreSearch: true }).then(response => {
-              // Se achou, retorna. Se for navegação e não achou, retorna index.html (SPA)
-              if (response) return response;
-              if (event.request.mode === 'navigate') return caches.match('/index.html');
-              return null;
+            if (response) return response;
+            if (event.request.mode === 'navigate') return caches.match('/index.html');
+            return null;
           });
         })
     );
