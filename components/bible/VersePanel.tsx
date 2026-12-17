@@ -638,7 +638,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
             --- ESTILO VISUAL ---
             Texto corrido, elegante, inspirador e fácil de ler.
         `;
-        const text = await generateContent(prompt, null, false, 'commentary');
+        const text = await generateContent(prompt, null, false, 'commentary', { book, chapter, verse: verseNumber });
         const data = { 
             ...(commentary || {}),
             book, chapter, verse: verseNumber, verse_key: verseKey, commentary_text: text 

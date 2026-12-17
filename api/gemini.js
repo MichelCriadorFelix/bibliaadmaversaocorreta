@@ -2,6 +2,7 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { groundQuotes, getChapterTextACF } from "./_bibleGrounding.js";
+import { getLexiconBlock } from "./_lexicon.js";
 
 /**
  * CONFIGURAÇÃO PARA VERCEL SERVERLESS FUNCTIONS - LOAD BALANCER & TIMEOUT RESILIENT
@@ -1467,6 +1468,20 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 } catch (e) { /* sem o texto, segue normalmente */ }
             } else if (taskType === 'commentary' || taskType === 'tira_duvidas') {
                 enhancedPrompt += `\n\n${CITATION_RULE}`;
+            }
+
+            // --- LÉXICO REAL (Strong + BDB/Thayer) PARA AS PALAVRAS DO ORIGINAL ---
+            // O modelo só pode citar termos hebraicos/gregos que estejam neste léxico (evita transliteração/sentido inventado).
+            // Tira-dúvidas (aluno) só usa o que já está guardado; comentário e dicionário (admin) buscam e guardam.
+            if ((taskType === 'commentary' || taskType === 'tira_duvidas' || taskType === 'dictionary') && supabase && book && chapter && verse) {
+                try {
+                    const lex = await withTimeout(
+                        getLexiconBlock(supabase, getBollsBookId(book), Number(chapter), Number(verse), taskType !== 'tira_duvidas'),
+                        20000,
+                        'LEXICON_TIMEOUT'
+                    );
+                    if (lex) enhancedPrompt += `\n\n${lex}`;
+                } catch (e) { /* sem léxico, segue normalmente */ }
             }
 
             // Normalizador Seguro de ThinkingConfig para Gemini 3.8 Flash
