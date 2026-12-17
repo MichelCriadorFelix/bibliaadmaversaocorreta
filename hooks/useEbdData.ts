@@ -15,10 +15,15 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
     const pendingContentBuffer = useRef<EBDContent | null>(null);
     const commitLockRef = useRef<boolean>(false);
 
+    // Só a requisição mais recente pode atualizar a tela (evita o capítulo antigo sobrescrever o atual ao trocar rápido)
+    const loadSeqRef = useRef(0);
+
     const loadContent = useCallback(async (book: string, chapter: number) => {
         const key = generateChapterKey(book, chapter);
+        const mySeq = ++loadSeqRef.current;
         try {
             const res = await db.entities.PanoramaBiblico.filter({ study_key: key });
+            if (mySeq !== loadSeqRef.current) return res.length ? res[0] : null; // resposta velha: descarta
             if (res.length) {
                 setContent(res[0]);
                 return res[0];
@@ -27,6 +32,7 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
                 return null;
             }
         } catch (err) {
+            if (mySeq !== loadSeqRef.current) return null;
             onShowToast("Erro ao conectar com o acervo teológico.", "error");
             return null;
         }
