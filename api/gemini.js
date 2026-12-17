@@ -433,9 +433,14 @@ export default async function handler(request, response) {
 
     // 3. CONSULTA DE ESTADO REMOTO NO SUPABASE (TABELA gemini_key_state)
     const keyHashes = uniqueKeys.map(k => hashKey(k));
-    const remoteKeyStates = new Map();
+    let remoteKeyStates = new Map();
 
-    if (supabase) {
+    // Cache curto em memória: requisições seguidas na mesma instância não repetem a consulta ao banco
+    const keyStateCacheId = keyHashes.join(',');
+    const cachedKeyState = globalThis.__admaKeyStateCache;
+    if (cachedKeyState && cachedKeyState.id === keyStateCacheId && Date.now() - cachedKeyState.ts < 5000) {
+      remoteKeyStates = cachedKeyState.map;
+    } else if (supabase) {
       try {
         const queryPromise = supabase
           .from('gemini_key_state')
@@ -447,6 +452,7 @@ export default async function handler(request, response) {
           for (const row of data) {
             if (row?.key_hash) remoteKeyStates.set(row.key_hash, row);
           }
+          globalThis.__admaKeyStateCache = { id: keyStateCacheId, ts: Date.now(), map: remoteKeyStates };
         }
       } catch (e) {
         // Fallback silencioso para memória local
@@ -1490,7 +1496,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 config.thinkingConfig = { thinkingBudget: 256 };
             } else if (taskType === 'devotional') {
                 config.maxOutputTokens = 4096;
-                config.thinkingConfig = { thinkingBudget: 1024 };
+                config.thinkingConfig = { thinkingBudget: 512 };
             } else {
                 config.maxOutputTokens = 16384;
                 config.thinkingConfig = { thinkingBudget: 1024 };

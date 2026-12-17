@@ -57,7 +57,7 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
             let prompt = '';
             if (activeTab === 'teacher') {
                 const studentText = content?.student_content || existing?.student_content || '';
-                if (studentText && studentText.trim().length > 100 && (!customInstructions || customInstructions.length < 300)) {
+                if (studentText && studentText.trim().length > 100) {
                     prompt = `LIVRO: ${book} | CAPÍTULO: ${chapter}\n\nAULA DO ALUNO (MANUSCRITO BASE):\n"""\n${studentText}\n"""`;
                     if (customInstructions) {
                         prompt += `\n\nINSTRUÇÕES ADICIONAIS DO PROFESSOR: ${customInstructions}`;

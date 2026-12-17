@@ -358,7 +358,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
     };
 
     try {
-        const res = await generateContent(prompt, schema);
+        const res = await generateContent(prompt, schema, false, 'devotional');
         if (!res || !res.title) throw new Error("Falha na geração");
 
         const data: Devotional = { ...res, date: displayDateStr, is_published: true };
