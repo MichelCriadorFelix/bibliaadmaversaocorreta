@@ -1,6 +1,7 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
+import { groundQuotes, getChapterTextACF } from "./_bibleGrounding.js";
 
 /**
  * CONFIGURAÇÃO PARA VERCEL SERVERLESS FUNCTIONS - LOAD BALANCER & TIMEOUT RESILIENT
@@ -1453,6 +1454,21 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 }
             }
 
+            // --- ATERRAMENTO (RAG) DAS CITAÇÕES BÍBLICAS ---
+            // A aula recebe o texto REAL do capítulo (ACF guardada no banco) e a regra de citar literalmente.
+            // Depois de gerar, cada trecho entre aspas com referência é conferido contra a ACF (ver abaixo).
+            const CITATION_RULE = 'REGRA DE CITAÇÃO BÍBLICA: quando citar um versículo entre aspas, use EXATAMENTE a redação da Almeida Corrigida Fiel (ACF), sem alterar palavras. Se não souber a redação exata, NÃO use aspas: indique apenas a referência. O sistema confere cada citação com o texto oficial.';
+            if ((taskType === 'ebd' || taskType === 'upgrade_ebd') && supabase && book && chapter) {
+                try {
+                    const chapterText = await withTimeout(getChapterTextACF(supabase, book, Number(chapter)), 2500, 'BIBLE_READ_TIMEOUT');
+                    if (chapterText) {
+                        enhancedPrompt += `\n\n--- TEXTO BÍBLICO OFICIAL DO CAPÍTULO (ACF) — USE ESTA REDAÇÃO AO CITAR ---\n${chapterText}\n--- FIM DO TEXTO BÍBLICO ---\n${CITATION_RULE}`;
+                    }
+                } catch (e) { /* sem o texto, segue normalmente */ }
+            } else if (taskType === 'commentary' || taskType === 'tira_duvidas') {
+                enhancedPrompt += `\n\n${CITATION_RULE}`;
+            }
+
             // Normalizador Seguro de ThinkingConfig para Gemini 3.8 Flash
             // IMPORTANTE (testado e confirmado): no Gemini 3, thinkingBudget (número de tokens) é
             // amplamente ignorado pelo modelo — forçar um teto baixo não reduz o "pensamento" real.
@@ -1826,8 +1842,20 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             .replace(/\bZacarias(\s*,?\s*(?:devolveu|restituiu|devolveria|restituiria)\s+quatro\s+vezes)/gi, 'Zaqueu$1')
             .replace(/\bZacarias(\s*\(?\s*Lc(?:as)?\.?\s*19)/gi, 'Zaqueu$1');
 
+        // Confere as citações entre aspas contra a ACF oficial e corrige as que saíram diferentes
+        let quoteCheck = null;
+        const groundableTask = ['ebd', 'upgrade_ebd', 'teacher_ebd', 'upgrade_teacher_ebd', 'thematic_ebd', 'upgrade_thematic_ebd', 'commentary', 'tira_duvidas'].includes(taskType);
+        if (groundableTask && supabase && !schema) {
+            try {
+                const g = await withTimeout(groundQuotes(supabase, sanitizedText), 4000, 'GROUNDING_TIMEOUT');
+                sanitizedText = g.text;
+                quoteCheck = { checked: g.checked, corrected: g.corrected, unverified: g.unverified };
+            } catch (e) { /* mantém o texto original */ }
+        }
+
         return response.status(200).json({ 
             text: sanitizedText, 
+            quoteCheck,
             model: selectedModel,
             rotationLog: triedKeysLog,
             poolTotal: uniqueKeys.length 
