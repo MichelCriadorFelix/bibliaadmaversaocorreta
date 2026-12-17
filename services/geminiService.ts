@@ -120,6 +120,7 @@ export const generateContent = async (
     const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_AI_MODEL);
     const cycleTimeoutMs = isInteractive ? 55000 : 295000;
     let lastErrorMessage = "Falha na comunicação com o Professor Virtual.";
+    let overloadCycles = 0; // ciclos seguidos em que TODAS as falhas foram "alta demanda" (503)
 
     onProgress?.({
         percent: 6,
@@ -282,8 +283,17 @@ export const generateContent = async (
                 attemptedHashes.clear();
             }
 
-            // Intervalo antes do próximo ciclo: espaça as requisições por minuto
-            await new Promise(resolve => setTimeout(resolve, 2000));
+            // 503 "alta demanda" vale para o MODELO inteiro, não para a chave: insistir em mais chaves só gasta cota.
+            const cycleLogs: any[] = Array.isArray(data?.rotationLog) ? data.rotationLog : [];
+            const allOverloaded = cycleLogs.length > 0 && cycleLogs.every((l: any) => /503|UNAVAILABLE|high demand/i.test(String(l.status || '')));
+            overloadCycles = allOverloaded ? overloadCycles + 1 : 0;
+            if (overloadCycles >= 2) {
+                lastErrorMessage = 'O Google está com alta demanda neste modelo agora (erro 503, vale para todas as chaves)';
+                break;
+            }
+
+            // Intervalo antes do próximo ciclo: espaça as requisições por minuto (mais longo se houve sobrecarga)
+            await new Promise(resolve => setTimeout(resolve, allOverloaded ? 5000 : 2000));
 
         } catch (error: any) {
             if (progressTimer) clearInterval(progressTimer);
