@@ -77,39 +77,51 @@ export default async function handler(request, response) {
     if (action === 'filter') {
         console.log(`[Storage] Filtering ${collection} with criteria:`, criteria);
         
-        let allData = [];
-        let from = 0;
-        const pageSize = 1000;
-        let hasMore = true;
+        const runFilter = async (useIlike) => {
+            let rows = [];
+            let from = 0;
+            const pageSize = 1000;
+            let hasMore = true;
 
-        while (hasMore) {
-            let query = supabase.from('adma_content').select('id, data').eq('collection', collection).range(from, from + pageSize - 1);
-            if (criteria) {
-                Object.entries(criteria).forEach(([key, value]) => {
-                    if (key === 'user_email' && typeof value === 'string') {
-                        query = query.ilike(`data->>${key}`, value);
-                    } else {
-                        query = query.eq(`data->>${key}`, value);
-                    }
-                });
-            }
+            while (hasMore) {
+                let query = supabase.from('adma_content').select('id, data').eq('collection', collection).range(from, from + pageSize - 1);
+                if (criteria) {
+                    Object.entries(criteria).forEach(([key, value]) => {
+                        if (key === 'user_email' && typeof value === 'string') {
+                            // Busca exata com e-mail em minúsculas aproveita o índice; ilike só como reserva
+                            query = useIlike
+                                ? query.ilike(`data->>${key}`, value)
+                                : query.eq(`data->>${key}`, value.trim().toLowerCase());
+                        } else {
+                            query = query.eq(`data->>${key}`, value);
+                        }
+                    });
+                }
 
-            const { data, error } = await query;
-            if (error) {
-                console.error(`[Storage] Filter error for ${collection} at range ${from}-${from + pageSize - 1}:`, error);
-                throw error;
-            }
+                const { data, error } = await query;
+                if (error) {
+                    console.error(`[Storage] Filter error for ${collection} at range ${from}-${from + pageSize - 1}:`, error);
+                    throw error;
+                }
 
-            if (!data || data.length === 0) {
-                hasMore = false;
-            } else {
-                allData = allData.concat(data);
-                if (data.length < pageSize) {
+                if (!data || data.length === 0) {
                     hasMore = false;
                 } else {
-                    from += pageSize;
+                    rows = rows.concat(data);
+                    if (data.length < pageSize) {
+                        hasMore = false;
+                    } else {
+                        from += pageSize;
+                    }
                 }
             }
+            return rows;
+        };
+
+        const hasEmailCriteria = !!(criteria && typeof criteria.user_email === 'string');
+        let allData = await runFilter(false);
+        if (allData.length === 0 && hasEmailCriteria) {
+            allData = await runFilter(true);
         }
 
         console.log(`[Storage] Filter result for ${collection}: ${allData.length} items total`);
@@ -171,13 +183,21 @@ export default async function handler(request, response) {
         if (collection === 'reading_progress' && item.user_email) {
             // Busca pelo e-mail para ver se o usuário já existe com OUTRO ID
             // Usamos .limit(1) em vez de .maybeSingle() para evitar erro se houver duplicatas
-            const { data: existingUsers, error: searchError } = await supabase
-                .from('adma_content')
-                .select('id, data')
-                .eq('collection', collection)
-                .ilike('data->>user_email', item.user_email)
-                .order('id', { ascending: false }) // Tenta pegar o mais recente ou estável
-                .limit(1);
+            const findByEmail = (useIlike) => {
+                const q = supabase
+                    .from('adma_content')
+                    .select('id, data')
+                    .eq('collection', collection);
+                return (useIlike
+                    ? q.ilike('data->>user_email', item.user_email)
+                    : q.eq('data->>user_email', String(item.user_email).trim().toLowerCase()))
+                    .order('id', { ascending: false }) // Tenta pegar o mais recente ou estável
+                    .limit(1);
+            };
+            let { data: existingUsers, error: searchError } = await findByEmail(false);
+            if (!searchError && (!existingUsers || existingUsers.length === 0)) {
+                ({ data: existingUsers, error: searchError } = await findByEmail(true));
+            }
 
             if (!searchError && existingUsers && existingUsers.length > 0) {
                 // Se achou, USA O ID DO BANCO (Ignora o ID local antigo)
