@@ -262,7 +262,7 @@ function buildPageBudgetPlan(rawTargetPages, defaultPages = 4) {
   // O modelo costuma passar ~20% do alvo; pedimos um teto menor para o resultado cair perto da meta real (600/página)
   // Medido: em 2 páginas o modelo passa ~38% do pedido; em 4 páginas ~16%. Por isso o teto pedido varia com o tamanho.
   // 5+ páginas já saíam certas (2.7k-3.1k de 3k): mantém o original. Só aulas curtas precisam de teto menor.
-  const tier = pages <= 2 ? [0.74, 0.58] : pages <= 4 ? [0.88, 0.70] : [1.0, 0.85];
+  const tier = pages <= 2 ? [0.74, 0.58] : pages <= 4 ? [0.88, 0.70] : [1.04, 0.92];
   const maxWords = Math.round(baseWordCount * tier[0]);
   const minWords = Math.round(baseWordCount * tier[1]);
   const idealWords = Math.round((minWords + maxWords) / 2);
