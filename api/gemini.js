@@ -463,7 +463,7 @@ export default async function handler(request, response) {
       try {
         const queryPromise = supabase
           .from('gemini_key_state')
-          .select('key_hash, exhausted_until, daily_exhausted_date, last_used_at')
+          .select('key_hash, exhausted_until, daily_exhausted_date, updated_at')
           // inclui as linhas "hash|modelo" (chave que o Google não libera mais para este modelo: 404), compartilhadas entre instâncias
           .in('key_hash', [...keyHashes, ...keyHashes.map(h => h + '|' + selectedModel)]);
         
@@ -1664,7 +1664,6 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                         supabase.from('gemini_key_state').upsert({
                             key_hash: currentHash,
                             exhausted_until: null,
-                            last_used_at: new Date().toISOString(),
                             updated_at: new Date().toISOString()
                         }, { onConflict: 'key_hash' }),
                         1500,
@@ -1735,6 +1734,17 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                     if (retryMatch) {
                         const secs = parseFloat(retryMatch[1]);
                         if (!isNaN(secs)) cooldownMs = (secs * 1000) + 1000;
+                    }
+                    // Espera crescente: se a chave acabou de sair de um descanso e estourou de novo, dobra o descanso anterior (até 6 h).
+                    // Evita voltar a cada minuto em chaves/projetos sem cota. Só vale para cota (429), não para 503.
+                    if (msg.includes('429') || msg.includes('Quota') || msg.includes('RESOURCE_EXHAUSTED')) {
+                        const prev = remoteKeyStates.get(currentHash);
+                        const prevUntil = prev?.exhausted_until ? new Date(prev.exhausted_until).getTime() : 0;
+                        const prevSet = prev?.updated_at ? new Date(prev.updated_at).getTime() : 0;
+                        const justExpired = prevUntil > 0 && Date.now() >= prevUntil && Date.now() - prevUntil < 10 * 60 * 1000;
+                        if (justExpired && prevUntil > prevSet) {
+                            cooldownMs = Math.min(Math.max(cooldownMs, (prevUntil - prevSet) * 2), 6 * 60 * 60 * 1000);
+                        }
                     }
                     global.exhaustedKeys.set(apiKey, Date.now() + cooldownMs);
                     // Cota por minuto é do PROJETO: todas as chaves dele descansam juntas
