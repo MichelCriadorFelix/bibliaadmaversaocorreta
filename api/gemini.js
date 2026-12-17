@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { groundQuotes, getChapterTextACF } from "./_bibleGrounding.js";
 import { getLexiconBlock } from "./_lexicon.js";
+import { getJosephusPassage } from "./_primarySources.js";
 
 /**
  * CONFIGURAÇÃO PARA VERCEL SERVERLESS FUNCTIONS - LOAD BALANCER & TIMEOUT RESILIENT
@@ -734,9 +735,15 @@ Seja direto, profundo e específico para o tema "${lessonTheme}". Sem saudaçõe
             // --- LÓGICA DE BUSCA DE FONTES PRIMÁRIAS ---
             else if (taskType === 'fetch_primary_source') {
                 const parsedSourceRef = parseSourceReferenceFromPrompt(prompt);
-                const sefariaResult = parsedSourceRef
+                let sefariaResult = parsedSourceRef
                     ? await fetchFromSefaria(parsedSourceRef.source, parsedSourceRef.reference)
                     : null;
+                // Flávio Josefo: texto guardado no nosso banco (tradução de Whiston, domínio público)
+                if (!sefariaResult && parsedSourceRef && supabase) {
+                    try {
+                        sefariaResult = await withTimeout(getJosephusPassage(supabase, parsedSourceRef.source, parsedSourceRef.reference), 4000, 'JOSEPHUS_TIMEOUT');
+                    } catch (e) { sefariaResult = null; }
+                }
                 const specificInstruction = parsedSourceRef?.hiddenCommand || '';
 
                 if (sefariaResult) {
@@ -744,7 +751,7 @@ Seja direto, profundo e específico para o tema "${lessonTheme}". Sem saudaçõe
                     systemInstruction = `
                         ATUE COMO: Tradutor Erudito e Contextualizador Cirúrgico do Professor Michel Felix.
 
-                        VOCÊ RECEBEU O TEXTO ORIGINAL (via Sefaria.org, referência: ${sefariaResult.ref}) da fonte solicitada.
+                        VOCÊ RECEBEU O TEXTO ORIGINAL (de fonte oficial verificada, referência: ${sefariaResult.ref}) da fonte solicitada. Se estiver em inglês, traduza fielmente para o português.
                         ATENÇÃO CRÍTICA SOBRE TAMANHO E RECORTE CIRÚRGICO:
                         Um fólio do Talmud, capítulo de Midrash ou seção histórica contém VÁRIOS debates e assuntos diferentes. É TERMINANTEMENTE PROIBIDO traduzir o fólio/capítulo inteiro ou despejar parágrafos sobre assuntos que não têm relação com o ponto citado na aula!
 
@@ -1345,7 +1352,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
            - Historiadores Antigos e Clássicos: perseus.tufts.edu, ccel.org.
            - Patrística e Pais da Igreja: newadvent.org, ccel.org.
            - Arqueologia e Exegese Bíblica: biblicalarchaeology.org, biblehub.com.
-        3. ANTI-FAKE NEWS TEOLÓGICA: É ESTRITAMENTE PROIBIDO utilizar blogs pessoais, fóruns não checados, redes sociais ou fontes amadores sem comprovação documental primária.
+        3. ANTI-FAKE NEWS TEOLÓGICA: É ESTRITAMENTE PROIBIDO utilizar blogs pessoais, fóruns não checados, redes sociais ou fontes amadores sem comprovação documental primária. TAMBÉM É PROIBIDO citar REVISTAS, JORNAIS, SITES ou ARTIGOS MODERNOS (ex.: Biblical Archaeology Review, National Geographic, Wikipedia, edições/datas de periódicos): você não tem acesso a eles e inventaria a referência. Nas Pérolas e no formato {{Autor | Obra | Comando}} use SOMENTE fontes antigas (Talmud, Mishná, Midrash, Josefo, Fílon, Pais da Igreja, historiadores e geógrafos clássicos) ou obras clássicas com autor e título que você tem certeza que existem; na dúvida, NÃO cite a fonte e escreva a informação sem Pérola.
         4. DENSIDADE MULTIDIMENSIONAL: Traga a interpretação com contexto histórico, cultural, explicações de expressões, linguística (Hebraico Bíblico / Grego Koiné), tipologia bíblica, geografia, tradição judaica, Manuscritos do Mar Morto e historiadores antigos.
         5. RIGOR DOCUMENTAL INTERATIVO (COMANDO OCULTO CIRÚRGICO OBRIGATÓRIO): É MANDATÓRIO citar fontes periciais para fundamentar as Pérolas de Ouro no formato interativo de 3 partes: {{Autor ou Obra | Referência Visível | Comando Oculto para o Bibliotecário}}.
            - ATENÇÃO CRÍTICA NA 3ª PARTE (COMANDO OCULTO): A 3ª parte NUNCA pode ser vazia ou genérica! Como um fólio do Talmud, Midrash ou capítulo de Josefo trata de dezenas de assuntos diferentes, a 3ª parte DEVE especificar exatamente o assunto citado na frase da Pérola para que o sistema recorte SOMENTE aquele ponto ao clicar.
