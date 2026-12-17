@@ -298,12 +298,22 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
     useEffect(() => {
         if (activeTab !== 'quiz' || isQuizReleasedForUser) return;
 
+        // O aviso em tempo real (quiz_released) libera na hora; o polling é só segurança.
         const interval = setInterval(() => {
             if (typeof document !== 'undefined' && document.hidden) return;
             loadQuiz(book, chapter, true);
-        }, 4000);
+        }, 25000);
 
-        return () => clearInterval(interval);
+        // Ao voltar para a aba, confere na hora (não espera o próximo ciclo)
+        const onVisible = () => {
+            if (typeof document !== 'undefined' && !document.hidden) loadQuiz(book, chapter, true);
+        };
+        document.addEventListener('visibilitychange', onVisible);
+
+        return () => {
+            clearInterval(interval);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
     }, [activeTab, isQuizReleasedForUser, book, chapter, loadQuiz]);
 
     // Carrega (do cache) ou gera sob demanda a sugestão de pontos de atenção deste capítulo,
