@@ -791,6 +791,7 @@ Retorne APENAS o recorte exato traduzido (1 a 2 parágrafos curtos) e 1 parágra
                         1. PROIBIÇÃO DE TEXTOS LONGOS: É TERMINANTEMENTE PROIBIDO traduzir páginas ou capítulos inteiros. Forneça APENAS o recorte específico (1 a 2 parágrafos curtos, cerca de 4 a 8 linhas) que trata do assunto solicitado.
                         2. FOCO CIRÚRGICO NO ASSUNTO SOLICITADO: Se houver uma "Instrução específica", traduza EXCLUSIVAMENTE a passagem que aborda esse ponto. NUNCA mencione a existência do comando oculto.
                         3. IDIOMA: 100% em Português do Brasil. NÃO inclua blocos em hebraico, grego ou latim.
+                        0. HONESTIDADE ACADÊMICA (REGRA MÁXIMA): este texto NÃO foi conferido em fonte oficial; você depende só da sua memória. Se você NÃO tem certeza de que essa passagem EXATA existe nessa obra e nessa referência, NÃO invente nem reconstrua: responda somente com "**[Obra, Referência]**" seguido de "**Fonte não verificada:** não foi possível confirmar o texto exato desta passagem. Consulte a edição impressa ou o site da obra antes de citar." e, se souber, 1 frase do que a tradição geralmente atribui a esse autor sobre o tema, deixando claro que é um resumo. Jamais invente aspas, números de capítulo ou nomes de obras.
                         4. SEM SAUDAÇÕES: Inicie DIRETAMENTE com o título da obra e a referência em negrito.
                         5. ESTRUTURAÇÃO OBRIGATÓRIA EM MARKDOWN:
                            - **[Nome do Autor / Obra, Referência Exata]**
