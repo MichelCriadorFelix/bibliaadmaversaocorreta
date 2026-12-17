@@ -1,5 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 
+// Nunca devolve a senha (password_pin) do perfil dos alunos para o navegador.
+const stripSecrets = (collection, obj) => {
+  if (collection === 'reading_progress' && obj && typeof obj === 'object') {
+    const { password_pin, ...rest } = obj;
+    return rest;
+  }
+  return obj;
+};
+
 export default async function handler(request, response) {
   // --- HEADERS CORS PADRÃO ---
   response.setHeader('Access-Control-Allow-Credentials', true);
@@ -43,6 +52,28 @@ export default async function handler(request, response) {
     const { action, collection, id, item, criteria } = body || {};
 
     // 3. Ações
+    if (action === 'verify_login') {
+        // Confere a senha NO SERVIDOR; responde só {ok}, nunca devolve a senha.
+        const email = String(body.email || '').trim().toLowerCase();
+        const password = String(body.password ?? '');
+        if (!email) return response.status(200).json({ ok: false });
+        const { data: rows, error: vErr } = await supabase
+            .from('adma_content')
+            .select('id, data')
+            .eq('collection', 'reading_progress')
+            .ilike('data->>user_email', email);
+        if (vErr) throw vErr;
+        const list = rows || [];
+        // Mesmo critério do login antigo: perfil com mais capítulos lidos primeiro
+        list.sort((a, b) => ((b.data?.chapters_read?.length) || 0) - ((a.data?.chapters_read?.length) || 0));
+        const user = list[0]?.data;
+        if (!user) return response.status(200).json({ ok: false });
+        const stored = user.password_pin;
+        // Conta sem senha cadastrada continua entrando, como antes
+        const ok = !stored || stored === password;
+        return response.status(200).json({ ok });
+    }
+
     if (action === 'filter') {
         console.log(`[Storage] Filtering ${collection} with criteria:`, criteria);
         
@@ -83,7 +114,7 @@ export default async function handler(request, response) {
 
         console.log(`[Storage] Filter result for ${collection}: ${allData.length} items total`);
         // Retorna mapeado com ID para garantir integridade
-        return response.status(200).json(allData.map(row => ({...row.data, id: row.id || row.data.id})));
+        return response.status(200).json(allData.map(row => stripSecrets(collection, {...row.data, id: row.id || row.data.id})));
     }
 
     if (action === 'list') {
@@ -114,7 +145,7 @@ export default async function handler(request, response) {
         }
 
         console.log(`[Storage] List result for ${collection}: ${allData.length} items total`);
-        return response.status(200).json(allData.map(row => ({...row.data, id: row.id})));
+        return response.status(200).json(allData.map(row => stripSecrets(collection, {...row.data, id: row.id})));
     }
 
     if (action === 'get') {
@@ -127,7 +158,7 @@ export default async function handler(request, response) {
 
         if (error) throw error;
         if (!data) return response.status(200).json(null);
-        return response.status(200).json({ ...data.data, id: data.id });
+        return response.status(200).json(stripSecrets(collection, { ...data.data, id: data.id }));
     }
 
     if (action === 'save') {
@@ -162,6 +193,18 @@ export default async function handler(request, response) {
 
         item.id = finalId; // Atualiza o objeto item com o ID definitivo
 
+        // O navegador não recebe mais a senha; se o perfil vier sem ela, preserva a que já está no banco
+        if (collection === 'reading_progress' && item.password_pin === undefined) {
+            const { data: prev } = await supabase
+                .from('adma_content')
+                .select('data')
+                .eq('id', finalId)
+                .maybeSingle();
+            if (prev?.data?.password_pin !== undefined) {
+                item.password_pin = prev.data.password_pin;
+            }
+        }
+
         // --- OPERAÇÃO DE UPSERT ---
         const { data, error } = await supabase
             .from('adma_content')
@@ -181,10 +224,10 @@ export default async function handler(request, response) {
             });
         }
         
-        const savedItem = data?.[0]?.data || item;
+        const savedItem = { ...(data?.[0]?.data || item) };
         savedItem.id = data?.[0]?.id || finalId;
 
-        return response.status(200).json({ success: true, item: savedItem });
+        return response.status(200).json({ success: true, item: stripSecrets(collection, savedItem) });
     }
 
     if (action === 'delete') {

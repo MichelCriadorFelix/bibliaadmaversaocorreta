@@ -430,7 +430,24 @@ export const syncManager = {
     }
 };
 
+// Confere a senha no servidor (a senha nunca vem para o navegador). Retorna null se não deu pra verificar.
+const verifyLogin = async (email: string, password: string): Promise<boolean | null> => {
+    try {
+        const res = await fetch(`/api/storage?t=${Date.now()}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'verify_login', collection: 'reading_progress', email, password })
+        });
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => null);
+        return typeof data?.ok === 'boolean' ? data.ok : null;
+    } catch {
+        return null;
+    }
+};
+
 export const db = {
+    verifyLogin,
     entities: {
         ReadingProgress: createHelpers('reading_progress'),
         AppConfig: createHelpers('app_config'),

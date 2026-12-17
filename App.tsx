@@ -491,7 +491,11 @@ export default function App() {
                 return "Conta bloqueada. Contate a administração.";
             }
 
-            if (existingUser.password_pin && existingUser.password_pin !== password) {
+            const passwordOk = await db.verifyLogin(email, password);
+            if (passwordOk === null) {
+                return "Não foi possível verificar a senha agora. Confira sua conexão e tente de novo.";
+            }
+            if (!passwordOk) {
                 return "Senha incorreta.";
             }
 
