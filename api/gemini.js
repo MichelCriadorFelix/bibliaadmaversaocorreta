@@ -260,8 +260,10 @@ function buildPageBudgetPlan(rawTargetPages, defaultPages = 4) {
   const pages = Number.isFinite(parsed) ? Math.max(2, Math.min(10, parsed)) : defaultPages;
   const baseWordCount = pages * 600;
   // O modelo costuma passar ~20% do alvo; pedimos um teto menor para o resultado cair perto da meta real (600/página)
-  const maxWords = Math.round(baseWordCount * 0.92);
-  const minWords = Math.round(baseWordCount * 0.74);
+  // Medido: em 2 páginas o modelo passa ~38% do pedido; em 4 páginas ~16%. Por isso o teto pedido varia com o tamanho.
+  const shortLesson = pages <= 2;
+  const maxWords = Math.round(baseWordCount * (shortLesson ? 0.74 : 0.88));
+  const minWords = Math.round(baseWordCount * (shortLesson ? 0.58 : 0.70));
   const idealWords = Math.round((minWords + maxWords) / 2);
   const wordCountTarget = `${minWords} a ${maxWords}`;
 
