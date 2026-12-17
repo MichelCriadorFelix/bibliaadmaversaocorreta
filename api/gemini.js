@@ -186,14 +186,14 @@ async function fetchFromSefaria(source, reference) {
     const query = buildSefariaQuery(source, reference);
     if (!query) return null;
     try {
-        const nameRes = await fetch(`${SEFARIA_BASE}/name/${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(2000) });
+        const nameRes = await fetch(`${SEFARIA_BASE}/name/${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(4500) });
         if (!nameRes.ok) return null;
         const nameData = await nameRes.json();
         if (!nameData.is_ref || !nameData.ref) return null;
         const resolvedRef = nameData.ref;
 
         const fetchText = async (ref) => {
-            const textRes = await fetch(`${SEFARIA_BASE}/v3/texts/${encodeURIComponent(ref)}?version=english`, { signal: AbortSignal.timeout(2000) });
+            const textRes = await fetch(`${SEFARIA_BASE}/v3/texts/${encodeURIComponent(ref)}?version=english`, { signal: AbortSignal.timeout(4500) });
             if (!textRes.ok) return null;
             const textData = await textRes.json();
             return textData?.versions?.[0]?.text || null;
@@ -1150,7 +1150,7 @@ Retorne de forma concisa e cirúrgica em Português do Brasil (máximo 1 a 2 par
                        - **PROIBIÇÃO DE TEXTOS FORÇADOS E GARANTIA DE NÃO-CONTRADIÇÃO:** A Palavra de Deus jamais se contradiz. É terminantemente proibido tirar um versículo de seu contexto original para forçar uma conexão artificial com um texto que trata de outro assunto. Quando houver textos bíblicos que pareçam tensionar entre si à primeira vista, aplique a boa hermenêutica para harmonizá-los com clareza, demonstrando a unidade perfeita das Escrituras.
 
                     --- FONTE PRIMÁRIA INTERATIVA (OBRIGATÓRIO) ---
-                    1. Sempre que citar um historiador (Josefo, Philo, Eusébio), a tradição judaica (Talmud, Mishná, Midrash) ou documentos da antiguidade, você DEVE OBRIGATORIAMENTE usar o formato de 3 partes: {{Autor ou Obra | Referência Visível | Comando Oculto para o Bibliotecário}}.
+                    1. Sempre que citar Josefo, Fílon, a tradição judaica (Talmud, Mishná, Midrash Rabá/Tanhuma), Zohar ou Maimônides (Guia dos Perplexos), você DEVE OBRIGATORIAMENTE usar o formato de 3 partes: {{Autor ou Obra | Referência Visível | Comando Oculto para o Bibliotecário}}.
                     2. Exemplo: "...conforme registrado por {{Flávio Josefo | Antiguidades 1.1 | Traga o trecho exato da Seção 27 que fala sobre a criação pela vontade pura de Deus, sem matéria preexistente}}, o cenário político era..."
                     3. Exemplo: "...como vemos no {{Talmud | Tratado Berakhot 58b | Traga o comentário sobre as multidões e a sabedoria}}..."
                     4. É ESTRITAMENTE PROIBIDO citar essas fontes em texto plano sem usar as chaves duplas {{ }}.
@@ -1347,13 +1347,9 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
 
         INSTRUÇÃO DE PROFUNDIDADE: ${depthInstruction}
 
-        --- PROTOCOLO PÉROLA DE OURO & CHECAGEM DE FONTES (GROUNDED SEARCH + WHITELIST ACADÊMICA) ---
-        1. VALIDAÇÃO FACTUAL DE FONTES (RIGOROSO): Ao citar fontes rabínicas ou históricas (Talmud, Mishná, Midrash Rabá, Flávio Josefo, Targum, Fílon, Eusébio, Pais da Igreja, Qumran), consulte e valide o tratado, capítulo, seção ou foliação real para garantir ZERO ALUCINAÇÃO.
-        2. WHITELIST DE DOMÍNIOS PERMITIDOS PARA CONSULTA ACADÊMICA:
-           - Literatura Rabínica e Judaica Antiga: sefaria.org, chabad.org.
-           - Historiadores Antigos e Clássicos: perseus.tufts.edu, ccel.org.
-           - Patrística e Pais da Igreja: newadvent.org, ccel.org.
-           - Arqueologia e Exegese Bíblica: biblicalarchaeology.org, biblehub.com.
+        --- PROTOCOLO PÉROLA DE OURO & CHECAGEM DE FONTES (SÓ FONTES QUE O APP CONSEGUE CONFERIR) ---
+        1. FONTES PERMITIDAS NO FORMATO CLICÁVEL {{Autor | Obra e Referência | Comando}} (o app confere o texto real ao clicar): Talmud (Babilônico e de Jerusalém, com tratado e fólio), Mishná (tratado e capítulo.mishná), Midrash Rabá e Midrash Tanhuma (parashá e número), Flávio Josefo (Antiguidades, Guerras ou Contra Apião no formato livro.capítulo.seção, ex.: Antiguidades 10.2.2), Fílon (Sobre a Criação do Mundo, Sobre a Vida de Moisés, Sobre as Leis Especiais), Zohar (por parashá) e Maimônides (Guia dos Perplexos, parte.capítulo). SOMENTE estas.
+        2. OUTRAS FONTES ANTIGAS (Pais da Igreja, Eusébio, Agostinho, Crisóstomo, Qumran, Tácito, Heródoto, Estrabão etc.): NÃO use o formato {{...}} (o app não consegue conferir o texto). Se for realmente relevante e você tiver CERTEZA do fato, mencione em texto simples, sem número de livro/capítulo/seção e sem aspas; se houver qualquer dúvida, omita. Nunca invente obra, capítulo, número ou citação.
         3. ANTI-FAKE NEWS TEOLÓGICA: É ESTRITAMENTE PROIBIDO utilizar blogs pessoais, fóruns não checados, redes sociais ou fontes amadores sem comprovação documental primária. TAMBÉM É PROIBIDO citar REVISTAS, JORNAIS, SITES ou ARTIGOS MODERNOS (ex.: Biblical Archaeology Review, National Geographic, Wikipedia, edições/datas de periódicos): você não tem acesso a eles e inventaria a referência. Nas Pérolas e no formato {{Autor | Obra | Comando}} use SOMENTE fontes antigas (Talmud, Mishná, Midrash, Josefo, Fílon, Pais da Igreja, historiadores e geógrafos clássicos) ou obras clássicas com autor e título que você tem certeza que existem; na dúvida, NÃO cite a fonte e escreva a informação sem Pérola.
         4. DENSIDADE MULTIDIMENSIONAL: Traga a interpretação com contexto histórico, cultural, explicações de expressões, linguística (Hebraico Bíblico / Grego Koiné), tipologia bíblica, geografia, tradição judaica, Manuscritos do Mar Morto e historiadores antigos.
         5. RIGOR DOCUMENTAL INTERATIVO (COMANDO OCULTO CIRÚRGICO OBRIGATÓRIO): É MANDATÓRIO citar fontes periciais para fundamentar as Pérolas de Ouro no formato interativo de 3 partes: {{Autor ou Obra | Referência Visível | Comando Oculto para o Bibliotecário}}.
