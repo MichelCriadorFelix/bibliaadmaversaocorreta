@@ -455,7 +455,7 @@ export default async function handler(request, response) {
     let remoteKeyStates = new Map();
 
     // Cache curto em memória: requisições seguidas na mesma instância não repetem a consulta ao banco
-    const keyStateCacheId = keyHashes.join(',');
+    const keyStateCacheId = keyHashes.join(',') + '#' + selectedModel;
     const cachedKeyState = globalThis.__admaKeyStateCache;
     if (cachedKeyState && cachedKeyState.id === keyStateCacheId && Date.now() - cachedKeyState.ts < 5000) {
       remoteKeyStates = cachedKeyState.map;
@@ -464,12 +464,19 @@ export default async function handler(request, response) {
         const queryPromise = supabase
           .from('gemini_key_state')
           .select('key_hash, exhausted_until, daily_exhausted_date, last_used_at')
-          .in('key_hash', keyHashes);
+          // inclui as linhas "hash|modelo" (chave que o Google não libera mais para este modelo: 404), compartilhadas entre instâncias
+          .in('key_hash', [...keyHashes, ...keyHashes.map(h => h + '|' + selectedModel)]);
         
         const { data, error } = await withTimeout(queryPromise, 2500, 'SUPABASE_READ_TIMEOUT');
         if (!error && Array.isArray(data)) {
           for (const row of data) {
-            if (row?.key_hash) remoteKeyStates.set(row.key_hash, row);
+            if (!row?.key_hash) continue;
+            if (row.key_hash.includes('|')) {
+              const until = row.exhausted_until ? new Date(row.exhausted_until).getTime() : 0;
+              if (until > Date.now()) global.__admaModelBlocked.set(row.key_hash, until);
+              continue;
+            }
+            remoteKeyStates.set(row.key_hash, row);
           }
           globalThis.__admaKeyStateCache = { id: keyStateCacheId, ts: Date.now(), map: remoteKeyStates };
         }
@@ -1685,6 +1692,17 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             // Chave/projeto que o Google não libera mais para este modelo: não insistir por 24h (só para este modelo)
             if (msg.includes('no longer available') || msg.includes('NOT_FOUND') || (msg.includes('404') && msg.toLowerCase().includes('model'))) {
                 global.__admaModelBlocked.set(currentHash + '|' + selectedModel, Date.now() + 24 * 60 * 60 * 1000);
+                if (supabase) {
+                    withTimeout(
+                        supabase.from('gemini_key_state').upsert({
+                            key_hash: currentHash + '|' + selectedModel,
+                            exhausted_until: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+                            updated_at: new Date().toISOString()
+                        }, { onConflict: 'key_hash' }),
+                        2000,
+                        'SUPABASE_WRITE_TIMEOUT'
+                    ).catch(() => {});
+                }
                 continue;
             }
 

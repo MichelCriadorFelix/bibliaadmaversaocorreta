@@ -293,7 +293,7 @@ export const generateContent = async (
             }
 
             // Intervalo antes do próximo ciclo: espaça as requisições por minuto (mais longo se houve sobrecarga)
-            await new Promise(resolve => setTimeout(resolve, allOverloaded ? 5000 : 2000));
+            await new Promise(resolve => setTimeout(resolve, allOverloaded ? 5000 + Math.floor(Math.random() * 3000) : 2000));
 
         } catch (error: any) {
             if (progressTimer) clearInterval(progressTimer);
