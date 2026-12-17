@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { BibleService } from '../../services/bibleService';
 import { BookOpen, X, Loader2, RefreshCw } from 'lucide-react';
 import { db } from '../../services/database';
+import { checkLocalUserIsAdmin } from '../../services/adminCheck';
 
 interface BibleReferenceProps {
     book: string;
@@ -23,23 +24,9 @@ export const BibleReference: React.FC<BibleReferenceProps> = ({ book, chapter, v
     const buttonRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
-        const checkAdminFallback = async () => {
-            try {
-                const saved = localStorage.getItem('adma_user');
-                if (saved) {
-                    const u = JSON.parse(saved);
-                    if (u?.user_email) {
-                        const profiles = await db.entities.ReadingProgress.filter({ user_email: u.user_email });
-                        if (profiles && profiles.length > 0 && profiles[0].role === 'admin') {
-                            setLocalIsAdmin(true);
-                        }
-                    }
-                }
-            } catch (e) {
-                console.error("Error verifying admin fallback", e);
-            }
-        };
-        checkAdminFallback();
+        let alive = true;
+        checkLocalUserIsAdmin().then(ok => { if (ok && alive) setLocalIsAdmin(true); });
+        return () => { alive = false; };
     }, []);
 
     const finalIsAdmin = !!(isAdmin || localIsAdmin);

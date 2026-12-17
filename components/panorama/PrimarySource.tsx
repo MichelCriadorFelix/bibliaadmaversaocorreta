@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { BookOpen, X, Loader2, AlertCircle, RefreshCw, Copy, Check } from 'lucide-react';
 import { db } from '../../services/database';
+import { getAdminCheck } from '../../services/adminCheck';
 import { fetchPrimarySourceText } from '../../services/geminiService';
 import ReactMarkdown from 'react-markdown';
 
@@ -25,16 +26,16 @@ export const PrimarySource: React.FC<PrimarySourceProps> = ({ source, reference,
     const buttonRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
+        let alive = true;
         const checkAdminFallback = async () => {
             try {
                 const saved = localStorage.getItem('adma_user');
                 if (saved) {
                     const u = JSON.parse(saved);
                     if (u?.user_email) {
-                        const profiles = await db.entities.ReadingProgress.filter({ user_email: u.user_email });
-                        if (profiles && profiles.length > 0 && profiles[0].role === 'admin') {
-                            setLocalIsAdmin(true);
-                        }
+                        // Uma única consulta por e-mail para TODAS as Pérolas da página (antes: uma por Pérola, ao mesmo tempo)
+                        const isAdminPromise = getAdminCheck(u.user_email);
+                        if (await isAdminPromise && alive) setLocalIsAdmin(true);
                     }
                 }
             } catch (e) {
@@ -42,6 +43,7 @@ export const PrimarySource: React.FC<PrimarySourceProps> = ({ source, reference,
             }
         };
         checkAdminFallback();
+        return () => { alive = false; };
     }, []);
 
     const finalIsAdmin = !!(isAdmin || localIsAdmin);
