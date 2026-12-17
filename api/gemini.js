@@ -1646,7 +1646,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
 
             // Chave/projeto que o Google não libera mais para este modelo: não insistir por 24h (só para este modelo)
             if (msg.includes('no longer available') || msg.includes('NOT_FOUND') || (msg.includes('404') && msg.toLowerCase().includes('model'))) {
-                global.__admaModelBlocked.set(currentHash + '|' + TARGET_MODEL, Date.now() + 24 * 60 * 60 * 1000);
+                global.__admaModelBlocked.set(currentHash + '|' + selectedModel, Date.now() + 24 * 60 * 60 * 1000);
                 continue;
             }
 
