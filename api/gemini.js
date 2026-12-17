@@ -323,6 +323,13 @@ function buildPageBudgetPlan(rawTargetPages, defaultPages = 4) {
   };
 }
 
+// Modelos aceitos. O servidor NUNCA troca de modelo sozinho: usa exatamente o que foi pedido.
+const ALLOWED_MODELS = new Set(['gemini-3.8-flash', 'gemini-2.5-flash']);
+const DEFAULT_MODEL = 'gemini-2.5-flash';
+// Até 3 chaves por chamada ao servidor (antes 15): evita rajada de requisições por minuto
+const KEYS_PER_CALL = 3;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 export default async function handler(request, response) {
   // --- CONFIGURAÇÃO DE CORS ---
   response.setHeader('Access-Control-Allow-Credentials', true);
@@ -423,6 +430,7 @@ export default async function handler(request, response) {
         targetPages,
         thinkingLevel,
         relevanceWeight,
+        model: requestedModel,
         excludedKeyHashes = [],
         batchSize: requestedBatchSize 
     } = body || {};
@@ -430,6 +438,11 @@ export default async function handler(request, response) {
     const batchSize = requestedBatchSize !== undefined ? requestedBatchSize : (taskType === 'fetch_primary_source' ? 6 : 3);
 
     if (!prompt) return response.status(400).json({ error: 'O Prompt é obrigatório.' });
+
+    const selectedModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_MODEL;
+    if (!global.__admaModelBlocked) global.__admaModelBlocked = new Map();   // hash|modelo -> até quando (404)
+    if (!global.__admaKeyProject) global.__admaKeyProject = new Map();       // hash -> projeto Google
+    if (!global.__admaProjectCooldown) global.__admaProjectCooldown = new Map(); // projeto -> até quando (429)
 
     // 3. CONSULTA DE ESTADO REMOTO NO SUPABASE (TABELA gemini_key_state)
     const keyHashes = uniqueKeys.map(k => hashKey(k));
@@ -520,24 +533,42 @@ export default async function handler(request, response) {
         return copy;
     };
 
-    // Monta a fila de candidatos priorizando 100% as chaves saudáveis sorteadas aleatoriamente
+    // Chaves que o Google já recusou para ESTE modelo (404) ou cujo projeto está sem cota por minuto
+    const usableForModel = (k) => {
+        const h = hashKey(k);
+        const blockedUntil = global.__admaModelBlocked.get(h + '|' + selectedModel);
+        if (blockedUntil && now < blockedUntil) return false;
+        const proj = global.__admaKeyProject.get(h);
+        const projUntil = proj ? global.__admaProjectCooldown.get(proj) : null;
+        if (projUntil && now < projUntil) return false;
+        return true;
+    };
+    // Sorteio aleatório puro entre as chaves que NÃO estão em limite (nunca fila sequencial):
+    // com muitas chaves, a chance de cair numa chave esgotada é baixa e pedidos simultâneos se espalham.
+    const spreadByIdle = (arr) => shuffleArray(arr);
+
+    // Monta a fila de candidatos priorizando as chaves saudáveis e menos usadas
     let candidateKeys = [
-        ...shuffleArray(tier1HealthyKeys),
-        ...shuffleArray(tier2RecoveringKeys)
+        ...spreadByIdle(tier1HealthyKeys.filter(usableForModel)),
+        ...spreadByIdle(tier2RecoveringKeys.filter(usableForModel))
     ];
 
     // Fallback absoluto: se todas as chaves estiverem sob restrição, sorteia aleatoriamente de todo o pool
     if (candidateKeys.length === 0) {
-        candidateKeys = shuffleArray(uniqueKeys);
+        candidateKeys = shuffleArray(uniqueKeys.filter((k) => {
+            const b = global.__admaModelBlocked.get(hashKey(k) + '|' + selectedModel);
+            return !(b && now < b);
+        }));
     }
 
     // FAST-FAILOVER INTELIGENTE NO SERVIDOR (ROTAÇÃO DE TODO O POOL):
     // Percorre todas as chaves disponíveis na fila de candidatos (ou o batchSize solicitado),
     // garantindo que nenhuma chave saudável do pool deixe de ser utilizada caso as primeiras falhem.
-    const defaultBatchSize = candidateKeys.length;
-    const maxKeysInBatch = requestedBatchSize !== undefined 
-        ? Math.max(1, Math.min(Number(requestedBatchSize) || defaultBatchSize, candidateKeys.length))
-        : candidateKeys.length;
+    const maxKeysInBatch = Math.max(1, Math.min(
+        Number(requestedBatchSize) || KEYS_PER_CALL,
+        KEYS_PER_CALL,
+        candidateKeys.length || 1
+    ));
     const keysToTryInThisInvocation = candidateKeys.slice(0, maxKeysInBatch);
 
             let systemInstruction = "Você é o Professor Michel Felix, teólogo Pentecostal Clássico e Erudito.";
@@ -1502,6 +1533,24 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 config.thinkingConfig = { thinkingBudget: 1024 };
             }
 
+            // Adaptação ao modelo escolhido. Gemini 3.x ignora/rejeita thinkingBudget e temperature/topP/topK:
+            // usa thinkingLevel (LOW/MEDIUM/HIGH). Gemini 2.5 mantém thinkingBudget.
+            if (selectedModel.startsWith('gemini-3')) {
+                delete config.temperature;
+                delete config.topP;
+                delete config.topK;
+                const budget = config.thinkingConfig?.thinkingBudget;
+                const lessonTask = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType);
+                let level = ThinkingLevel.LOW;
+                if (lessonTask || taskType === 'dictionary') {
+                    if (budget >= 3072) level = ThinkingLevel.HIGH;
+                    else if (budget >= 2048) level = ThinkingLevel.MEDIUM;
+                } else if (taskType === 'commentary' || taskType === 'tira_duvidas') {
+                    level = ThinkingLevel.MEDIUM;
+                }
+                config.thinkingConfig = { thinkingLevel: level };
+            }
+
             if (schema) {
                 config.responseMimeType = "application/json";
                 config.responseSchema = schema;
@@ -1546,7 +1595,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 }
             });
             
-            const TARGET_MODEL = 'gemini-2.5-flash';
+            const TARGET_MODEL = selectedModel;
 
             const generatePromise = ai.models.generateContent({
                 model: TARGET_MODEL,
@@ -1594,6 +1643,16 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             }
 
             triedKeysLog[triedKeysLog.length - 1].status = 'FALHA: ' + msg.substring(0, 120);
+
+            // Chave/projeto que o Google não libera mais para este modelo: não insistir por 24h (só para este modelo)
+            if (msg.includes('no longer available') || msg.includes('NOT_FOUND') || (msg.includes('404') && msg.toLowerCase().includes('model'))) {
+                global.__admaModelBlocked.set(currentHash + '|' + TARGET_MODEL, Date.now() + 24 * 60 * 60 * 1000);
+                continue;
+            }
+
+            // Descobre a qual projeto do Google a chave pertence (chaves do mesmo projeto dividem a mesma cota)
+            const projMatch = msg.match(/project_number:(\d+)/);
+            if (projMatch) global.__admaKeyProject.set(currentHash, projMatch[1]);
             
             // 2. Cota excedida (429 / Quota / RESOURCE_EXHAUSTED) ou indisponibilidade temporária (503 / high demand)
             if (msg.includes('429') || msg.includes('Quota') || msg.includes('exhausted') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('503') || msg.includes('high demand') || msg.includes('UNAVAILABLE')) {
@@ -1622,6 +1681,10 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                         if (!isNaN(secs)) cooldownMs = (secs * 1000) + 1000;
                     }
                     global.exhaustedKeys.set(apiKey, Date.now() + cooldownMs);
+                    // Cota por minuto é do PROJETO: todas as chaves dele descansam juntas
+                    if (projMatch && msg.includes('429')) {
+                        global.__admaProjectCooldown.set(projMatch[1], Date.now() + cooldownMs);
+                    }
                     if (supabase) {
                         withTimeout(
                             supabase.from('gemini_key_state').upsert({
@@ -1651,6 +1714,8 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 }
             }
 
+            // Pausa curta antes da próxima chave: não dispara várias requisições no mesmo segundo
+            await sleep(700);
             continue;
         }
     }
@@ -1763,6 +1828,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
 
         return response.status(200).json({ 
             text: sanitizedText, 
+            model: selectedModel,
             rotationLog: triedKeysLog,
             poolTotal: uniqueKeys.length 
         });
@@ -1772,7 +1838,8 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
         const remainingCandidateCount = candidateKeys.length - triedCount;
 
         return response.status(503).json({ 
-            error: `Tentamos ${triedCount} chaves neste ciclo. Último status: ${lastError?.message || 'TIMEOUT/COTA'}.`, 
+            error: `Modelo ${selectedModel}: tentamos ${triedCount} chaves neste ciclo. Último status: ${lastError?.message || 'TIMEOUT/COTA'}.`, 
+            model: selectedModel,
             rotationLog: triedKeysLog,
             failedKeyHashes: failedHashes,
             canClientRetry: remainingCandidateCount > 0 || excludedSet.size < totalKeys,

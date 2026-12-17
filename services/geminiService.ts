@@ -28,7 +28,31 @@ export interface GenerationContext {
   customInstructions?: string;
   existingContent?: string;
   relevanceWeight?: 'baixo' | 'medio' | 'alto';
+  model?: string;
 }
+
+// --- MODELO DE IA ESCOLHIDO PELO ADMIN (nunca troca sozinho) ---
+export const AI_MODELS = [
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', desc: 'Mais novo. Pode ter alta demanda em horários de pico.' },
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', desc: 'Estável e testado no dia a dia.' },
+];
+const AI_MODEL_STORAGE_KEY = 'adma_ai_model';
+export const DEFAULT_AI_MODEL = 'gemini-2.5-flash';
+
+export const getPreferredAiModel = (): string => {
+  try {
+    const v = localStorage.getItem(AI_MODEL_STORAGE_KEY);
+    if (v && AI_MODELS.some(m => m.id === v)) return v;
+  } catch {}
+  return DEFAULT_AI_MODEL;
+};
+export const setPreferredAiModel = (id: string) => {
+  try { localStorage.setItem(AI_MODEL_STORAGE_KEY, id); } catch {}
+};
+export const getAiModelLabel = (id: string) => AI_MODELS.find(m => m.id === id)?.label || id;
+
+// Tarefas que seguem o modelo escolhido pelo admin (as demais usam o padrão estável)
+const TASKS_FOLLOWING_PREFERRED_MODEL = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd', 'dictionary'];
 
 // --- GERENCIAMENTO INTELIGENTE DE QUARENTENA DE CHAVES (LOCALSTORAGE) ---
 // Evita que o aplicativo insista em chaves que acabaram de bater cota (429) em gerações anteriores
@@ -92,7 +116,8 @@ export const generateContent = async (
     const allRotationLogs: any[] = [];
     
     const isInteractive = ['assistente_chat', 'tira_duvidas', 'commentary', 'fetch_primary_source', 'metadata'].includes(taskType);
-    const maxClientCycles = isInteractive ? 3 : 10;
+    const maxClientCycles = isInteractive ? 3 : 5;
+    const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_AI_MODEL);
     const cycleTimeoutMs = isInteractive ? 55000 : 295000;
     let lastErrorMessage = "Falha na comunicação com o Professor Virtual.";
 
@@ -176,8 +201,9 @@ export const generateContent = async (
                     targetPages: context?.targetPages,
                     thinkingLevel: context?.thinkingLevel,
                     relevanceWeight: context?.relevanceWeight,
+                    model: modelForRequest,
                     excludedKeyHashes: Array.from(attemptedHashes),
-                    batchSize: 15
+                    batchSize: 3
                 })
             });
             clearTimeout(timeoutId);
@@ -256,8 +282,8 @@ export const generateContent = async (
                 attemptedHashes.clear();
             }
 
-            // Pequeno intervalo antes do próximo ciclo para evitar rajada
-            await new Promise(resolve => setTimeout(resolve, 250));
+            // Intervalo antes do próximo ciclo: espaça as requisições por minuto
+            await new Promise(resolve => setTimeout(resolve, 2000));
 
         } catch (error: any) {
             if (progressTimer) clearInterval(progressTimer);
@@ -282,7 +308,7 @@ export const generateContent = async (
         console.groupEnd();
     }
 
-    throw new Error(`Falha após testar ${allRotationLogs.length} chaves no pool: ${lastErrorMessage}`);
+    throw new Error(`Falha com o modelo ${getAiModelLabel(modelForRequest)} após testar ${allRotationLogs.length} chaves: ${lastErrorMessage}. Se persistir, escolha outro modelo no painel.`);
 };
 
 export const getStoredApiKey = (): string | null => "internal_proxy";
