@@ -38,17 +38,22 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
 
   useEffect(() => {
     loadData();
+    // Vários avisos de ranking seguidos viram uma só atualização (espera 2s)
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const unsubscribeRanking = presenceService.subscribeToRankingUpdate(() => {
-        loadData(true);
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => loadData(true), 2000);
     });
+    // O aviso em tempo real atualiza na hora; o intervalo é só segurança
     const interval = setInterval(() => {
         if (typeof document !== 'undefined' && document.hidden) return;
         loadData(true); 
-    }, 10000); 
+    }, 60000); 
 
     return () => {
         unsubscribeRanking();
         clearInterval(interval);
+        if (debounceTimer) clearTimeout(debounceTimer);
     };
   }, [activeTab]);
 
@@ -61,7 +66,18 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
     if (!silent) setLoading(true);
     
     try {
-        const rawData = await db.entities.ReadingProgress.list();
+        // Endpoint leve do ranking (só os campos usados, com cache); se falhar, usa o caminho antigo
+        let rawData: any[] | null = null;
+        try {
+            const res = await fetch('/api/ranking');
+            if (res.ok) {
+                const json = await res.json();
+                if (Array.isArray(json)) rawData = json;
+            }
+        } catch {
+            // cai no caminho antigo abaixo
+        }
+        if (!rawData) rawData = await db.entities.ReadingProgress.list();
         
         const usersMap = new Map<string, any>();
 
