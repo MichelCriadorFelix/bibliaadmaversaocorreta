@@ -49,7 +49,7 @@ export default async function handler(request, response) {
         }
     }
     
-    const { action, collection, id, item, criteria } = body || {};
+    const { action, collection, id, item, criteria, updates } = body || {};
 
     // 3. Ações
     if (action === 'verify_login') {
@@ -171,6 +171,33 @@ export default async function handler(request, response) {
         if (error) throw error;
         if (!data) return response.status(200).json(null);
         return response.status(200).json(stripSecrets(collection, { ...data.data, id: data.id }));
+    }
+
+    if (action === 'patch') {
+        // Mescla só os campos enviados no registro que já está no banco (1 viagem em vez de ler tudo e regravar tudo no navegador)
+        if (!id || !collection || !updates || typeof updates !== 'object') {
+            return response.status(400).json({ error: 'patch exige id, collection e updates.' });
+        }
+        const { data: prev, error: prevErr } = await supabase
+            .from('adma_content')
+            .select('id, data')
+            .eq('collection', collection)
+            .eq('id', String(id))
+            .maybeSingle();
+        if (prevErr) throw prevErr;
+        if (!prev) return response.status(404).json({ error: 'Registro não encontrado para patch.' });
+
+        const safeUpdates = { ...updates };
+        delete safeUpdates.id;
+        if (collection === 'reading_progress') delete safeUpdates.password_pin; // senha só muda por fluxo próprio
+        const merged = { ...(prev.data || {}), ...safeUpdates, id: prev.id };
+        const { error: upErr } = await supabase
+            .from('adma_content')
+            .upsert({ id: prev.id, collection, data: merged }, { onConflict: 'id' });
+        if (upErr) {
+            return response.status(500).json({ error: `Erro ao salvar no banco: ${upErr.message || upErr.code}` });
+        }
+        return response.status(200).json({ success: true, item: stripSecrets(collection, merged) });
     }
 
     if (action === 'save') {

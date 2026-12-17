@@ -232,6 +232,18 @@ const createHelpers = (col: string) => ({
         return response.item;
     },
     update: async (id: string, updates: any) => {
+        // Caminho rápido: o servidor mescla só os campos enviados (sem ler/regravar o perfil inteiro daqui)
+        if (navigator.onLine && updates && typeof updates === 'object') {
+            try {
+                const patched = await apiCall('patch', col, { id, updates });
+                if (patched && patched.success && patched.item) {
+                    await idbManager.save(CONTENT_STORE, `${col}_${patched.item.id}`, { ...patched.item, __adma_col: col });
+                    return patched.item;
+                }
+            } catch (e) {
+                // registro inexistente na nuvem ou falha de rede: segue pelo caminho completo abaixo
+            }
+        }
         // 1. Tenta recuperar versão atual da nuvem ou local
         let existing = null;
         if (navigator.onLine) {

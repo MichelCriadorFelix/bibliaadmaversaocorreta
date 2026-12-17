@@ -3,18 +3,8 @@ import { MotionConfig } from 'framer-motion';
 import LoginScreen from './components/auth/LoginScreen';
 import DashboardHome from './components/dashboard/DashboardHome';
 import BibleReader from './components/bible/BibleReader';
-import AdminPanel from './components/admin/AdminPanel';
-import PanoramaView from './components/panorama/PanoramaView';
-import DevotionalView from './components/devotional/DevotionalView';
-import PlansView from './components/plans/PlansView';
-import RankingView from './components/ranking/RankingView';
-import MessagesView from './components/messages/MessagesView';
-import DynamicModuleViewer from './components/dynamic/DynamicModuleViewer';
-import LiveClassroomView from './components/classroom/LiveClassroomView';
-import BibleSearch from './components/bible/BibleSearch';
 import AdminPasswordModal from './components/modals/AdminPasswordModal';
 import ChallengeInviteToast from './components/modals/ChallengeInviteToast';
-import ChallengeArena from './components/modals/ChallengeArena';
 import Toast from './components/ui/Toast';
 import NetworkStatus from './components/ui/NetworkStatus';
 import { db, syncManager } from './services/database';
@@ -22,6 +12,18 @@ import { AppConfig, DynamicModule } from './types';
 import { DuelInvite, challengeService } from './services/challengeService';
 import { getSupabase } from './services/presenceService';
 import { isSedeQuizTeacherEmail } from './constants';
+
+// Telas carregadas só quando abertas (o app inicial fica bem menor)
+const AdminPanel = React.lazy(() => import('./components/admin/AdminPanel'));
+const PanoramaView = React.lazy(() => import('./components/panorama/PanoramaView'));
+const DevotionalView = React.lazy(() => import('./components/devotional/DevotionalView'));
+const PlansView = React.lazy(() => import('./components/plans/PlansView'));
+const RankingView = React.lazy(() => import('./components/ranking/RankingView'));
+const MessagesView = React.lazy(() => import('./components/messages/MessagesView'));
+const DynamicModuleViewer = React.lazy(() => import('./components/dynamic/DynamicModuleViewer'));
+const LiveClassroomView = React.lazy(() => import('./components/classroom/LiveClassroomView'));
+const BibleSearch = React.lazy(() => import('./components/bible/BibleSearch'));
+const ChallengeArena = React.lazy(() => import('./components/modals/ChallengeArena'));
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -676,6 +678,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={performanceMode ? "always" : "user"}>
+      <React.Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm opacity-70">Carregando...</div>}>
       <div className="font-sans text-gray-900 dark:text-gray-100 min-h-screen bg-background dark:bg-dark-bg transition-colors duration-300 flex flex-col">
           <div className="flex-1">
               {renderView()}
@@ -715,6 +718,7 @@ export default function App() {
           <NetworkStatus />
           {toast.msg && <Toast message={toast.msg} type={toast.type} onClose={() => setToast({ ...toast, msg: '' })} />}
       </div>
+      </React.Suspense>
     </MotionConfig>
   );
 }

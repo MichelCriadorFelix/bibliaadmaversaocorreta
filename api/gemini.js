@@ -259,8 +259,9 @@ function buildPageBudgetPlan(rawTargetPages, defaultPages = 4) {
   const parsed = parseInt(rawTargetPages, 10);
   const pages = Number.isFinite(parsed) ? Math.max(2, Math.min(10, parsed)) : defaultPages;
   const baseWordCount = pages * 600;
-  const maxWords = baseWordCount;
-  const minWords = Math.round(baseWordCount * 0.85);
+  // O modelo costuma passar ~20% do alvo; pedimos um teto menor para o resultado cair perto da meta real (600/página)
+  const maxWords = Math.round(baseWordCount * 0.92);
+  const minWords = Math.round(baseWordCount * 0.74);
   const idealWords = Math.round((minWords + maxWords) / 2);
   const wordCountTarget = `${minWords} a ${maxWords}`;
 

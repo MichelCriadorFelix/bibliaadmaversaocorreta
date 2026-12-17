@@ -43,7 +43,7 @@ export default async function handler(request, response) {
     }
 
     const COLLECTION = 'user_presence';
-    const TTL_MS = 95 * 1000; // 95 segundos de tolerância para heartbeat móvel de 30s
+    const TTL_MS = 300 * 1000; // 5 min de tolerância: o heartbeat no banco vem a cada ~2 min (o tempo real vai pelo canal Realtime)
 
     // 1. POST - Heartbeat do usuário
     if (request.method === 'POST') {

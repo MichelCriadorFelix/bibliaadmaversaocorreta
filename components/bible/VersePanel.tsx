@@ -624,7 +624,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
             2. CLAREZA: Profundo, mas simples e didático. Sem "teologês" solto. O texto deve ser fluído e natural.
             3. IMPLICITAMENTE PENTECOSTAL: Ensine a doutrina correta sem usar rótulos ("Arminiano", "Dispensacionalista"). Deixe a teologia fluir naturalmente no texto.
 
-            --- ESTRUTURA BLINDADA (3 PARÁGRAFOS - Max 250 Palavras) ---
+            --- ESTRUTURA BLINDADA (3 PARÁGRAFOS - ALVO 200 PALAVRAS, NUNCA MAIS QUE 230) ---
             
             1. PARÁGRAFO 1 (O DESVENDAR DO TEXTO E INTENÇÃO AUTORAL): 
                - Explique o que está acontecendo com clareza cristalina, focando PRIMORDIALMENTE na real intenção do autor original ao escrever este versículo específico e no sentido original do texto dentro de seu contexto histórico-redacional. Responda: Qual era o propósito do autor sagrado? O que ele quis comunicar de fato aos seus primeiros destinatários? Traga aquele detalhe histórico ou linguístico que faz a diferença.

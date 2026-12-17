@@ -246,10 +246,13 @@ class PresenceManager {
                             localBus.postMessage({ type: 'PING', user: this.currentTrackData });
                         } catch (e) {}
                     }
-                    this.lastHttpPingAt = Date.now();
-                    this.sendHttpHeartbeat(this.currentTrackData);
+                    // O canal Realtime já mantém a presença; o POST no banco é só reserva (a cada ~2 min)
+                    if (Date.now() - this.lastHttpPingAt >= 110000) {
+                        this.lastHttpPingAt = Date.now();
+                        this.sendHttpHeartbeat(this.currentTrackData);
+                    }
                 }
-            }, 30000); // a cada 30s (evita sobrecarga de memória/rede no celular)
+            }, 30000); // o canal Realtime renova a cada 30s; o banco só a cada ~2 min
         }
     }
 
