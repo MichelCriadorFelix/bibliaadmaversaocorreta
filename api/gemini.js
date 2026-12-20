@@ -1876,6 +1876,36 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                         const ceiling = budget.maxWords;
                         const got = wc(successResponse);
                         const elapsedS = (Date.now() - functionStartTime) / 1000;
+                        // EXPANSÃO: aula curta demais (abaixo de 88% do mínimo) recebe até 2 passadas para ENCORPAR sem mudar a estrutura.
+                        if (got < budget.minWords * 0.88) {
+                            const goalE = Math.round((budget.minWords + budget.maxWords) / 2);
+                            let cur = successResponse, curW = got;
+                            for (let pass = 1; pass <= 2 && curW < budget.minWords * 0.92; pass++) {
+                                const elapsedNow = (Date.now() - functionStartTime) / 1000;
+                                if (elapsedNow > 190) { emit({ type: 'note', message: `A aula saiu com ${curW} palavras (meta ${budget.minWords} a ${ceiling}). Não houve tempo para ampliar automaticamente.` }); break; }
+                                emit({ type: 'progress', phase: 'expanding', words: curW, target: goalE });
+                                const expandPrompt = `Você recebeu uma aula pronta com apenas ${curW} palavras, MAS A META OBRIGATÓRIA É DE ${budget.minWords} A ${ceiling} PALAVRAS (ideal por volta de ${goalE}). AMPLIE e APROFUNDE o texto até essa meta (acrescente cerca de ${Math.max(200, goalE - curW)} palavras).\n\nREGRAS:\n- Mantenha o título e TODOS os tópicos (##) e subtópicos (###), na mesma ordem; não crie tópicos novos nem apague nenhum.\n- Mantenha INTACTOS os textos bíblicos citados por extenso, as caixas [[termo|explicação]] e as fontes {{...}}.\n- Aprofunde onde a aula está rasa: exegese do texto (contexto histórico, termos originais quando pertinentes), conexões com outras passagens, explicação doutrinária, ilustrações e aplicações práticas, sempre dentro da mesma lente doutrinária.\n- Distribua o acréscimo de forma proporcional entre introdução, tópicos e conclusão.\n- NÃO invente versículos, autores, datas ou citações; NÃO use tabelas; NÃO ultrapasse ${ceiling} palavras.\n- Responda SOMENTE com a aula final completa em Markdown.\n\n=== AULA ===\n${cur}`;
+                                const cfgE = { ...config, maxOutputTokens: 65536 };
+                                delete cfgE.thinkingConfig;
+                                if (TARGET_MODEL.startsWith('gemini-2.5')) cfgE.thinkingConfig = { thinkingBudget: 8192 };
+                                else cfgE.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+                                try {
+                                    const rE = await withTimeout(ai.models.generateContent({ model: TARGET_MODEL, contents: [{ parts: [{ text: expandPrompt }] }], config: cfgE }), Math.max(20000, Math.min(150000, 285000 - (Date.now() - functionStartTime))), 'EXPAND_TIMEOUT');
+                                    const tE = rE?.text || '';
+                                    const wE = wc(tE);
+                                    if (tE && wE > curW * 1.15 && Math.abs(wE - goalE) < Math.abs(curW - goalE)) {
+                                        cur = tE; curW = wE; successResponse = tE;
+                                        emit({ type: 'note', message: `Metragem ajustada: de ${got} para ${wE} palavras (meta ${budget.minWords} a ${ceiling}).` });
+                                    } else {
+                                        emit({ type: 'note', message: `A aula saiu com ${curW} palavras (meta ${budget.minWords} a ${ceiling}); a ampliação automática não melhorou e o texto foi mantido.` });
+                                        break;
+                                    }
+                                } catch (eE) {
+                                    emit({ type: 'note', message: `A aula saiu com ${curW} palavras (meta ${budget.minWords} a ${ceiling}); a ampliação automática falhou e o texto foi mantido.` });
+                                    break;
+                                }
+                            }
+                        }
                         if (got > ceiling * 1.12) {
                             if (elapsedS < 150) {
                                 emit({ type: 'progress', phase: 'condensing', words: got, target: ceiling });

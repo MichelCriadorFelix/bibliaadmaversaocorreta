@@ -233,6 +233,9 @@ export const generateContent = async (
                         } else if (ev.phase === 'condensing') {
                             lastRealPct = Math.max(lastRealPct, 89);
                             lastRealMsg = `Passou do limite (${(ev.words || 0).toLocaleString('pt-BR')} palavras, meta até ${(ev.target || 0).toLocaleString('pt-BR')}). Enxugando o texto até a meta`;
+                        } else if (ev.phase === 'expanding') {
+                            lastRealPct = Math.max(lastRealPct, 89);
+                            lastRealMsg = `Ficou curta (${(ev.words || 0).toLocaleString('pt-BR')} palavras, meta ~${(ev.target || 0).toLocaleString('pt-BR')}). Ampliando e aprofundando o texto até a meta`;
                         } else if (ev.phase === 'validating') {
                             lastRealPct = 90;
                             lastRealMsg = 'Texto recebido. Conferindo citações com a Bíblia ACF oficial';
