@@ -262,7 +262,7 @@ function buildPageBudgetPlan(rawTargetPages, defaultPages = 4) {
   // O modelo costuma passar ~20% do alvo; pedimos um teto menor para o resultado cair perto da meta real (600/página)
   // Medido: em 2 páginas o modelo passa ~38% do pedido; em 4 páginas ~16%. Por isso o teto pedido varia com o tamanho.
   // 5+ páginas já saíam certas (2.7k-3.1k de 3k): mantém o original. Só aulas curtas precisam de teto menor.
-  const tier = pages <= 2 ? [0.74, 0.58] : pages <= 4 ? [0.88, 0.70] : [1.04, 0.92];
+  const tier = pages <= 2 ? [0.74, 0.58] : pages <= 4 ? [0.88, 0.70] : [1.035, 0.965];
   const maxWords = Math.round(baseWordCount * tier[0]);
   const minWords = Math.round(baseWordCount * tier[1]);
   const idealWords = Math.round((minWords + maxWords) / 2);
@@ -1395,7 +1395,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 if (pipelineKind === 'ebd_plan') {
                     // FASE 1 - PLANEJADOR: lê o capítulo e devolve o plano em JSON (gênero, porções-chave, pesos e metas de palavras).
                     const secOf = (a, b) => { const i = WRITING_STYLE.indexOf(a); const j = WRITING_STYLE.indexOf(b); return i >= 0 && j > i ? WRITING_STYLE.slice(i, j) : ''; };
-                    const planTotal = Math.round((minWords + maxWords) / 2 * 0.90);
+                    const planTotal = baseWordCount || Math.round((minWords + maxWords) / 2); // meta cheia: ~600 palavras visíveis por página (5 páginas = 3.000)
                     systemInstruction = `ATUE COMO: Professor Michel Felix, planejador de aulas do EBD Panorama. Nesta etapa você NÃO escreve a aula: você LÊ o capítulo com olhar de especialista e entrega o PLANO da aula em JSON.\n\n${secOf('=== 1. LENTE', '=== 2. IDIOMA')}\n${secOf('=== 3. COMO INTERPRETAR', '=== 4. ESTILO')}`;
                     enhancedPrompt = `[PLANEJAMENTO DA AULA - ${book || ''} ${chapter || ''} - ${pages} PÁGINAS]
 PEDIDO E ÊNFASES DO PROFESSOR (se houver):
@@ -1441,7 +1441,7 @@ ${sectionsList}
 
 REGRAS DESTA PARTE:
 - Cada META é em palavras VISÍVEIS (sem a explicação dentro de [[ ]] e sem o comando dentro de {{ }}). Os tópicos de peso central/chave têm de receber o espaço previsto; os de apoio, tratamento breve. Total desta parte: cerca de ${sumMeta} palavras.
-- Na prática você escreve cerca de 15% a mais do que planeja: mire em uns 90% da META de cada seção e NÃO passe de 110%.
+- Mire na META de cada seção (entre 95% e 105%). Nem menos (perde conteúdo), nem mais. O total do capítulo precisa fechar perto de ${(Number(plan.introducao?.meta)||0)+tops.reduce((a,t)=>a+(Number(t.meta)||0),0)+(Number(plan.tipologia?.meta)||0)} palavras visíveis.
 - Cubra TODOS os PONTOS OBRIGATÓRIOS de cada tópico (símbolos dizem quem ou o que são; termos vizinhos são explicados um a um; listas doutrinárias item a item).
 - Escreva apenas estas seções, sem as outras partes da aula, sem preâmbulo e sem comentários sobre o plano.${partNo === 1 ? '\n- NÃO escreva a Tipologia nem o gancho final: eles vêm na parte 2.' : '\n- NÃO escreva título (#), introdução nem os tópicos da parte 1.'}`;
                 } else if (isUpgrade) {

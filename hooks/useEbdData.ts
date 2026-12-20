@@ -4,6 +4,16 @@ import { EBDContent } from '../types';
 import { generateChapterKey } from '../constants';
 import { generateContent, GenerationProgress } from '../services/geminiService';
 
+// Contagem de palavras VISÍVEIS (sem a explicação oculta de [[termo|...]] nem o comando oculto de {{fonte|ref|...}})
+const visibleWords = (t: string) => String(t)
+    .replace(/\[\[([^\]|]+?)\|[^\]]*?\]\]/g, '$1')
+    .replace(/\{\{([^}|]+?)\|([^}|]+?)(?:\|[^}]*?)?\}\}/g, '$1 $2')
+    .replace(/^[#*>\-\s]+/gm, '').replace(/[*_`~]/g, '')
+    .trim().split(/\s+/).filter(Boolean).length;
+
+export const isPipelineMode = () => { try { return localStorage.getItem('adma_gerador_por_partes') !== '0'; } catch { return true; } };
+export const setPipelineMode = (on: boolean) => { try { localStorage.setItem('adma_gerador_por_partes', on ? '1' : '0'); } catch {} };
+
 export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' | 'info') => void) {
     const [content, setContent] = useState<EBDContent | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
@@ -75,17 +85,67 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
                 prompt = customInstructions ? `${book} ${chapter}\n\nInstruções Adicionais: ${customInstructions}` : `${book} ${chapter}`;
             }
 
-            const res = await generateContent(
-                prompt, 
-                null, 
-                true, 
-                taskType, 
-                { book, chapter, depthLevel, targetPages: targetPages.toString(), thinkingLevel },
-                (prog: GenerationProgress) => {
-                    setTheologicalDensity(prog.percent);
-                    setCurrentStatusMessage(prog.message);
+            let res: any;
+            if (activeTab === 'student' && isPipelineMode()) {
+                // GERAÇÃO POR PARTES: planejador -> escritor 1 -> escritor 2 -> revisor (código). Sem troca automática de modelo.
+                const ctx = { book, chapter, depthLevel, targetPages: targetPages.toString(), thinkingLevel };
+                const stage = (from: number, to: number, label: string) => (prog: GenerationProgress) => {
+                    setTheologicalDensity(Math.round(from + (to - from) * Math.min(100, prog.percent) / 100));
+                    setCurrentStatusMessage(`${label}: ${prog.message}`);
+                };
+                const log = (m: string) => setValidationLog(prev => [...prev, m]);
+
+                log('🧭 Fase 1/4: planejador lendo o capítulo e pesando as porções...');
+                const planRaw: any = await generateContent(prompt, null, true, 'ebd_plan', ctx, stage(3, 22, 'Planejador'));
+                const planStr = (typeof planRaw === 'string' ? planRaw : (planRaw?.text || '')).replace(/```(?:json)?/gi, '');
+                let plan: any;
+                try { plan = JSON.parse(planStr.slice(planStr.indexOf('{'), planStr.lastIndexOf('}') + 1)); } catch { plan = null; }
+                if (!plan || !Array.isArray(plan.topicos) || plan.topicos.length < 2) {
+                    throw new Error('O planejador não devolveu um plano válido. Tente de novo (o modelo escolhido foi mantido).');
                 }
-            );
+                log(`📋 Plano: ${plan.topicos.length} tópicos (${plan.topicos.map((t: any) => `${t.n}:${t.papel}:${t.meta}`).join(' | ')})`);
+
+                const splitAt = Math.ceil(plan.topicos.length / 2);
+                log('✍️ Fase 2/4: escritor, parte 1 (introdução e primeiros tópicos)...');
+                const p1Raw: any = await generateContent(JSON.stringify({ plan, part: 1, splitAt, teacherPrompt: customInstructions || '' }), null, true, 'ebd_part', ctx, stage(22, 55, 'Escritor parte 1'));
+                const p1 = (typeof p1Raw === 'string' ? p1Raw : (p1Raw?.text || '')).trim();
+                if (p1.length < 800) throw new Error('A parte 1 saiu curta demais. Tente de novo.');
+
+                log('✍️ Fase 3/4: escritor, parte 2 (tópicos finais, gancho e Tipologia)...');
+                const p2Raw: any = await generateContent(JSON.stringify({ plan, part: 2, splitAt, prevTail: p1.slice(-1800), teacherPrompt: customInstructions || '' }), null, true, 'ebd_part', ctx, stage(55, 90, 'Escritor parte 2'));
+                const p2 = (typeof p2Raw === 'string' ? p2Raw : (p2Raw?.text || '')).trim();
+                if (p2.length < 500) throw new Error('A parte 2 saiu curta demais. Tente de novo.');
+
+                res = p1 + '\n\n' + p2;
+
+                // Fase 4: revisor por código (conta palavras visíveis por seção e confere requisitos)
+                setCurrentStatusMessage('Revisor: conferindo volume por seção e requisitos...');
+                const secs = String(res).split(/(?=^#{1,3} )/m);
+                const total = visibleWords(res);
+                const minW = targetPages * 600 * 0.965, maxW = targetPages * 600 * 1.035;
+                log(`🔎 Revisor: ${total} palavras visíveis (meta ${Math.round(minW)} a ${Math.round(maxW)}).`);
+                plan.topicos.forEach((t: any) => {
+                    const sec = secs.find(x => new RegExp('^##\\s*' + t.n + '\\.').test(x));
+                    if (!sec) { log(`⚠️ Revisor: tópico ${t.n} não encontrado no texto.`); return; }
+                    const w = visibleWords(sec);
+                    if (w < t.meta * 0.75 || w > t.meta * 1.3) log(`⚠️ Revisor: tópico ${t.n} (${t.papel}) saiu com ${w} palavras, meta ${t.meta}.`);
+                });
+                if (total < minW || total > maxW) log(`⚠️ Revisor: total fora da faixa (${total}).`);
+                if (!/###\s*TIPOLOGIA/.test(res)) log('⚠️ Revisor: Tipologia ausente.');
+                if (/^\|.*\|\s*$/m.test(res)) log('⚠️ Revisor: há tabela no texto.');
+            } else {
+                res = await generateContent(
+                    prompt, 
+                    null, 
+                    true, 
+                    taskType, 
+                    { book, chapter, depthLevel, targetPages: targetPages.toString(), thinkingLevel },
+                    (prog: GenerationProgress) => {
+                        setTheologicalDensity(prog.percent);
+                        setCurrentStatusMessage(prog.message);
+                    }
+                );
+            }
 
             if (!res || (typeof res === 'string' && res.length < 500)) {
                 throw new Error("Conteúdo insuficiente retornado (Falha de Volume).");

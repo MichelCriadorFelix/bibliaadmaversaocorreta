@@ -2,6 +2,7 @@ import React from 'react';
 import { Sparkles, Loader2, Info, FileText, Settings, Zap, Trash2, Edit, Save, X, RefreshCw, FileDown, Download, Brain, Lightbulb, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AI_MODELS, getPreferredAiModel, setPreferredAiModel } from '../../services/geminiService';
+import { isPipelineMode, setPipelineMode } from '../../hooks/useEbdData';
 
 interface PanoramaAdminPanelProps {
     isAdmin: boolean;
@@ -98,6 +99,7 @@ export const PanoramaAdminPanel: React.FC<PanoramaAdminPanelProps> = ({
     onNavigate
 }) => {
     const [aiModel, setAiModel] = React.useState<string>(getPreferredAiModel());
+    const [porPartes, setPorPartes] = React.useState<boolean>(isPipelineMode());
     if (!isAdmin) return null;
 
     return (
@@ -237,6 +239,15 @@ export const PanoramaAdminPanel: React.FC<PanoramaAdminPanelProps> = ({
                                         {thinkingLevel === 'high' && 'Raciocínio máximo habilitado (Padrão Ouro). O Gemini realiza um debate mental completo na busca teológica e estrutural antes de emitir a palavra final.'}
                                         {thinkingLevel === 'xhigh' && 'Raciocínio Extremo (Helium e Hydrogen): o nível mais alto de pensamento antes de escrever. Mais lento; se o modelo recusar, a geração usa o Máximo e avisa.'}
                                     </p>
+                                </div>
+
+                                <div>
+                                    <label className="flex items-start gap-3 cursor-pointer">
+                                        <input type="checkbox" className="mt-1" checked={porPartes} onChange={(e) => { setPorPartes(e.target.checked); setPipelineMode(e.target.checked); }} />
+                                        <span className="text-[11px] text-gray-600">
+                                            <b className="text-[#8B0000]">Gerar por partes (aula do aluno)</b>: planejador, escritor parte 1, escritor parte 2 e revisor, cerca de 3 chamadas por aula. O plano pesa as porções do capítulo e cada parte respeita sua meta de palavras. Desmarque para voltar ao motor antigo (uma chamada só).
+                                        </span>
+                                    </label>
                                 </div>
                                 
                                 <div>

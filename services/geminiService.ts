@@ -5,7 +5,7 @@
  */
 
 // Tipos de tarefas para seleção inteligente de modelo no servidor
-export type TaskType = 'commentary' | 'dictionary' | 'devotional' | 'ebd' | 'metadata' | 'general' | 'teacher_ebd' | 'quiz_gen' | 'thematic_ebd' | 'assistente_chat' | 'tira_duvidas' | 'upgrade_ebd' | 'upgrade_teacher_ebd' | 'upgrade_thematic_ebd' | 'get_bible_verses' | 'chapter_focus_suggestion' | 'thematic_focus_suggestion' | 'fetch_primary_source';
+export type TaskType = 'commentary' | 'dictionary' | 'devotional' | 'ebd' | 'metadata' | 'general' | 'teacher_ebd' | 'quiz_gen' | 'thematic_ebd' | 'assistente_chat' | 'tira_duvidas' | 'upgrade_ebd' | 'upgrade_teacher_ebd' | 'upgrade_thematic_ebd' | 'ebd_plan' | 'ebd_part' | 'get_bible_verses' | 'chapter_focus_suggestion' | 'thematic_focus_suggestion' | 'fetch_primary_source';
 
 export interface GenerationProgress {
   percent: number;
@@ -54,7 +54,7 @@ export const setPreferredAiModel = (id: string) => {
 export const getAiModelLabel = (id: string) => AI_MODELS.find(m => m.id === id)?.label || id;
 
 // Tarefas que seguem o modelo escolhido pelo admin (as demais usam o padrão estável)
-const TASKS_FOLLOWING_PREFERRED_MODEL = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd', 'dictionary'];
+const TASKS_FOLLOWING_PREFERRED_MODEL = ['ebd_plan', 'ebd_part', 'ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd', 'dictionary'];
 
 // --- GERENCIAMENTO INTELIGENTE DE QUARENTENA DE CHAVES (LOCALSTORAGE) ---
 // Evita que o aplicativo insista em chaves que acabaram de bater cota (429) em gerações anteriores
@@ -160,7 +160,7 @@ export const generateContent = async (
 
             // Progresso REAL: em aulas o servidor devolve eventos (conexão, raciocínio, palavras escritas, validação).
             // Entre eventos, só o contador de segundos decorridos é atualizado (tempo real, sem percentual inventado).
-            const isLessonStream = ['ebd','teacher_ebd','thematic_ebd','upgrade_ebd','upgrade_teacher_ebd','upgrade_thematic_ebd'].includes(taskType) && !jsonSchema && !!onProgress;
+            const isLessonStream = ['ebd_plan','ebd_part','ebd','teacher_ebd','thematic_ebd','upgrade_ebd','upgrade_teacher_ebd','upgrade_thematic_ebd'].includes(taskType) && !jsonSchema && !!onProgress;
             const targetWords = Math.max(600, (parseInt(String(context?.targetPages || '5'), 10) || 5) * 600);
             const cycleStart = Date.now();
             let lastRealPct = currentPct;
