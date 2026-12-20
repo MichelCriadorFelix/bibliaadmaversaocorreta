@@ -1700,6 +1700,27 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
     // Aulas pesadas: 230 s por chave (antes 110 s). Com raciocínio alto (3.8, Hydrogen e 2.5 em "Máximo") a aula leva mais de 110 s
     // e estourava o tempo antes de responder. O limite da função no Vercel é 300 s.
     const hydrogen = isHydrogenModel(selectedModel);
+
+    // Progresso REAL: se o app pedir (stream:true) numa aula, devolvemos eventos NDJSON enquanto o Gemini trabalha
+    const streamMode = body?.stream === true && isHeavyLessonTask && !schema;
+    let streamStarted = false;
+    const emit = (obj) => {
+        if (!streamMode) return;
+        try {
+            if (!streamStarted) {
+                response.statusCode = 200;
+                response.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+                response.setHeader('Cache-Control', 'no-cache, no-transform');
+                response.setHeader('X-Accel-Buffering', 'no');
+                streamStarted = true;
+            }
+            response.write(JSON.stringify(obj) + '\n');
+        } catch (e) { /* conexão fechada pelo cliente */ }
+    };
+    const failReason = (m) => /503|high demand|UNAVAILABLE|overloaded/i.test(m) ? 'alta demanda do Google (503)'
+        : /429|RESOURCE_EXHAUSTED|Quota/i.test(m) ? 'limite de cota da chave (429)'
+        : /TIMEOUT/i.test(m) ? 'tempo esgotado' : /404|NOT_FOUND|no longer available/i.test(m) ? 'modelo indisponível para a chave (404)'
+        : /API key not valid|API_KEY_INVALID/i.test(m) ? 'chave inválida' : 'erro: ' + String(m).substring(0, 80);
     const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 30000 : 20000) : (isHeavyLessonTask ? 230000 : (hydrogen ? 60000 : 35000));
     const maxBatchTime = isInteractiveTask ? 55000 : 280000;
 
@@ -1725,13 +1746,48 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             
             const TARGET_MODEL = selectedModel;
 
-            const generatePromise = ai.models.generateContent({
-                model: TARGET_MODEL,
-                contents: [{ parts: [{ text: enhancedPrompt }] }],
-                config: config
-            });
-
-            const aiResponse = await withTimeout(generatePromise, perKeyTimeoutMs, 'KEY_CALL_TIMEOUT');
+            let aiResponse;
+            if (streamMode) {
+                emit({ type: 'attempt', n: triedKeysLog.length, model: TARGET_MODEL, poolTotal: uniqueKeys.length });
+                const streamCfg = { ...config };
+                if (!hydrogen && streamCfg.thinkingConfig) streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, includeThoughts: true };
+                const consume = (async () => {
+                    const stream = await ai.models.generateContentStream({
+                        model: TARGET_MODEL,
+                        contents: [{ parts: [{ text: enhancedPrompt }] }],
+                        config: streamCfg
+                    });
+                    let text = '', thoughtChars = 0, lastEmit = 0, finishReason = null, usage = null;
+                    const t0 = Date.now();
+                    for await (const chunk of stream) {
+                        const cand = chunk?.candidates?.[0];
+                        for (const part of (cand?.content?.parts || [])) {
+                            if (!part.text) continue;
+                            if (part.thought) thoughtChars += part.text.length; else text += part.text;
+                        }
+                        if (cand?.finishReason) finishReason = cand.finishReason;
+                        if (chunk?.usageMetadata) usage = chunk.usageMetadata;
+                        if (Date.now() - lastEmit > 1200) {
+                            lastEmit = Date.now();
+                            const words = text ? text.trim().split(/\s+/).length : 0;
+                            emit({ type: 'progress', phase: text ? 'writing' : 'thinking', words, thoughtChars, elapsed: Math.round((Date.now() - t0) / 1000) });
+                        }
+                    }
+                    return { text, finishReason, usage };
+                })();
+                const r = await withTimeout(consume, perKeyTimeoutMs, 'KEY_CALL_TIMEOUT');
+                aiResponse = { text: r.text, finishReason: r.finishReason, usage: r.usage };
+                if (r.finishReason && r.finishReason !== 'STOP') {
+                    emit({ type: 'note', message: 'O modelo terminou com motivo: ' + r.finishReason + (r.finishReason === 'MAX_TOKENS' ? ' (a resposta pode ter sido cortada)' : '') });
+                }
+            } else {
+                const generatePromise = ai.models.generateContent({
+                    model: TARGET_MODEL,
+                    contents: [{ parts: [{ text: enhancedPrompt }] }],
+                    config: config
+                });
+                aiResponse = await withTimeout(generatePromise, perKeyTimeoutMs, 'KEY_CALL_TIMEOUT');
+            }
 
             if (aiResponse?.text) {
                 successResponse = aiResponse.text;
@@ -1761,6 +1817,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             lastError = error;
             failedHashes.push(currentHash);
             const msg = error.message || String(error);
+            emit({ type: 'attempt_failed', n: triedKeysLog.length, reason: failReason(msg) });
             
             // 1. Timeout por sobrecarga ou lentidão da chave
             if (msg.includes('KEY_CALL_TIMEOUT') || msg.includes('TIMEOUT') || msg.includes('AbortError')) {
@@ -1987,6 +2044,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             .replace(/\bZacarias(\s*\(?\s*Lc(?:as)?\.?\s*19)/gi, 'Zaqueu$1');
 
         // Confere as citações entre aspas contra a ACF oficial e corrige as que saíram diferentes
+        emit({ type: 'progress', phase: 'validating' });
         let quoteCheck = null;
         const groundableTask = ['ebd', 'upgrade_ebd', 'teacher_ebd', 'upgrade_teacher_ebd', 'thematic_ebd', 'upgrade_thematic_ebd', 'commentary', 'tira_duvidas'].includes(taskType);
         if (groundableTask && supabase && !schema) {
@@ -1997,19 +2055,21 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             } catch (e) { /* mantém o texto original */ }
         }
 
-        return response.status(200).json({ 
+        const okPayload = { 
             text: sanitizedText, 
             quoteCheck,
             model: selectedModel,
             rotationLog: triedKeysLog,
             poolTotal: uniqueKeys.length 
-        });
+        };
+        if (streamStarted) { emit({ type: 'result', ...okPayload }); return response.end(); }
+        return response.status(200).json(okPayload);
     } else {
         const triedCount = triedKeysLog.length;
         const totalKeys = uniqueKeys.length;
         const remainingCandidateCount = candidateKeys.length - triedCount;
 
-        return response.status(503).json({ 
+        const failPayload = { 
             overloaded: overloadedInCall > 0 && overloadedInCall >= triedKeysLog.length - 0 ? true : overloadedInCall > 0,
             error: `Modelo ${selectedModel}: tentamos ${triedCount} chaves neste ciclo. Último status: ${lastError?.message || 'TIMEOUT/COTA'}.`, 
             model: selectedModel,
@@ -2018,10 +2078,13 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             canClientRetry: remainingCandidateCount > 0 || excludedSet.size < totalKeys,
             remainingKeysCount: Math.max(0, remainingCandidateCount),
             poolTotal: totalKeys
-        });
+        };
+        if (streamStarted) { emit({ type: 'error', ...failPayload }); return response.end(); }
+        return response.status(503).json(failPayload);
     }
   } catch (error) {
     console.error("Critical Server Error:", error);
+    try { if (response.headersSent) { response.write(JSON.stringify({ type: 'error', error: 'Erro interno crítico no servidor de IA.' }) + '\n'); return response.end(); } } catch (e) {}
     return response.status(500).json({ error: 'Erro interno crítico no servidor de IA.' });
   }
 }

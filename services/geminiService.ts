@@ -143,17 +143,7 @@ export const generateContent = async (
                 ? `tema "${context.themeTitle}"` 
                 : (context?.book ? `${context.book} ${context.chapter || ''}`.trim() : 'Passagem');
 
-            const stageMessages = [
-                `Conectando ao modelo neural e acervo teológico...`,
-                `Analisando textos e fundamentação teológica de ${subjectLabel}...`,
-                `Executando exegese profunda e aplicando diretrizes do professor...`,
-                `Destrinchando os tópicos e formulando o efeito "Ah! Entendi!"...`,
-                `Injetando Pérolas de Ouro e Fontes Primárias (Josefo, Talmud, Pais da Igreja)...`,
-                `Inserindo Glossários Interativos e Tipologia Cristocêntrica...`,
-                `Validando Arqueologia, Hermenêutica, Teologia e Metrado de Páginas...`
-            ];
-
-            let msgIdx = 0;
+            const stageMessages = [`Enviando o pedido sobre ${subjectLabel} ao ${getAiModelLabel(modelForRequest)}...`];
             let currentPct = startPct;
 
             onProgress?.({
@@ -167,19 +157,19 @@ export const generateContent = async (
                 totalKeys: 43
             });
 
-            // Ticker dinâmico que atualiza a cada 3.5s enquanto o modelo reflete
-            progressTimer = setInterval(() => {
-                msgIdx = (msgIdx + 1) % stageMessages.length;
-                currentPct = Math.min(currentPct + 8, 85);
-                onProgress?.({
-                    percent: currentPct,
-                    message: stageMessages[msgIdx],
-                    stage: 'processing',
-                    cycle,
-                    attempt: cycle,
-                    totalKeys: 43
-                });
-            }, 3500);
+            // Progresso REAL: em aulas o servidor devolve eventos (conexão, raciocínio, palavras escritas, validação).
+            // Entre eventos, só o contador de segundos decorridos é atualizado (tempo real, sem percentual inventado).
+            const isLessonStream = ['ebd','teacher_ebd','thematic_ebd','upgrade_ebd','upgrade_teacher_ebd','upgrade_thematic_ebd'].includes(taskType) && !jsonSchema && !!onProgress;
+            const targetWords = Math.max(600, (parseInt(String(context?.targetPages || '5'), 10) || 5) * 600);
+            const cycleStart = Date.now();
+            let lastRealPct = currentPct;
+            let lastRealMsg = stageMessages[0];
+            if (isLessonStream) {
+                progressTimer = setInterval(() => {
+                    const secs = Math.round((Date.now() - cycleStart) / 1000);
+                    onProgress?.({ percent: lastRealPct, message: `${lastRealMsg} (${secs}s)`, stage: 'processing', cycle, attempt: cycle, totalKeys: 43 });
+                }, 1000);
+            }
 
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), cycleTimeoutMs);
@@ -206,19 +196,69 @@ export const generateContent = async (
                     targetPages: context?.targetPages,
                     thinkingLevel: context?.thinkingLevel,
                     relevanceWeight: context?.relevanceWeight,
+                    stream: isLessonStream,
                     model: modelForRequest,
                     excludedKeyHashes: Array.from(attemptedHashes),
                     batchSize: 3
                 })
             });
-            clearTimeout(timeoutId);
-            if (progressTimer) clearInterval(progressTimer);
+            // (o relógio de progresso só para depois de ler o stream inteiro)
 
             const contentType = response.headers.get("content-type");
             let data: any = null;
-            if (contentType && contentType.includes("application/json")) {
+            let streamOk = false;
+            if (contentType && contentType.includes("application/x-ndjson") && response.body) {
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buf = '';
+                const modelLabel = getAiModelLabel(modelForRequest);
+                const handle = (ev: any) => {
+                    if (ev.type === 'attempt') {
+                        lastRealMsg = `Conectado ao ${modelLabel} (chave ${ev.n}). Aguardando o raciocínio começar`;
+                        lastRealPct = Math.max(lastRealPct, 10);
+                    } else if (ev.type === 'attempt_failed') {
+                        lastRealMsg = `Chave ${ev.n} falhou: ${ev.reason}. Tentando a próxima`;
+                    } else if (ev.type === 'progress') {
+                        if (ev.phase === 'thinking') {
+                            const tc = ev.thoughtChars || 0;
+                            lastRealPct = Math.max(lastRealPct, 10 + Math.round((tc / (tc + 20000)) * 20));
+                            lastRealMsg = tc > 0 ? `${modelLabel} raciocinando (${tc.toLocaleString('pt-BR')} caracteres de raciocínio)` : `${modelLabel} raciocinando`;
+                        } else if (ev.phase === 'writing') {
+                            const w = ev.words || 0;
+                            lastRealPct = Math.max(lastRealPct, 30 + Math.round(Math.min(1, w / targetWords) * 58));
+                            lastRealMsg = `Escrevendo: ${w.toLocaleString('pt-BR')} de ~${targetWords.toLocaleString('pt-BR')} palavras`;
+                        } else if (ev.phase === 'validating') {
+                            lastRealPct = 90;
+                            lastRealMsg = 'Texto recebido. Conferindo citações com a Bíblia ACF oficial';
+                        }
+                    } else if (ev.type === 'note') {
+                        lastRealMsg = ev.message;
+                    } else if (ev.type === 'result') {
+                        data = ev; streamOk = true;
+                    } else if (ev.type === 'error') {
+                        data = ev;
+                    }
+                    onProgress?.({ percent: lastRealPct, message: lastRealMsg, stage: 'processing', cycle, attempt: cycle, totalKeys: 43 });
+                };
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buf += decoder.decode(value, { stream: true });
+                    let nl;
+                    while ((nl = buf.indexOf('\n')) >= 0) {
+                        const line = buf.slice(0, nl).trim();
+                        buf = buf.slice(nl + 1);
+                        if (!line) continue;
+                        try { handle(JSON.parse(line)); } catch { /* linha incompleta */ }
+                    }
+                }
+                if (buf.trim()) { try { handle(JSON.parse(buf.trim())); } catch {} }
+                if (!data) data = { error: 'A conexão com o servidor foi interrompida antes do fim da aula.' };
+            } else if (contentType && contentType.includes("application/json")) {
                 data = await response.json();
             }
+            clearTimeout(timeoutId);
+            if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
 
             if (data?.rotationLog && Array.isArray(data.rotationLog)) {
                 allRotationLogs.push(...data.rotationLog);
@@ -229,7 +269,7 @@ export const generateContent = async (
                 saveExhaustedHashesToCache(data.failedKeyHashes, 75000); // Salva na quarentena por 75s
             }
 
-            if (response.ok && data?.text) {
+            if ((streamOk || response.ok) && data?.text) {
                 onProgress?.({
                     percent: 88,
                     message: "Resposta recebida! Estruturando exegese e validando manuscrito...",
