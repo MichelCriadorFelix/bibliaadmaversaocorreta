@@ -37,7 +37,7 @@ export default async function handler(request, response) {
   const classify = (msg) => {
     if (/API key not valid|API_KEY_INVALID/i.test(msg)) return 'chave_invalida';
     if (/no longer available|NOT_FOUND|404/i.test(msg)) return 'modelo_indisponivel';
-    if (/429|RESOURCE_EXHAUSTED|Quota/i.test(msg)) return /per day|daily/i.test(msg) ? 'cota_diaria' : 'cota_minuto';
+    if (/429|RESOURCE_EXHAUSTED|Quota/i.test(msg)) return /per ?day|daily/i.test(msg) ? 'cota_diaria' : (/PerMinute|per minute/i.test(msg) ? 'cota_minuto' : 'cota_429_outra');
     if (/503|high demand|UNAVAILABLE|overloaded/i.test(msg)) return 'sobrecarga_503';
     if (/TIMEOUT/i.test(msg)) return 'timeout';
     if (/403|PERMISSION_DENIED/i.test(msg)) return 'sem_permissao';
@@ -55,7 +55,9 @@ export default async function handler(request, response) {
     } catch (e) {
       const msg = e?.message || String(e);
       const pm = msg.match(/project_number:(\d+)/);
-      return { status: classify(msg), project: pm ? pm[1] : null };
+      const st = classify(msg);
+      const qm = (msg.match(/quotaId["':\s]+([A-Za-z0-9_\-]+)/g) || []).slice(0, 3).join(' ');
+      return { status: st, project: pm ? pm[1] : null, detail: st.startsWith('cota') ? (qm || msg.substring(0, 160)) : null };
     }
   };
 
@@ -68,6 +70,7 @@ export default async function handler(request, response) {
         const i = idx++;
         const r = await probe(uniq[i].key, model);
         results[i].models[model] = r.status;
+        if (r.detail) results[i].detail = r.detail;
         if (r.project) results[i].project = r.project;
         await new Promise(res => setTimeout(res, 300));
       }
@@ -102,6 +105,6 @@ export default async function handler(request, response) {
   }
   return response.status(200).json({
     total: results.length, summary, persisted,
-    keys: results.map(r => ({ env: r.env, tail: r.tail, project: r.project, ...r.models }))
+    keys: results.map(r => ({ env: r.env, tail: r.tail, project: r.project, detail: r.detail || null, ...r.models }))
   });
 }
