@@ -334,6 +334,9 @@ function buildPageBudgetPlan(rawTargetPages, defaultPages = 4) {
   };
 }
 
+// Fases da geração por partes (planejador e escritor). Cada fase é uma chamada HTTP própria, para caber nos 300 s da Vercel.
+const PIPELINE_TYPES = ['ebd_plan', 'ebd_part'];
+
 // Modelos aceitos. O servidor NUNCA troca de modelo sozinho: usa exatamente o que foi pedido.
 const ALLOWED_MODELS = new Set(['gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash', 'gemini-2.5-flash']);
 const DEFAULT_MODEL = 'gemini-helium';
@@ -476,7 +479,7 @@ export default async function handler(request, response) {
     const { 
         prompt, 
         schema, 
-        taskType, 
+        taskType: requestedTaskType, 
         book,
         chapter,
         verse,
@@ -492,6 +495,10 @@ export default async function handler(request, response) {
         excludedKeyHashes = [],
         batchSize: requestedBatchSize 
     } = body || {};
+    // Fases da geração por partes: por dentro herdam tudo do 'ebd' (raciocínio, streaming, texto ACF, rotação de chaves),
+    // mas `pipelineKind` desliga a calibração de volume, as passadas de expansão/enxugar e (no plano) a conferência de citações.
+    const pipelineKind = PIPELINE_TYPES.includes(requestedTaskType) ? requestedTaskType : null;
+    const taskType = pipelineKind ? 'ebd' : requestedTaskType;
 
     const batchSize = requestedBatchSize !== undefined ? requestedBatchSize : (taskType === 'fetch_primary_source' ? 6 : 3);
 
@@ -1385,7 +1392,59 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
         ${isUpgrade ? '- Este é um UPGRADE: mantenha a essência do texto recebido, enriqueça com o que falta e COMPACTE redundâncias para caber na faixa.' : ''}
         `;
         systemInstruction = WRITING_STYLE;
-                if (isUpgrade) {
+                if (pipelineKind === 'ebd_plan') {
+                    // FASE 1 - PLANEJADOR: lê o capítulo e devolve o plano em JSON (gênero, porções-chave, pesos e metas de palavras).
+                    const secOf = (a, b) => { const i = WRITING_STYLE.indexOf(a); const j = WRITING_STYLE.indexOf(b); return i >= 0 && j > i ? WRITING_STYLE.slice(i, j) : ''; };
+                    const planTotal = Math.round((minWords + maxWords) / 2 * 0.90);
+                    systemInstruction = `ATUE COMO: Professor Michel Felix, planejador de aulas do EBD Panorama. Nesta etapa você NÃO escreve a aula: você LÊ o capítulo com olhar de especialista e entrega o PLANO da aula em JSON.\n\n${secOf('=== 1. LENTE', '=== 2. IDIOMA')}\n${secOf('=== 3. COMO INTERPRETAR', '=== 4. ESTILO')}`;
+                    enhancedPrompt = `[PLANEJAMENTO DA AULA - ${book || ''} ${chapter || ''} - ${pages} PÁGINAS]
+PEDIDO E ÊNFASES DO PROFESSOR (se houver):
+\"\"\"
+${prompt}
+\"\"\"
+
+Leia o capítulo (texto ACF ao final) e monte o plano:
+1. Classifique o gênero e o contexto imediato/remoto.
+2. Descubra, pela LEITURA (sem regra de posição), quais porções são CENTRAIS (tese, clímax, ensino principal), quais são CHAVES DE COMPREENSÃO (versículo difícil, símbolo que precisa ser dito quem é, lista doutrinária, termo que o aluno pode entender errado, costume da época que muda o sentido) e quais são de APOIO. Atenção às ênfases do professor.
+3. Divida o capítulo em ${numTopicsLabel} tópicos (##) que cubram TODOS os versículos, em ordem e sem lacunas. O tamanho de cada tópico acompanha o PESO (central e chave maiores; apoio menores); não divida em partes iguais.
+4. Para cada tópico liste os PONTOS OBRIGATÓRIOS que a aula tem de explicar (quem é cada símbolo, o que cada termo vizinho significa, itens de listas, o que os ouvintes originais entendiam, palavras-chave originais, mitos a desfazer).
+5. Metas de palavras VISÍVEIS: a soma de introdução + tópicos + tipologia deve dar cerca de ${planTotal} (introdução ${introRange}; tipologia ${closingRange}; corpo cerca de ${bodyWords}; tópico menor nunca abaixo de ${topicLow}; maior até ~${topicHigh}).
+
+RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto antes ou depois), neste formato:
+{"genero":"...","tese":"uma frase","contexto":"2 a 3 frases","introducao":{"meta":0,"pontos":["..."]},"topicos":[{"n":1,"titulo":"TÍTULO EM MAIÚSCULO","versiculos":"X-Y","papel":"central|chave|apoio","motivo":"por que tem esse peso","pontos":["..."],"meta":0}],"tipologia":{"meta":0,"paralelos":["..."]},"gancho":"frase de transição para o capítulo seguinte"}`;
+                } else if (pipelineKind === 'ebd_part') {
+                    // FASE 2/3 - ESCRITOR: escreve só a parte pedida (parte 1: título, introdução e tópicos iniciais; parte 2: tópicos finais, gancho e Tipologia).
+                    let spec = {};
+                    try { spec = JSON.parse(String(prompt || '{}')); } catch { spec = {}; }
+                    const plan = spec.plan || {};
+                    const partNo = spec.part === 2 ? 2 : 1;
+                    const tops = Array.isArray(plan.topicos) ? plan.topicos : [];
+                    const splitAt = Math.max(1, Math.min(tops.length - 1, Number(spec.splitAt) || Math.ceil(tops.length / 2)));
+                    const mine = partNo === 1 ? tops.slice(0, splitAt) : tops.slice(splitAt);
+                    const cut = WRITING_STYLE.indexOf('        Volume (conte só');
+                    systemInstruction = cut > 0 ? WRITING_STYLE.slice(0, cut) : WRITING_STYLE;
+                    const fmt = (t) => `- ## ${t.n}. ${t.titulo} (Referência: ${book || 'Livro'} ${t.versiculos}) | peso: ${t.papel} (${t.motivo || ''}) | META: ${t.meta} palavras visíveis\n  PONTOS OBRIGATÓRIOS: ${(t.pontos || []).join(' ; ')}`;
+                    const sectionsList = partNo === 1
+                        ? `- Título: # PANORAMA BÍBLICO - ${book ? book.toUpperCase() : 'BÍBLIA'} ${chapter || ''} (PROF. MICHEL FELIX)\n- Introdução | META: ${plan.introducao?.meta || ''} palavras | pontos: ${(plan.introducao?.pontos || []).join(' ; ')}\n${mine.map(fmt).join('\n')}`
+                        : `${mine.map(fmt).join('\n')}\n- Última frase da exposição (gancho para o próximo capítulo): ${plan.gancho || ''}\n- ### TIPOLOGIA: CONEXÃO COM JESUS CRISTO | META: ${plan.tipologia?.meta || ''} palavras | paralelos sugeridos: ${(plan.tipologia?.paralelos || []).join(' ; ')}`;
+                    const sumMeta = (partNo === 1 ? (plan.introducao?.meta || 0) : (plan.tipologia?.meta || 0)) + mine.reduce((a, t) => a + (Number(t.meta) || 0), 0);
+                    enhancedPrompt = `[ESCRITA POR PARTES - PARTE ${partNo} DE 2 - ${book || ''} ${chapter || ''}]
+Gênero: ${plan.genero || ''}. Tese do capítulo: ${plan.tese || ''}. Contexto: ${plan.contexto || ''}
+${spec.prevTail ? `\nFINAL DA PARTE ANTERIOR (para manter a continuidade; NÃO repita nada disto):\n\"\"\"\n${String(spec.prevTail).slice(-1800)}\n\"\"\"\n` : ''}
+PEDIDO E ÊNFASES DO PROFESSOR (se houver):
+\"\"\"
+${spec.teacherPrompt || ''}
+\"\"\"
+
+ESCREVA SOMENTE ESTAS SEÇÕES, nesta ordem, seguindo o plano aprovado:
+${sectionsList}
+
+REGRAS DESTA PARTE:
+- Cada META é em palavras VISÍVEIS (sem a explicação dentro de [[ ]] e sem o comando dentro de {{ }}). Os tópicos de peso central/chave têm de receber o espaço previsto; os de apoio, tratamento breve. Total desta parte: cerca de ${sumMeta} palavras.
+- Na prática você escreve cerca de 15% a mais do que planeja: mire em uns 90% da META de cada seção e NÃO passe de 110%.
+- Cubra TODOS os PONTOS OBRIGATÓRIOS de cada tópico (símbolos dizem quem ou o que são; termos vizinhos são explicados um a um; listas doutrinárias item a item).
+- Escreva apenas estas seções, sem as outras partes da aula, sem preâmbulo e sem comentários sobre o plano.${partNo === 1 ? '\n- NÃO escreva a Tipologia nem o gancho final: eles vêm na parte 2.' : '\n- NÃO escreva título (#), introdução nem os tópicos da parte 1.'}`;
+                } else if (isUpgrade) {
                     enhancedPrompt = `[UPGRADE CIRÚRGICO - ${pages} PÁGINAS, ${wordCountTarget} PALAVRAS VISÍVEIS]:
                     Reescreva e aprimore a aula abaixo aplicando todas as regras do sistema (peso desigual às porções, interpretação de símbolos e listas, glossário clicável, palavras-chave nos originais em cada tópico, Pérolas de Ouro em parágrafo próprio, Tipologia numerada). Preserve a estrutura e a essência do que já está bom.
 
@@ -1716,7 +1775,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         // CALIBRAÇÃO DE VOLUME (Helium): em 3 testes reais o modelo escreveu 25% a 35% ACIMA da meta (3.7k a 4.0k palavras visíveis
         // para uma meta de 2.760 a 3.120) e o enxugar pós-escrita erra para baixo. Mirar mais baixo na escrita evita o retrabalho.
         let inputText = enhancedPrompt;
-        if (isHeavyLessonTask && streamMode && targetPages && selectedModel === 'gemini-helium') {
+        if (isHeavyLessonTask && streamMode && targetPages && selectedModel === 'gemini-helium' && !pipelineKind) {
             try {
                 const bb = buildPageBudgetPlan(targetPages, 4);
                 const ideal = Math.round((bb.minWords + bb.maxWords) / 2);
@@ -1940,7 +1999,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 // e ainda há tempo na função, faz UMA segunda passada só para enxugar até a meta (sem acrescentar nada).
                 try {
                     const lessonTask = ['ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_thematic_ebd'].includes(taskType);
-                    if (lessonTask && streamMode && targetPages) {
+                    if (lessonTask && streamMode && targetPages && !pipelineKind) {
                         // Conta como o app: só palavras VISÍVEIS (sem a explicação oculta de [[termo|...]] nem o comando oculto de {{fonte|ref|...}})
                         const wc = (t) => String(t)
                             .replace(/\[\[([^\]|]+?)\|[^\]]*?\]\]/g, '$1')
@@ -2354,7 +2413,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         emit({ type: 'progress', phase: 'validating' });
         let quoteCheck = null;
         const groundableTask = ['ebd', 'upgrade_ebd', 'teacher_ebd', 'upgrade_teacher_ebd', 'thematic_ebd', 'upgrade_thematic_ebd', 'commentary', 'tira_duvidas'].includes(taskType);
-        if (groundableTask && supabase && !schema) {
+        if (groundableTask && supabase && !schema && pipelineKind !== 'ebd_plan') {
             try {
                 const g = await withTimeout(groundQuotes(supabase, sanitizedText), 4000, 'GROUNDING_TIMEOUT');
                 sanitizedText = g.text;
