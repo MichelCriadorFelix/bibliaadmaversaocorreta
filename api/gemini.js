@@ -1722,7 +1722,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
         : /TIMEOUT/i.test(m) ? 'tempo esgotado' : /404|NOT_FOUND|no longer available/i.test(m) ? 'modelo indisponível para a chave (404)'
         : /API key not valid|API_KEY_INVALID/i.test(m) ? 'chave inválida' : 'erro: ' + String(m).substring(0, 80);
     const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 30000 : 20000) : (isHeavyLessonTask ? 230000 : (hydrogen ? 60000 : 35000));
-    const maxBatchTime = isInteractiveTask ? 55000 : 280000;
+    const maxBatchTime = isInteractiveTask ? 55000 : 240000; // sobra para a chave seguinte não ser cortada pelo limite de 300 s da função
 
     for (const apiKey of keysToTryInThisInvocation) {
         const currentHash = hashKey(apiKey);
@@ -1775,7 +1775,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                     }
                     return { text, finishReason, usage };
                 })();
-                const r = await withTimeout(consume, perKeyTimeoutMs, 'KEY_CALL_TIMEOUT');
+                const r = await withTimeout(consume, Math.max(20000, Math.min(perKeyTimeoutMs, 285000 - (Date.now() - functionStartTime))), 'KEY_CALL_TIMEOUT');
                 aiResponse = { text: r.text, finishReason: r.finishReason, usage: r.usage };
                 if (r.finishReason && r.finishReason !== 'STOP') {
                     emit({ type: 'note', message: 'O modelo terminou com motivo: ' + r.finishReason + (r.finishReason === 'MAX_TOKENS' ? ' (a resposta pode ter sido cortada)' : '') });
@@ -1786,7 +1786,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                     contents: [{ parts: [{ text: enhancedPrompt }] }],
                     config: config
                 });
-                aiResponse = await withTimeout(generatePromise, perKeyTimeoutMs, 'KEY_CALL_TIMEOUT');
+                aiResponse = await withTimeout(generatePromise, Math.max(20000, Math.min(perKeyTimeoutMs, 285000 - (Date.now() - functionStartTime))), 'KEY_CALL_TIMEOUT');
             }
 
             if (aiResponse?.text) {
