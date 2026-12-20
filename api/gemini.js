@@ -1822,9 +1822,20 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         };
         // Sem isto o Google NÃO devolve o resumo do raciocínio: a tela mostrava 0 mesmo com o modelo pensando.
         if (isHeavyLessonTask && !interactionSummariesOff) genConfig.thinking_summaries = 'auto';
+        // CALIBRAÇÃO DE VOLUME (Helium): em 3 testes reais o modelo escreveu 25% a 35% ACIMA da meta (3.7k a 4.0k palavras visíveis
+        // para uma meta de 2.760 a 3.120) e o enxugar pós-escrita erra para baixo. Mirar mais baixo na escrita evita o retrabalho.
+        let inputText = enhancedPrompt;
+        if (isHeavyLessonTask && streamMode && targetPages && selectedModel === 'gemini-helium') {
+            try {
+                const bb = buildPageBudgetPlan(targetPages, 4);
+                const ideal = Math.round((bb.minWords + bb.maxWords) / 2);
+                const aim = Math.round(ideal * 0.78);
+                inputText = enhancedPrompt + `\n\n[CALIBRAÇÃO DE VOLUME - OBRIGATÓRIO]: na prática, você escreve cerca de 30% a mais do que planeja. Por isso, ao escrever, mire em aproximadamente ${aim} palavras visíveis no total (não conte a explicação oculta de [[termo|explicação]] nem o comando oculto de {{fonte|ref|comando}}); assim a aula final ficará entre ${bb.minWords} e ${bb.maxWords} palavras. Reparta esse total proporcionalmente entre introdução, tópicos e conclusão, sem eliminar nenhum tópico, pérola de ouro ou a tipologia.`;
+            } catch {}
+        }
         const params = {
             model: selectedModel,
-            input: enhancedPrompt,
+            input: inputText,
             system_instruction: systemInstruction,
             store: false,
             generation_config: genConfig,
