@@ -1829,8 +1829,14 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             try {
                 const bb = buildPageBudgetPlan(targetPages, 4);
                 const ideal = Math.round((bb.minWords + bb.maxWords) / 2);
-                const aim = Math.round(ideal * 0.78);
-                inputText = enhancedPrompt + `\n\n[CALIBRAÇÃO DE VOLUME - OBRIGATÓRIO]: na prática, você escreve cerca de 30% a mais do que planeja. Por isso, ao escrever, mire em aproximadamente ${aim} palavras visíveis no total (não conte a explicação oculta de [[termo|explicação]] nem o comando oculto de {{fonte|ref|comando}}); assim a aula final ficará entre ${bb.minWords} e ${bb.maxWords} palavras. Reparta esse total proporcionalmente entre introdução, tópicos e conclusão, sem eliminar nenhum tópico, pérola de ouro ou a tipologia.`;
+                const lvlNow = String(thinkingLvlOverride || interactionThinkingLevel || 'medium').toLowerCase();
+                const deep = lvlNow === 'high' || lvlNow === 'xhigh';
+                // Com raciocínio profundo o modelo planeja e conta melhor: a correção é menor (0.90) do que no Médio (0.78).
+                const aim = Math.round(ideal * (deep ? 0.90 : 0.78));
+                inputText = enhancedPrompt + `\n\n[CALIBRAÇÃO DE VOLUME - OBRIGATÓRIO]: na prática, você escreve cerca de ${deep ? '10% a 20%' : '30%'} a mais do que planeja. Por isso, ao escrever, mire em aproximadamente ${aim} palavras visíveis no total (não conte a explicação oculta de [[termo|explicação]] nem o comando oculto de {{fonte|ref|comando}}); assim a aula final ficará entre ${bb.minWords} e ${bb.maxWords} palavras. Reparta esse total proporcionalmente entre introdução, tópicos e conclusão, sem eliminar nenhum tópico, pérola de ouro ou a tipologia.`;
+                if (deep) {
+                    inputText += `\n\n[PLANEJE ANTES DE ESCREVER - OBRIGATÓRIO]: use seu raciocínio para montar o PLANO COMPLETO da aula ANTES de escrever a primeira palavra: (1) liste os tópicos (##) e subtópicos (###) com a meta de palavras de cada um, somando ~${aim}; (2) para cada tópico, defina os versículos que serão citados por extenso, os termos originais (grego/hebraico) e as fontes das pérolas de ouro, conferindo que cada referência é real; (3) confira o plano contra TODAS as diretrizes, instruções do professor e regras de formatação deste pedido; (4) só então escreva a aula seguindo o plano, sem passar da meta de cada seção.`;
+                }
             } catch {}
         }
         const params = {
