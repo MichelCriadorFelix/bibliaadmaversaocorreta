@@ -219,6 +219,7 @@ export const PanoramaAdminPanel: React.FC<PanoramaAdminPanelProps> = ({
                                             { id: 'low', label: 'Baixo', desc: 'Leve reflexão. Ideal para rascunhos ágeis com boa precisão.' },
                                             { id: 'medium', label: 'Médio', desc: 'Equilibrado. Boa densidade teológica e inteligência intermediária.' },
                                             { id: 'high', label: 'Máximo', desc: 'Raciocínio PhD Profundo. Análises exexgéticas completas com alta estabilidade.' },
+                                            { id: 'xhigh', label: 'Extremo', desc: 'Raciocínio acima do Máximo (Helium e Hydrogen). Se o modelo não aceitar, usa o Máximo.' },
                                         ].map((opt) => (
                                             <button
                                                 key={opt.id}
@@ -234,6 +235,7 @@ export const PanoramaAdminPanel: React.FC<PanoramaAdminPanelProps> = ({
                                         {thinkingLevel === 'low' && 'O Gemini pensa brevemente antes de começar a responder. Geração veloz.'}
                                         {thinkingLevel === 'medium' && 'Tempo de raciocínio intermediário equilibrado para garantir que referências fundamentais sejam citadas.'}
                                         {thinkingLevel === 'high' && 'Raciocínio máximo habilitado (Padrão Ouro). O Gemini realiza um debate mental completo na busca teológica e estrutural antes de emitir a palavra final.'}
+                                        {thinkingLevel === 'xhigh' && 'Raciocínio Extremo (Helium e Hydrogen): o nível mais alto de pensamento antes de escrever. Mais lento; se o modelo recusar, a geração usa o Máximo e avisa.'}
                                     </p>
                                 </div>
                                 

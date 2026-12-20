@@ -1596,7 +1596,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 if (s === 'minimal' || s === 'minimo' || s === 'mínimo' || s === 'off') return { thinkingBudget: 512 };
                 if (s === 'low' || s === 'baixo') return { thinkingBudget: 1024 };
                 if (s === 'medium' || s === 'medio' || s === 'médio' || s === 'padrao' || s === 'padrão') return { thinkingBudget: 2048 };
-                if (s === 'high' || s === 'maximo' || s === 'máximo' || s === 'profundo') return { thinkingBudget: 3072 };
+                if (s === 'high' || s === 'xhigh' || s === 'extremo' || s === 'maximo' || s === 'máximo' || s === 'profundo') return { thinkingBudget: 3072 };
                 return { thinkingBudget: 2048 };
             };
 
@@ -1708,6 +1708,8 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                         lvl = isHelium ? 'minimal' : 'low';
                     } else if (rawLvl === 'low' || rawLvl === 'baixo') {
                         lvl = 'low';
+                    } else if (rawLvl === 'xhigh' || rawLvl === 'extremo') {
+                        lvl = 'xhigh'; // nível "Extremo" (Helium/Hydrogen); se o Google recusar, volta para 'high' sozinho
                     } else if (rawLvl === 'high' || rawLvl === 'maximo' || rawLvl === 'máximo' || rawLvl === 'profundo') {
                         lvl = 'high';
                     } else {
@@ -1811,13 +1813,18 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
 
     let stallDowngrades = 0; // quantas vezes uma requisição travou; cada uma baixa o raciocínio em um degrau
     let interactionSummariesOff = false; // se o Google recusar thinking_summaries, repete sem ele
+    let xhighRejected = false; // se o Google recusar thinking_level 'xhigh', repete em 'high'
+    let lastLevelSent = null; // nível realmente enviado na última requisição (para o aviso de raciocínio real)
     let hydrogenThoughtsOff = false; // se o Google recusar includeThoughts no legado, repete sem ele
     let sameKeyRetries = 0; // 503 em aula: 2 tentativas rápidas antes de devolver ciclo ao cliente
     const MAX_SAME_KEY_RETRIES = isHeavyLessonTask ? 2 : 0;
 
     const buildInteractionParams = (thinkingLvlOverride, maxOutOverride) => {
+        let sentLevel = String(thinkingLvlOverride || interactionThinkingLevel || 'medium').toLowerCase();
+        if (sentLevel === 'xhigh' && xhighRejected) sentLevel = 'high';
+        lastLevelSent = sentLevel;
         const genConfig = {
-            thinking_level: String(thinkingLvlOverride || interactionThinkingLevel || 'medium').toLowerCase(),
+            thinking_level: sentLevel,
             max_output_tokens: maxOutOverride || interactionMaxOutputTokens || 49152,
         };
         // Sem isto o Google NÃO devolve o resumo do raciocínio: a tela mostrava 0 mesmo com o modelo pensando.
@@ -1965,8 +1972,8 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                     aiResponse = { text: r.text, finishReason: r.finishReason, usage: r.usage };
                     if (r.usage && (r.usage.total_thought_tokens != null || r.usage.total_output_tokens != null)) {
                         const thT = r.usage.total_thought_tokens || 0, outT = r.usage.total_output_tokens || 0;
-                        console.log(`[Gemini Proxy] uso ${selectedModel}: raciocínio=${thT} tokens, saída=${outT} tokens, nível=${interactionThinkingLevel}`);
-                        emit({ type: 'note', message: `Raciocínio real do modelo: ${thT} tokens (nível ${interactionThinkingLevel}); texto escrito: ${outT} tokens.` });
+                        console.log(`[Gemini Proxy] uso ${selectedModel}: raciocínio=${thT} tokens, saída=${outT} tokens, nível=${lastLevelSent || interactionThinkingLevel}`);
+                        emit({ type: 'note', message: `Raciocínio real do modelo: ${thT} tokens (nível ${lastLevelSent || interactionThinkingLevel}); texto escrito: ${outT} tokens.` });
                     }
                     if (r.finishReason && r.finishReason !== 'STOP' && r.finishReason !== 'COMPLETED') {
                         emit({ type: 'note', message: 'O modelo terminou com motivo: ' + r.finishReason + (r.finishReason === 'MAX_TOKENS' ? ' (a resposta pode ter sido cortada)' : '') });
@@ -2217,6 +2224,14 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             if (useInteractions && !interactionSummariesOff && /thinking_summar/i.test(msg) && /400|INVALID_ARGUMENT/i.test(msg)) {
                 interactionSummariesOff = true;
                 emit({ type: 'note', message: 'O modelo não aceitou o resumo do raciocínio; repetindo sem ele.' });
+                failedHashes.pop();
+                kIdx--;
+                continue;
+            }
+
+            if (useInteractions && !xhighRejected && String(interactionThinkingLevel).toLowerCase() === 'xhigh' && /thinking_level|xhigh/i.test(msg) && /400|INVALID_ARGUMENT/i.test(msg)) {
+                xhighRejected = true;
+                emit({ type: 'note', message: 'O Google não aceitou o nível Extremo (xhigh) neste modelo; repetindo no nível Máximo (high).' });
                 failedHashes.pop();
                 kIdx--;
                 continue;
