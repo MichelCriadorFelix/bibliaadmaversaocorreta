@@ -205,7 +205,7 @@ export const PanoramaAdminPanel: React.FC<PanoramaAdminPanelProps> = ({
                                         ))}
                                     </div>
                                     <p className="text-[10px] text-gray-500 mt-2">
-                                        {AI_MODELS.find(m => m.id === aiModel)?.desc} Se falhar, escolha o outro modelo e tente de novo.
+                                        {AI_MODELS.find(m => m.id === aiModel)?.desc} Se falhar, escolha outro modelo e tente de novo.
                                     </p>
                                 </div>
 

@@ -331,8 +331,14 @@ function buildPageBudgetPlan(rawTargetPages, defaultPages = 4) {
 }
 
 // Modelos aceitos. O servidor NUNCA troca de modelo sozinho: usa exatamente o que foi pedido.
-const ALLOWED_MODELS = new Set(['gemini-3.8-flash', 'gemini-2.5-flash']);
+const ALLOWED_MODELS = new Set(['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-2.5-flash']);
 const DEFAULT_MODEL = 'gemini-2.5-flash';
+// Hydrogen: teto de saída síncrona (pensamento + resposta) = 65.536 tokens
+const HYDROGEN_MAX_OUTPUT_TOKENS = 65536;
+// Hydrogen pensa mais (nível padrão do modelo é "high"): mais tempo por chave e pausa maior entre chaves
+// para não estourar a cota por minuto (RPM) do projeto. Os limites exatos de RPM não são publicados por modelo;
+// o proxy descobre pelo 429 do Google (tempo de espera + projeto) e põe a chave/projeto em descanso.
+const isHydrogenModel = (m) => String(m).startsWith('gemini-4');
 // Até 3 chaves por chamada ao servidor (antes 15): evita rajada de requisições por minuto
 const KEYS_PER_CALL = 3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1597,6 +1603,32 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 config.thinkingConfig = { thinkingLevel: level };
             }
 
+            // Gemini 4 Hydrogen (id oficial: gemini-4-hydrogen). Regras da documentação do Google:
+            //  - temperature/topP/topK: devem ser removidos (valores fora da faixa dão erro 400);
+            //  - thinkingLevel aceita low/medium/high/xhigh; "minimal" é recusado com erro (o menor aqui é LOW);
+            //  - o pensamento CONTA dentro de maxOutputTokens: teto baixo corta a resposta no meio;
+            //  - resposta síncrona vai até 65.536 tokens (padrão). Acima disso exigiria execução em segundo plano.
+            if (selectedModel.startsWith('gemini-4')) {
+                delete config.temperature;
+                delete config.topP;
+                delete config.topK;
+                const budget = config.thinkingConfig?.thinkingBudget;
+                const lessonTask = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType);
+                let level = ThinkingLevel.LOW;
+                if (lessonTask || taskType === 'dictionary') {
+                    if (budget >= 3072) level = ThinkingLevel.HIGH;
+                    else if (budget >= 2048) level = ThinkingLevel.MEDIUM;
+                } else if (taskType === 'commentary' || taskType === 'tira_duvidas') {
+                    level = ThinkingLevel.MEDIUM;
+                }
+                config.thinkingConfig = { thinkingLevel: level };
+                if (lessonTask) {
+                    config.maxOutputTokens = HYDROGEN_MAX_OUTPUT_TOKENS;
+                } else {
+                    config.maxOutputTokens = Math.max(config.maxOutputTokens || 0, taskType === 'dictionary' ? 32768 : 16384);
+                }
+            }
+
             if (schema) {
                 config.responseMimeType = "application/json";
                 config.responseSchema = schema;
@@ -1618,7 +1650,8 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
         'chapter_focus_suggestion'
     ].includes(taskType);
     const isHeavyLessonTask = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType);
-    const perKeyTimeoutMs = isInteractiveTask ? 20000 : (isHeavyLessonTask ? 110000 : 35000);
+    const hydrogen = isHydrogenModel(selectedModel);
+    const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 30000 : 20000) : (isHeavyLessonTask ? (hydrogen ? 230000 : 110000) : (hydrogen ? 60000 : 35000));
     const maxBatchTime = isInteractiveTask ? 55000 : 280000;
 
     for (const apiKey of keysToTryInThisInvocation) {
@@ -1782,7 +1815,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             }
 
             // Pausa curta antes da próxima chave: não dispara várias requisições no mesmo segundo
-            await sleep(700);
+            await sleep(hydrogen ? 1500 : 700);
             continue;
         }
     }
