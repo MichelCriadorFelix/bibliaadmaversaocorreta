@@ -358,8 +358,6 @@ function normalizeSchemaForInteractions(node) {
     return out;
 }
 
-// Hydrogen / Helium: teto de saída síncrona (pensamento + resposta) = 65.536 tokens
-const HYDROGEN_MAX_OUTPUT_TOKENS = 65536;
 // Teto de saída por nível de raciocínio nas aulas (o raciocínio divide o teto com o texto).
 // Damos folga ampla para que o raciocínio nunca corte uma aula longa no meio.
 function lessonOutputCap(level) {
@@ -1600,9 +1598,6 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 return { thinkingBudget: 2048 };
             };
 
-            // Modelo Principal: Gemini 2.5 Flash (Ultra-rápido, estável e com alta capacidade de raciocínio)
-            const modelToUse = 'gemini-2.5-flash';
-
             let legacyLevelBudget = null;
             const config = {
                 temperature: 0.3,
@@ -2066,7 +2061,6 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                         const budget = buildPageBudgetPlan(targetPages, 4);
                         const ceiling = budget.maxWords;
                         const got = wc(successResponse);
-                        const elapsedS = (Date.now() - functionStartTime) / 1000;
                         // EXPANSÃO: aula curta demais (abaixo de 88% do mínimo) recebe até 2 passadas para ENCORPAR sem mudar a estrutura.
                         if (got < budget.minWords * 0.88) {
                             const goalE = Math.round((budget.minWords + budget.maxWords) / 2);
