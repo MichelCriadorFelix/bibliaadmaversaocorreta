@@ -77,3 +77,16 @@ Fora das aulas (chat, sugestões, dicionário) não há stream.
 - Para ficar enxuto: texto ACF anexado limitado a 14 mil caracteres (até 6 capítulos) e texto-base de upgrade limitado a 40 mil caracteres.
 - O servidor registra a entrada estimada (cerca de 3,2 caracteres por token) no log da Vercel e envia o número no primeiro evento de progresso.
 - Chamada típica de aula de 5 páginas no 2.5 Flash: entrada de ~10 a 20 mil tokens + até 24.576 de raciocínio + ~9 mil de texto, bem abaixo de 250 mil tokens por minuto. Esse limite é uma estimativa do plano gratuito do 2.5 Flash; os de 3.8 e Hydrogen não são publicados.
+
+## 9. Mapa de chaves por modelo (teste de 20/12/2026, ~01h Brasília)
+
+Endpoint de diagnóstico: `/api/probe-keys?token=...&model=<id>` (token na variável `PROBE_TOKEN` da Vercel). Testa cada chave com uma chamada mínima, grava `hash|modelo` (bloqueio 24 h) em `gemini_key_state` para o que o Google nega, e põe 6 h de descanso nas chaves sem cota.
+
+| Grupo | Chaves (variável, final) | Situação |
+|---|---|---|
+| Funcionam no 2.5 Flash (10) | API_KEY_2 wWeU, 4 mry8, 5 Eies, 6 TNS0, 19 r0Ko, 21 _4SU, 36 TQF4, 37 Nu5U, 45 sXAo, Biblia_ADMA_API Kp1E | 2.5 ok. No 3.8 e no Hydrogen responderam 503 ou timeout (sobrecarga do Google). |
+| Só 3.8 e Hydrogen (17) | API_KEY_23, 24, 26, 28, 29, 33, 34, 35, 38, 39, 40, 41, 42, 43, 44, 46 e 9 (ver abaixo) | 2.5 devolve 404 "modelo indisponível". 3.8/Hydrogen alcançam o modelo, mas 503/timeout na hora do teste. |
+| Projeto sem cota (15) | API_KEY_3, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 31, 32 | 429 na primeira chamada em TODOS os modelos. Em descanso de 6 h no app. |
+| Sem uso | API_KEY_9 Lp_g (404 nos 3 modelos), API_KEY_25 pyMn (inválida) | Trocar ou remover. |
+
+Leitura: o 2.5 só funciona em 10 chaves. As outras 17 só servem para 3.8/Hydrogen. O 503 acontece em chaves de qualquer grupo, então é sobrecarga do modelo no Google, não problema de chave.
