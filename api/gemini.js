@@ -1810,6 +1810,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
     const maxBatchTime = isInteractiveTask ? 50000 : 210000; // margem segura para não atingir o corte de 300s da Vercel
 
     let stallDowngrades = 0; // quantas vezes uma requisição travou; cada uma baixa o raciocínio em um degrau
+    let interactionSummariesOff = false; // se o Google recusar thinking_summaries, repete sem ele
     let hydrogenThoughtsOff = false; // se o Google recusar includeThoughts no legado, repete sem ele
     let sameKeyRetries = 0; // 503 em aula: 2 tentativas rápidas antes de devolver ciclo ao cliente
     const MAX_SAME_KEY_RETRIES = isHeavyLessonTask ? 2 : 0;
@@ -1819,6 +1820,8 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             thinking_level: String(thinkingLvlOverride || interactionThinkingLevel || 'medium').toLowerCase(),
             max_output_tokens: maxOutOverride || interactionMaxOutputTokens || 49152,
         };
+        // Sem isto o Google NÃO devolve o resumo do raciocínio: a tela mostrava 0 mesmo com o modelo pensando.
+        if (isHeavyLessonTask && !interactionSummariesOff) genConfig.thinking_summaries = 'auto';
         const params = {
             model: selectedModel,
             input: enhancedPrompt,
@@ -1911,9 +1914,13 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                                 } else {
                                     text += delta.text;
                                 }
-                            } else if ((delta?.type === 'thought' || delta?.type === 'thought_summary') && (delta?.text || delta?.summary)) {
-                                thoughtChars += String(delta.text || delta.summary).length;
+                            } else if (delta?.type === 'thought' || delta?.type === 'thought_summary') {
+                                const c = delta.content;
+                                const tx = delta.text || delta.summary
+                                    || (typeof c === 'string' ? c : (Array.isArray(c) ? c.map((x) => x?.text || '').join('') : (c?.text || '')));
+                                thoughtChars += String(tx || '').length;
                             }
+                            if (event.metadata?.total_usage) usage = event.metadata.total_usage;
                         } else if (event.event_type === 'step.stop') {
                             if (event.step?.type === 'thought' && Array.isArray(event.step?.summary)) {
                                 thoughtChars += event.step.summary.filter((c) => c.type === 'text').map((c) => c.text || '').join('').length;
@@ -1939,6 +1946,11 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 try {
                     const r = await withTimeout(Promise.race([consume, stallPromise]), callBudgetMs, 'KEY_CALL_TIMEOUT');
                     aiResponse = { text: r.text, finishReason: r.finishReason, usage: r.usage };
+                    if (r.usage && (r.usage.total_thought_tokens != null || r.usage.total_output_tokens != null)) {
+                        const thT = r.usage.total_thought_tokens || 0, outT = r.usage.total_output_tokens || 0;
+                        console.log(`[Gemini Proxy] uso ${selectedModel}: raciocínio=${thT} tokens, saída=${outT} tokens, nível=${interactionThinkingLevel}`);
+                        emit({ type: 'note', message: `Raciocínio real do modelo: ${thT} tokens (nível ${interactionThinkingLevel}); texto escrito: ${outT} tokens.` });
+                    }
                     if (r.finishReason && r.finishReason !== 'STOP' && r.finishReason !== 'COMPLETED') {
                         emit({ type: 'note', message: 'O modelo terminou com motivo: ' + r.finishReason + (r.finishReason === 'MAX_TOKENS' ? ' (a resposta pode ter sido cortada)' : '') });
                     }
@@ -2061,41 +2073,67 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                                 }
                             }
                         }
-                        if (got > ceiling * 1.12) {
-                            if (elapsedS < 140) {
-                                emit({ type: 'progress', phase: 'condensing', words: got, target: ceiling });
-                                const goal = Math.round((budget.minWords + budget.maxWords) / 2);
-                                const condensePrompt = `Você recebeu uma aula pronta com ${got} palavras. A meta é ENTRE ${budget.minWords} e ${ceiling} palavras VISÍVEIS (ideal por volta de ${goal}; não conte a explicação dentro de [[termo|explicação]] nem o comando dentro de {{fonte|ref|comando}}). ENXUGUE sem passar do teto e SEM FICAR ABAIXO de ${budget.minWords} palavras: corte só o que for repetição ou enchimento.\n\nREGRAS:\n- Mantenha o título e TODOS os tópicos (##) e subtópicos (###), na mesma ordem.\n- Mantenha as referências bíblicas e as aspas dos versículos exatamente como estão.\n- Mantenha as caixas [[termo|explicação]] mais importantes e as fontes {{...}}; corte as menos relevantes.\n- Corte repetições, floreios, frases de enchimento e exemplos redundantes.\n- NÃO acrescente conteúdo novo, NÃO mude a doutrina, NÃO use tabelas, responda só com a aula final em Markdown.\n\n=== AULA ===\n${successResponse}`;
-                                const condenseTimeoutMs = Math.max(20000, Math.min(100000, 265000 - (Date.now() - functionStartTime)));
+                        if (got > ceiling * 1.04) {
+                            // ENXUGAR POR SEÇÃO: o modelo recebe uma tabela "seção: palavras atuais -> meta" (em vez de uma meta global vaga),
+                            // porque corrigir o total de uma vez costuma errar para cima ou para baixo. Até 2 passadas, sem trocar de modelo.
+                            const goal = Math.round((budget.minWords + budget.maxWords) / 2);
+                            let cur = successResponse, curW = got, bestT = successResponse, bestW = got;
+                            const okLow = Math.round(budget.minWords * 0.92), okHigh = Math.round(ceiling * 1.05);
+                            for (let pass = 1; pass <= 2 && curW > okHigh; pass++) {
+                                const elapsedNow = (Date.now() - functionStartTime) / 1000;
+                                if (elapsedNow > (pass === 1 ? 150 : 175)) { emit({ type: 'note', message: `A aula saiu com ${curW} palavras (meta ${budget.minWords} a ${ceiling}). Não houve tempo para enxugar mais.` }); break; }
+                                emit({ type: 'progress', phase: 'condensing', words: curW, target: ceiling });
+                                const parts = cur.split(/^(?=## )/m);
+                                const scale = goal / curW;
+                                const rows = parts.map((pt, i) => {
+                                    const w = wc(pt);
+                                    const heading = (pt.match(/^#{1,3}\s*(.+)$/m) || [, 'Introdução'])[1].slice(0, 70);
+                                    const isIntroOrEnd = i === 0;
+                                    const tgt = w < 120 ? w : Math.max(80, Math.round(w * (isIntroOrEnd ? Math.min(1, scale + 0.1) : scale)));
+                                    return `- ${heading}: ${w} palavras atuais -> meta ${tgt}`;
+                                }).join('\n');
+                                const condensePrompt = `Você recebeu uma aula pronta com ${curW} palavras VISÍVEIS. A meta TOTAL é ENTRE ${budget.minWords} e ${ceiling} palavras (ideal ${goal}). Não conte a explicação dentro de [[termo|explicação]] nem o comando dentro de {{fonte|ref|comando}}.\n\nMETA POR SEÇÃO (siga cada uma, tolerância de 7%):\n${rows}\n\nREGRAS:\n- Mantenha o título e TODOS os tópicos (##) e subtópicos (###), na mesma ordem, e as PÉROLAS DE OURO e a TIPOLOGIA.\n- Mantenha as referências bíblicas e as aspas dos versículos como estão; corte só repetição, floreio, enchimento e exemplos redundantes.\n- Mantenha as caixas [[termo|explicação]] e as fontes {{...}} mais importantes.\n- NÃO fique abaixo do mínimo de ${budget.minWords} palavras no total, NÃO ultrapasse ${ceiling}.\n- NÃO acrescente conteúdo novo, NÃO mude a doutrina, NÃO use tabelas; responda só com a aula final em Markdown.\n\n=== AULA ===\n${cur}`;
+                                const condenseTimeoutMs = Math.max(20000, Math.min(110000, 270000 - (Date.now() - functionStartTime)));
                                 let t2 = '';
-                                if (useInteractions) {
-                                    const r2 = await withTimeout(ai.interactions.create({
-                                        model: TARGET_MODEL,
-                                        input: condensePrompt,
-                                        system_instruction: systemInstruction,
-                                        store: false,
-                                        generation_config: {
-                                            thinking_level: 'low',
-                                            max_output_tokens: Math.min(65536, Math.round(ceiling * 3) + 8192),
-                                        },
-                                    }), condenseTimeoutMs, 'CONDENSE_TIMEOUT');
-                                    t2 = extractInteractionText(r2);
-                                } else {
-                                    const cfg2 = { ...config, maxOutputTokens: Math.min(65536, Math.round(ceiling * 3) + 8192) };
-                                    delete cfg2.thinkingConfig;
-                                    cfg2.thinkingConfig = TARGET_MODEL.startsWith('gemini-2.5') ? { thinkingBudget: 1024 } : { thinkingLevel: ThinkingLevel.LOW };
-                                    const r2 = await withTimeout(ai.models.generateContent({ model: TARGET_MODEL, contents: [{ parts: [{ text: condensePrompt }] }], config: cfg2 }), condenseTimeoutMs, 'CONDENSE_TIMEOUT');
-                                    t2 = r2?.text || '';
+                                try {
+                                    if (useInteractions) {
+                                        const r2 = await withTimeout(ai.interactions.create({
+                                            model: TARGET_MODEL,
+                                            input: condensePrompt,
+                                            system_instruction: systemInstruction,
+                                            store: false,
+                                            generation_config: {
+                                                thinking_level: 'low',
+                                                max_output_tokens: Math.min(65536, Math.round(ceiling * 3) + 8192),
+                                            },
+                                        }), condenseTimeoutMs, 'CONDENSE_TIMEOUT');
+                                        t2 = extractInteractionText(r2);
+                                    } else {
+                                        const cfg2 = { ...config, maxOutputTokens: Math.min(65536, Math.round(ceiling * 3) + 8192) };
+                                        delete cfg2.thinkingConfig;
+                                        cfg2.thinkingConfig = TARGET_MODEL.startsWith('gemini-2.5') ? { thinkingBudget: 1024 } : { thinkingLevel: ThinkingLevel.LOW };
+                                        const r2 = await withTimeout(ai.models.generateContent({ model: TARGET_MODEL, contents: [{ parts: [{ text: condensePrompt }] }], config: cfg2 }), condenseTimeoutMs, 'CONDENSE_TIMEOUT');
+                                        t2 = r2?.text || '';
+                                    }
+                                } catch (ce) {
+                                    emit({ type: 'note', message: `Enxugar (passada ${pass}) falhou: ${String(ce?.message || ce).slice(0, 80)}.` });
+                                    break;
                                 }
                                 const w2 = wc(t2);
-                                if (t2 && w2 >= budget.minWords * 0.92 && w2 <= ceiling * 1.08 && w2 < got * 0.95) {
-                                    successResponse = t2;
-                                    emit({ type: 'note', message: `Metragem ajustada: de ${got} para ${w2} palavras (meta até ${ceiling}).` });
+                                const hasAllTopics = (t2.match(/^## /gm) || []).length >= (cur.match(/^## /gm) || []).length;
+                                if (t2 && hasAllTopics && w2 >= okLow && w2 < curW * 0.97) {
+                                    cur = t2; curW = w2;
+                                    if (Math.abs(w2 - goal) < Math.abs(bestW - goal)) { bestT = t2; bestW = w2; }
                                 } else {
-                                    emit({ type: 'note', message: `A aula saiu com ${got} palavras (meta ${ceiling}); o ajuste automático não melhorou e o texto original foi mantido.` });
+                                    emit({ type: 'note', message: `Enxugar (passada ${pass}) devolveu ${w2} palavras, fora do aceitável (${okLow} a ${curW}); descartada.` });
+                                    break;
                                 }
+                            }
+                            if (bestT !== successResponse) {
+                                successResponse = bestT;
+                                emit({ type: 'note', message: `Metragem ajustada: de ${got} para ${bestW} palavras (meta ${budget.minWords} a ${ceiling}).` });
                             } else {
-                                emit({ type: 'note', message: `A aula saiu com ${got} palavras (meta ${ceiling}). Não houve tempo para o ajuste automático.` });
+                                emit({ type: 'note', message: `A aula saiu com ${got} palavras (meta ${budget.minWords} a ${ceiling}); o ajuste automático não melhorou e o texto original foi mantido.` });
                             }
                         }
                     }
@@ -2141,6 +2179,14 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             }
 
             triedKeysLog[triedKeysLog.length - 1].status = 'FALHA: ' + msg.substring(0, 120);
+
+            if (useInteractions && !interactionSummariesOff && /thinking_summar/i.test(msg) && /400|INVALID_ARGUMENT/i.test(msg)) {
+                interactionSummariesOff = true;
+                emit({ type: 'note', message: 'O modelo não aceitou o resumo do raciocínio; repetindo sem ele.' });
+                failedHashes.pop();
+                kIdx--;
+                continue;
+            }
 
             if (hydrogen && streamMode && !hydrogenThoughtsOff && /includeThoughts|include_thoughts|thought/i.test(msg) && /400|INVALID_ARGUMENT/i.test(msg)) {
                 hydrogenThoughtsOff = true;
