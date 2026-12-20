@@ -33,7 +33,7 @@ export interface GenerationContext {
 
 // --- MODELO DE IA ESCOLHIDO PELO ADMIN (nunca troca sozinho) ---
 export const AI_MODELS = [
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', desc: 'Novo e mais capaz, raciocina mais e leva mais tempo nas aulas. Resposta de até 65 mil tokens.' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', desc: 'Novo e mais capaz. Raciocina por padrão no nível alto e pode levar minutos antes da primeira palavra: use Raciocínio Baixo ou Médio para começar a escrever mais cedo. Resposta de até 65 mil tokens.' },
   { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', desc: 'Mais novo. Pode ter alta demanda em horários de pico.' },
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', desc: 'Estável e testado no dia a dia.' },
 ];
@@ -225,6 +225,7 @@ export const generateContent = async (
                             const tc = ev.thoughtChars || 0;
                             lastRealPct = Math.max(lastRealPct, 10 + Math.round((tc / (tc + 20000)) * 20));
                             lastRealMsg = tc > 0 ? `${modelLabel} raciocinando (${tc.toLocaleString('pt-BR')} caracteres de raciocínio)` : `${modelLabel} raciocinando`;
+                            if (String(modelForRequest).startsWith('gemini-4')) lastRealMsg += ' — o Hydrogen pensa muito antes de escrever; Raciocínio Baixo ou Médio começa a escrever mais cedo';
                         } else if (ev.phase === 'writing') {
                             const w = ev.words || 0;
                             lastRealPct = Math.max(lastRealPct, 30 + Math.round(Math.min(1, w / targetWords) * 58));

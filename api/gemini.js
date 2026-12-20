@@ -1729,6 +1729,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
     const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 30000 : 20000) : (isHeavyLessonTask ? 230000 : (hydrogen ? 60000 : 35000));
     const maxBatchTime = isInteractiveTask ? 55000 : 240000; // sobra para a chave seguinte não ser cortada pelo limite de 300 s da função
 
+    let hydrogenThoughtsOff = false; // se o Google recusar includeThoughts no Hydrogen, repete sem ele
     let sameKeyRetries = 0; // 503 em aula: insiste na MESMA chave com espera crescente antes de concluir "alta demanda"
     const MAX_SAME_KEY_RETRIES = isHeavyLessonTask ? 6 : 0;
     for (let kIdx = 0; kIdx < keysToTryInThisInvocation.length; kIdx++) {
@@ -1758,7 +1759,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             if (streamMode) {
                 emit({ type: 'attempt', n: triedKeysLog.length, keyTail: apiKey.slice(-4), model: TARGET_MODEL, poolTotal: uniqueKeys.length, available: candidateKeys.length, inputTokens: estInputTokens });
                 const streamCfg = { ...config };
-                if (!hydrogen && streamCfg.thinkingConfig) streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, includeThoughts: true };
+                if (streamCfg.thinkingConfig && !(hydrogen && hydrogenThoughtsOff)) streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, includeThoughts: true };
                 const consume = (async () => {
                     const stream = await ai.models.generateContentStream({
                         model: TARGET_MODEL,
@@ -1872,6 +1873,14 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             }
 
             triedKeysLog[triedKeysLog.length - 1].status = 'FALHA: ' + msg.substring(0, 120);
+
+            if (hydrogen && streamMode && !hydrogenThoughtsOff && /includeThoughts|include_thoughts|thought/i.test(msg) && /400|INVALID_ARGUMENT/i.test(msg)) {
+                hydrogenThoughtsOff = true;
+                emit({ type: 'note', message: 'Hydrogen não aceitou o resumo do raciocínio; repetindo sem ele.' });
+                failedHashes.pop();
+                kIdx--;
+                continue;
+            }
 
             // 503 / alta demanda: o Google está sobrecarregado neste MODELO. Não é culpa da chave: não pomos a chave de castigo
             // (antes cada chave ia para 15 s de descanso e o pool encolhia) e não gastamos várias chaves seguidas.
