@@ -33,12 +33,13 @@ export interface GenerationContext {
 
 // --- MODELO DE IA ESCOLHIDO PELO ADMIN (nunca troca sozinho) ---
 export const AI_MODELS = [
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', desc: 'Novo e mais capaz. Raciocina por padrão no nível alto e pode levar minutos antes da primeira palavra: use Raciocínio Baixo ou Médio para começar a escrever mais cedo. Recomendado: Raciocínio Médio.' },
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', desc: 'Mais novo. Pode ter alta demanda em horários de pico.' },
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', desc: 'Estável e testado no dia a dia.' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', desc: 'Máxima qualidade teológica e obediência às regras (EBD Panorama e Temática). Recomendado: Raciocínio Médio (em Máximo pode demorar mais para começar).' },
+  { id: 'gemini-helium', label: 'Gemini 4 Helium', desc: 'Geração 4 rápido e estável no Free Tier. Excelente equilíbrio entre qualidade, velocidade e menor chance de 503.' },
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', desc: 'Legado estável (funciona apenas nas chaves mais antigas do pool).' },
 ];
 const AI_MODEL_STORAGE_KEY = 'adma_ai_model';
-export const DEFAULT_AI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_AI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_FAST_MODEL = 'gemini-helium';
 
 export const getPreferredAiModel = (): string => {
   try {
@@ -121,8 +122,8 @@ export const generateContent = async (
     // por até ~9 minutos (antes desistia em ~40 s). Tarefas rápidas mantêm o comportamento antigo.
     const maxClientCycles = isInteractive ? 3 : 40;
     const heavyDeadline = Date.now() + 9 * 60 * 1000;
-    const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_AI_MODEL);
-    const cycleTimeoutMs = isInteractive ? 55000 : 295000;
+    const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_FAST_MODEL);
+    const cycleTimeoutMs = isInteractive ? 55000 : 280000;
     let lastErrorMessage = "Falha na comunicação com o Professor Virtual.";
     let overloadCycles = 0; // ciclos seguidos em que TODAS as falhas foram "alta demanda" (503)
 
@@ -225,7 +226,7 @@ export const generateContent = async (
                             const tc = ev.thoughtChars || 0;
                             lastRealPct = Math.max(lastRealPct, 10 + Math.round((tc / (tc + 20000)) * 20));
                             lastRealMsg = tc > 0 ? `${modelLabel} raciocinando (${tc.toLocaleString('pt-BR')} caracteres de raciocínio)` : `${modelLabel} raciocinando`;
-                            if (String(modelForRequest).startsWith('gemini-4')) lastRealMsg += ' — o Hydrogen pensa muito antes de escrever; Raciocínio Baixo ou Médio começa a escrever mais cedo';
+                            if (String(modelForRequest).startsWith('gemini-4')) lastRealMsg += ' — o Hydrogen pensa antes de escrever; Raciocínio Médio equilibra profundidade e agilidade';
                         } else if (ev.phase === 'writing') {
                             const w = ev.words || 0;
                             lastRealPct = Math.max(lastRealPct, 30 + Math.round(Math.min(1, w / targetWords) * 58));

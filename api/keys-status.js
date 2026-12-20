@@ -170,21 +170,35 @@ export default async function handler(request, response) {
                 }
             });
             
-            // Teste de Saúde: Gemini 2.5 Flash
-            const TARGET_MODEL = 'gemini-2.5-flash';
-            let testPassed = false;
+            // Teste de Saúde: Gemini 4 Helium (Interactions API), com fallback para 2.5 Flash em chaves antigas
+            const TARGET_MODEL = 'gemini-helium';
             let successModel = TARGET_MODEL;
 
-            const testConfig = { maxOutputTokens: 1 };
-
-            const callPromise = ai.models.generateContent({
-                model: TARGET_MODEL,
-                contents: [{ role: "user", parts: [{ text: "ping" }] }],
-                config: testConfig
-            });
-
-            await withTimeout(callPromise, 12000, 'KEY_TEST_TIMEOUT');
-            testPassed = true;
+            try {
+                await withTimeout(ai.interactions.create({
+                    model: TARGET_MODEL,
+                    input: 'ping',
+                    store: false,
+                    generation_config: { thinking_level: 'minimal', max_output_tokens: 16 }
+                }), 12000, 'KEY_TEST_TIMEOUT');
+            } catch (heliumErr) {
+                const heliumMsg = heliumErr?.message || String(heliumErr);
+                if (/404|NOT_FOUND|no longer available/i.test(heliumMsg)) {
+                    const legacyAi = new GoogleGenAI({
+                        apiKey: keyEntry.key,
+                        apiVersion: 'v1beta',
+                        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+                    });
+                    await withTimeout(legacyAi.models.generateContent({
+                        model: 'gemini-2.5-flash',
+                        contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
+                        config: { maxOutputTokens: 1 }
+                    }), 12000, 'KEY_TEST_TIMEOUT');
+                    successModel = 'gemini-2.5-flash';
+                } else {
+                    throw heliumErr;
+                }
+            }
 
             // Sucesso: limpa bloqueios prévios
             if (global.exhaustedKeys) {

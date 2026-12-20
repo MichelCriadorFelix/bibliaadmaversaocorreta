@@ -331,34 +331,56 @@ function buildPageBudgetPlan(rawTargetPages, defaultPages = 4) {
 }
 
 // Modelos aceitos. O servidor NUNCA troca de modelo sozinho: usa exatamente o que foi pedido.
-const ALLOWED_MODELS = new Set(['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-2.5-flash']);
-const DEFAULT_MODEL = 'gemini-2.5-flash';
-// Hydrogen: teto de saída síncrona (pensamento + resposta) = 65.536 tokens
+const ALLOWED_MODELS = new Set(['gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash', 'gemini-2.5-flash']);
+const DEFAULT_MODEL = 'gemini-helium';
+const isInteractionsModel = (m) => m === 'gemini-helium' || String(m).startsWith('gemini-4');
+
+// Converte schemas com enums maiúsculos (OBJECT/ARRAY/STRING/INTEGER) para JSON Schema padrão da Interactions API
+function normalizeSchemaForInteractions(node) {
+    if (!node || typeof node !== 'object') return node;
+    if (Array.isArray(node)) return node.map(normalizeSchemaForInteractions);
+    const out = {};
+    for (const [k, v] of Object.entries(node)) {
+        if (k === 'type' && typeof v === 'string') {
+            out.type = v.toLowerCase();
+        } else if (k === 'properties' && v && typeof v === 'object') {
+            const props = {};
+            for (const [pk, pv] of Object.entries(v)) {
+                props[pk] = normalizeSchemaForInteractions(pv);
+            }
+            out.properties = props;
+        } else if (k === 'items' && v && typeof v === 'object') {
+            out.items = normalizeSchemaForInteractions(v);
+        } else {
+            out[k] = v;
+        }
+    }
+    return out;
+}
+
+// Hydrogen / Helium: teto de saída síncrona (pensamento + resposta) = 65.536 tokens
 const HYDROGEN_MAX_OUTPUT_TOKENS = 65536;
 // Teto de saída por nível de raciocínio nas aulas (o raciocínio divide o teto com o texto).
-// Uma aula de 2.500-3.500 palavras usa ~6-9 mil tokens de texto; o resto é folga para o raciocínio.
+// Damos folga ampla para que o raciocínio nunca corte uma aula longa no meio.
 function lessonOutputCap(level) {
     const l = String(level || '').toUpperCase();
-    if (l === 'HIGH') return 49152;
-    if (l === 'MEDIUM') return 32768;
-    return 24576;
+    if (l === 'HIGH' || l === 'XHIGH') return 65536;
+    if (l === 'MEDIUM') return 49152;
+    return 32768;
 }
 // Degrau seguinte de raciocínio (usado quando a requisição trava: tenta de novo mais leve)
 function lowerThinkingLevel(level) {
     const l = String(level || '').toUpperCase();
+    if (l === 'XHIGH') return { level: 'HIGH', cap: lessonOutputCap('HIGH') };
     if (l === 'HIGH') return { level: 'MEDIUM', cap: lessonOutputCap('MEDIUM') };
     if (l === 'MEDIUM') return { level: 'LOW', cap: lessonOutputCap('LOW') };
     return null;
 }
 // Orçamento de raciocínio padrão das aulas = 24.576 tokens (máximo aceito pelo Gemini 2.5 Flash).
-// No 3.8 e no Hydrogen o raciocínio não se mede em tokens: o equivalente é thinkingLevel HIGH, e o teto de saída é aberto (65.536)
-// para o pensamento caber junto com a aula.
+// No Helium e no Hydrogen (Interactions API) usa-se thinking_level (minimal/low/medium/high), sem thinkingBudget.
 const LESSON_DEFAULT_THINKING_BUDGET = 24576;
-// Hydrogen pensa mais (nível padrão do modelo é "high"): mais tempo por chave e pausa maior entre chaves
-// para não estourar a cota por minuto (RPM) do projeto. Os limites exatos de RPM não são publicados por modelo;
-// o proxy descobre pelo 429 do Google (tempo de espera + projeto) e põe a chave/projeto em descanso.
 const isHydrogenModel = (m) => String(m).startsWith('gemini-4');
-// Até 3 chaves por chamada ao servidor (antes 15): evita rajada de requisições por minuto
+// Até 3 chaves por chamada ao servidor: evita rajada de requisições por minuto
 const KEYS_PER_CALL = 3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -1665,30 +1687,46 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 if (lessonTask) config.maxOutputTokens = lessonOutputCap(level); // raciocínio conta dentro do teto de saída
             }
 
-            // Gemini 4 Hydrogen (id oficial: gemini-4-hydrogen). Regras da documentação do Google:
-            //  - temperature/topP/topK: devem ser removidos (valores fora da faixa dão erro 400);
-            //  - thinkingLevel aceita low/medium/high/xhigh; "minimal" é recusado com erro (o menor aqui é LOW);
-            //  - o pensamento CONTA dentro de maxOutputTokens: teto baixo corta a resposta no meio;
-            //  - resposta síncrona vai até 65.536 tokens (padrão). Acima disso exigiria execução em segundo plano.
-            if (selectedModel.startsWith('gemini-4')) {
+            // Gemini 4 Hydrogen ('gemini-4-hydrogen') e Gemini 4 Helium ('gemini-helium') usam Interactions API.
+            // Regras oficiais:
+            //  - Sem temperature / topP / topK / thinking_budget (dão erro 400);
+            //  - thinking_level em minúsculas: Hydrogen aceita low/medium/high/xhigh (minimal dá 400); Helium aceita minimal/low/medium/high/xhigh;
+            //  - O pensamento conta dentro de max_output_tokens -> usamos teto amplo para não cortar a aula.
+            let interactionThinkingLevel = null;
+            let interactionMaxOutputTokens = null;
+            if (isInteractionsModel(selectedModel)) {
                 delete config.temperature;
                 delete config.topP;
                 delete config.topK;
-                const budget = legacyLevelBudget ?? config.thinkingConfig?.thinkingBudget;
                 const lessonTask = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType);
-                let level = ThinkingLevel.LOW;
+                const rawLvl = String(thinkingLevel || '').toLowerCase().trim();
+                const isHelium = selectedModel === 'gemini-helium';
+
+                let lvl = 'medium';
                 if (lessonTask || taskType === 'dictionary') {
-                    if (budget >= 3072) level = ThinkingLevel.HIGH;
-                    else if (budget >= 2048) level = ThinkingLevel.MEDIUM;
+                    if (rawLvl === 'minimal' || rawLvl === 'minimo' || rawLvl === 'mínimo' || rawLvl === 'off') {
+                        lvl = isHelium ? 'minimal' : 'low';
+                    } else if (rawLvl === 'low' || rawLvl === 'baixo') {
+                        lvl = 'low';
+                    } else if (rawLvl === 'high' || rawLvl === 'maximo' || rawLvl === 'máximo' || rawLvl === 'profundo') {
+                        lvl = 'high';
+                    } else {
+                        lvl = 'medium';
+                    }
+                    interactionMaxOutputTokens = lessonTask
+                        ? lessonOutputCap(lvl)
+                        : Math.max(32768, lessonOutputCap(lvl));
                 } else if (taskType === 'commentary' || taskType === 'tira_duvidas') {
-                    level = ThinkingLevel.MEDIUM;
-                }
-                config.thinkingConfig = { thinkingLevel: level };
-                if (lessonTask) {
-                    config.maxOutputTokens = lessonOutputCap(level);
+                    lvl = 'medium';
+                    interactionMaxOutputTokens = 8192;
+                } else if (taskType === 'assistente_chat' || taskType === 'metadata') {
+                    lvl = isHelium ? 'minimal' : 'low';
+                    interactionMaxOutputTokens = 4096;
                 } else {
-                    config.maxOutputTokens = Math.max(config.maxOutputTokens || 0, taskType === 'dictionary' ? 32768 : 16384);
+                    lvl = 'low';
+                    interactionMaxOutputTokens = Math.max(config.maxOutputTokens || 8192, 8192);
                 }
+                interactionThinkingLevel = lvl;
             }
 
             // Gemini 2.5 Flash em MODO MÁXIMO (pedido do Michel: quando este modelo é escolhido, extrair tudo dele).
@@ -1767,13 +1805,50 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         : /429|RESOURCE_EXHAUSTED|Quota/i.test(m) ? 'limite de cota da chave (429)'
         : /TIMEOUT/i.test(m) ? 'tempo esgotado' : /404|NOT_FOUND|no longer available/i.test(m) ? 'modelo indisponível para a chave (404)'
         : /API key not valid|API_KEY_INVALID/i.test(m) ? 'chave inválida' : 'erro: ' + String(m).substring(0, 80);
-    const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 30000 : 20000) : (isHeavyLessonTask ? 230000 : (hydrogen ? 60000 : 35000));
-    const maxBatchTime = isInteractiveTask ? 55000 : 240000; // sobra para a chave seguinte não ser cortada pelo limite de 300 s da função
+    const useInteractions = isInteractionsModel(selectedModel);
+    const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 35000 : 25000) : (isHeavyLessonTask ? 220000 : (hydrogen ? 65000 : 40000));
+    const maxBatchTime = isInteractiveTask ? 50000 : 210000; // margem segura para não atingir o corte de 300s da Vercel
 
     let stallDowngrades = 0; // quantas vezes uma requisição travou; cada uma baixa o raciocínio em um degrau
-    let hydrogenThoughtsOff = false; // se o Google recusar includeThoughts no Hydrogen, repete sem ele
-    let sameKeyRetries = 0; // 503 em aula: insiste na MESMA chave com espera crescente antes de concluir "alta demanda"
-    const MAX_SAME_KEY_RETRIES = isHeavyLessonTask ? 6 : 0;
+    let hydrogenThoughtsOff = false; // se o Google recusar includeThoughts no legado, repete sem ele
+    let sameKeyRetries = 0; // 503 em aula: 2 tentativas rápidas antes de devolver ciclo ao cliente
+    const MAX_SAME_KEY_RETRIES = isHeavyLessonTask ? 2 : 0;
+
+    const buildInteractionParams = (thinkingLvlOverride, maxOutOverride) => {
+        const genConfig = {
+            thinking_level: String(thinkingLvlOverride || interactionThinkingLevel || 'medium').toLowerCase(),
+            max_output_tokens: maxOutOverride || interactionMaxOutputTokens || 49152,
+        };
+        const params = {
+            model: selectedModel,
+            input: enhancedPrompt,
+            system_instruction: systemInstruction,
+            store: false,
+            generation_config: genConfig,
+        };
+        if (schema) {
+            const normSchema = normalizeSchemaForInteractions(schema);
+            const hasProps = normSchema?.type !== 'object' || (normSchema.properties && Object.keys(normSchema.properties).length > 0);
+            params.response_format = hasProps
+                ? { type: 'text', mime_type: 'application/json', schema: normSchema }
+                : { type: 'text', mime_type: 'application/json' };
+        }
+        return params;
+    };
+
+    const extractInteractionText = (interaction) => {
+        if (interaction?.output_text) return interaction.output_text;
+        if (Array.isArray(interaction?.steps)) {
+            return interaction.steps
+                .filter((s) => s?.type === 'model_output')
+                .flatMap((s) => (Array.isArray(s.content) ? s.content : []))
+                .filter((c) => c?.type === 'text' && c?.text)
+                .map((c) => c.text)
+                .join('');
+        }
+        return '';
+    };
+
     for (let kIdx = 0; kIdx < keysToTryInThisInvocation.length; kIdx++) {
         const apiKey = keysToTryInThisInvocation[kIdx];
         const currentHash = hashKey(apiKey);
@@ -1788,6 +1863,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         try {
             const ai = new GoogleGenAI({ 
                 apiKey: apiKey,
+                ...(useInteractions ? {} : { apiVersion: 'v1beta' }),
                 httpOptions: {
                     headers: {
                         'User-Agent': 'aistudio-build',
@@ -1796,15 +1872,89 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             });
             
             const TARGET_MODEL = selectedModel;
+            const callBudgetMs = Math.max(20000, Math.min(perKeyTimeoutMs, 265000 - (Date.now() - functionStartTime)));
 
             let aiResponse;
-            if (streamMode) {
+            if (streamMode && useInteractions) {
+                emit({ type: 'attempt', n: triedKeysLog.length, keyTail: apiKey.slice(-4), model: TARGET_MODEL, poolTotal: uniqueKeys.length, available: candidateKeys.length, inputTokens: estInputTokens });
+                let curLvl = interactionThinkingLevel || 'medium';
+                let curCap = interactionMaxOutputTokens || 49152;
+                for (let d = 0; d < stallDowngrades; d++) {
+                    const nxt = lowerThinkingLevel(curLvl);
+                    if (!nxt) break;
+                    curLvl = nxt.level.toLowerCase();
+                    curCap = Math.max(curCap, nxt.cap);
+                }
+                const interactionParams = buildInteractionParams(curLvl, curCap);
+                const stallMs = hydrogen ? 180000 : 110000;
+                let stallTimer = null;
+                let activeStream = null;
+                const stallPromise = new Promise((_, reject) => {
+                    stallTimer = setTimeout(() => {
+                        reject(new Error('KEY_CALL_TIMEOUT: sem resposta do Google em ' + Math.round(stallMs / 1000) + 's (requisição parada)'));
+                    }, stallMs);
+                });
+                const consume = (async () => {
+                    activeStream = await ai.interactions.create({ ...interactionParams, stream: true });
+                    let text = '', thoughtChars = 0, lastEmit = 0, finishReason = null, usage = null;
+                    let currentStepType = null;
+                    const t0 = Date.now();
+                    for await (const event of activeStream) {
+                        if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+                        if (event.event_type === 'step.start') {
+                            currentStepType = event.step?.type || null;
+                        } else if (event.event_type === 'step.delta') {
+                            const delta = event.delta;
+                            if (delta?.type === 'text' && delta?.text) {
+                                if (currentStepType === 'thought') {
+                                    thoughtChars += delta.text.length;
+                                } else {
+                                    text += delta.text;
+                                }
+                            } else if ((delta?.type === 'thought' || delta?.type === 'thought_summary') && (delta?.text || delta?.summary)) {
+                                thoughtChars += String(delta.text || delta.summary).length;
+                            }
+                        } else if (event.event_type === 'step.stop') {
+                            if (event.step?.type === 'thought' && Array.isArray(event.step?.summary)) {
+                                thoughtChars += event.step.summary.filter((c) => c.type === 'text').map((c) => c.text || '').join('').length;
+                            }
+                            currentStepType = null;
+                        } else if (event.event_type === 'interaction.completed') {
+                            if (!text && event.interaction) {
+                                text = extractInteractionText(event.interaction);
+                            }
+                            if (event.interaction?.usage) usage = event.interaction.usage;
+                            if (event.interaction?.status && event.interaction.status !== 'completed') {
+                                finishReason = String(event.interaction.status).toUpperCase();
+                            }
+                        }
+                        if (Date.now() - lastEmit > 1200) {
+                            lastEmit = Date.now();
+                            const words = text ? text.trim().split(/\s+/).length : 0;
+                            emit({ type: 'progress', phase: text ? 'writing' : 'thinking', words, thoughtChars, elapsed: Math.round((Date.now() - t0) / 1000) });
+                        }
+                    }
+                    return { text, finishReason, usage };
+                })();
+                try {
+                    const r = await withTimeout(Promise.race([consume, stallPromise]), callBudgetMs, 'KEY_CALL_TIMEOUT');
+                    aiResponse = { text: r.text, finishReason: r.finishReason, usage: r.usage };
+                    if (r.finishReason && r.finishReason !== 'STOP' && r.finishReason !== 'COMPLETED') {
+                        emit({ type: 'note', message: 'O modelo terminou com motivo: ' + r.finishReason + (r.finishReason === 'MAX_TOKENS' ? ' (a resposta pode ter sido cortada)' : '') });
+                    }
+                } finally {
+                    if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+                    try { await activeStream?.return?.(); } catch {}
+                }
+            } else if (useInteractions) {
+                const interactionParams = buildInteractionParams();
+                const interaction = await withTimeout(ai.interactions.create(interactionParams), callBudgetMs, 'KEY_CALL_TIMEOUT');
+                aiResponse = { text: extractInteractionText(interaction), usage: interaction?.usage || null };
+            } else if (streamMode) {
                 emit({ type: 'attempt', n: triedKeysLog.length, keyTail: apiKey.slice(-4), model: TARGET_MODEL, poolTotal: uniqueKeys.length, available: candidateKeys.length, inputTokens: estInputTokens });
                 const streamCfg = { ...config };
                 if (streamCfg.thinkingConfig && !(hydrogen && hydrogenThoughtsOff)) streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, includeThoughts: true };
-                // Vigia de travamento: se o Google não devolver NENHUM pedaço (nem resumo de raciocínio) no prazo,
-                // a requisição provavelmente está parada na fila do modelo; aborta e tenta outra chave.
-                const stallMs = hydrogen ? 150000 : 100000;
+                const stallMs = 100000;
                 const ctrl = new AbortController();
                 let stalled = false;
                 let stallTimer = setTimeout(() => { stalled = true; ctrl.abort(); }, stallMs);
@@ -1848,7 +1998,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                     if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
                   }
                 })();
-                const r = await withTimeout(consume, Math.max(20000, Math.min(perKeyTimeoutMs, 285000 - (Date.now() - functionStartTime))), 'KEY_CALL_TIMEOUT');
+                const r = await withTimeout(consume, callBudgetMs, 'KEY_CALL_TIMEOUT');
                 aiResponse = { text: r.text, finishReason: r.finishReason, usage: r.usage };
                 if (r.finishReason && r.finishReason !== 'STOP') {
                     emit({ type: 'note', message: 'O modelo terminou com motivo: ' + r.finishReason + (r.finishReason === 'MAX_TOKENS' ? ' (a resposta pode ter sido cortada)' : '') });
@@ -1859,7 +2009,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                     contents: [{ parts: [{ text: enhancedPrompt }] }],
                     config: config
                 });
-                aiResponse = await withTimeout(generatePromise, Math.max(20000, Math.min(perKeyTimeoutMs, 285000 - (Date.now() - functionStartTime))), 'KEY_CALL_TIMEOUT');
+                aiResponse = await withTimeout(generatePromise, callBudgetMs, 'KEY_CALL_TIMEOUT');
             }
 
             if (aiResponse?.text) {
@@ -1907,16 +2057,31 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                             }
                         }
                         if (got > ceiling * 1.12) {
-                            if (elapsedS < 150) {
+                            if (elapsedS < 140) {
                                 emit({ type: 'progress', phase: 'condensing', words: got, target: ceiling });
                                 const goal = Math.round((budget.minWords + budget.maxWords) / 2);
                                 const condensePrompt = `Você recebeu uma aula pronta com ${got} palavras. A meta é de NO MÁXIMO ${ceiling} palavras (ideal por volta de ${goal}). ENXUGUE o texto até essa meta.\n\nREGRAS:\n- Mantenha o título e TODOS os tópicos (##) e subtópicos (###), na mesma ordem.\n- Mantenha as referências bíblicas e as aspas dos versículos exatamente como estão.\n- Mantenha as caixas [[termo|explicação]] mais importantes e as fontes {{...}}; corte as menos relevantes.\n- Corte repetições, floreios, frases de enchimento e exemplos redundantes.\n- NÃO acrescente conteúdo novo, NÃO mude a doutrina, NÃO use tabelas, responda só com a aula final em Markdown.\n\n=== AULA ===\n${successResponse}`;
-                                const cfg2 = { ...config, maxOutputTokens: Math.min(65536, Math.round(ceiling * 3) + 8192) };
-                                delete cfg2.thinkingConfig;
-                                if (!isHydrogenModel(TARGET_MODEL)) cfg2.thinkingConfig = TARGET_MODEL.startsWith('gemini-2.5') ? { thinkingBudget: 1024 } : { thinkingLevel: ThinkingLevel.LOW };
-                                else cfg2.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-                                const r2 = await withTimeout(ai.models.generateContent({ model: TARGET_MODEL, contents: [{ parts: [{ text: condensePrompt }] }], config: cfg2 }), Math.max(20000, Math.min(120000, 280000 - (Date.now() - functionStartTime))), 'CONDENSE_TIMEOUT');
-                                const t2 = r2?.text || '';
+                                const condenseTimeoutMs = Math.max(20000, Math.min(100000, 265000 - (Date.now() - functionStartTime)));
+                                let t2 = '';
+                                if (useInteractions) {
+                                    const r2 = await withTimeout(ai.interactions.create({
+                                        model: TARGET_MODEL,
+                                        input: condensePrompt,
+                                        system_instruction: systemInstruction,
+                                        store: false,
+                                        generation_config: {
+                                            thinking_level: 'low',
+                                            max_output_tokens: Math.min(65536, Math.round(ceiling * 3) + 8192),
+                                        },
+                                    }), condenseTimeoutMs, 'CONDENSE_TIMEOUT');
+                                    t2 = extractInteractionText(r2);
+                                } else {
+                                    const cfg2 = { ...config, maxOutputTokens: Math.min(65536, Math.round(ceiling * 3) + 8192) };
+                                    delete cfg2.thinkingConfig;
+                                    cfg2.thinkingConfig = TARGET_MODEL.startsWith('gemini-2.5') ? { thinkingBudget: 1024 } : { thinkingLevel: ThinkingLevel.LOW };
+                                    const r2 = await withTimeout(ai.models.generateContent({ model: TARGET_MODEL, contents: [{ parts: [{ text: condensePrompt }] }], config: cfg2 }), condenseTimeoutMs, 'CONDENSE_TIMEOUT');
+                                    t2 = r2?.text || '';
+                                }
                                 const w2 = wc(t2);
                                 if (t2 && w2 >= ceiling * 0.7 && w2 < got * 0.95) {
                                     successResponse = t2;
@@ -1981,15 +2146,12 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             }
 
             // 503 / alta demanda: o Google está sobrecarregado neste MODELO. Não é culpa da chave: não pomos a chave de castigo
-            // (antes cada chave ia para 15 s de descanso e o pool encolhia) e não gastamos várias chaves seguidas.
-            // Devolvemos "overloaded" para o app esperar e tentar de novo o MESMO modelo (sem trocar sozinho).
+            // Faz no máximo 2 retentativas rápidas (4s + 8s) na mesma chave; persistindo, devolve "overloaded" antes de estourar os 300s da Vercel.
             if (/503|high demand|UNAVAILABLE|overloaded/i.test(msg) && !/429|RESOURCE_EXHAUSTED|Quota/i.test(msg)) {
                 failedHashes.pop();
-                // AULAS: o 503 costuma ser passageiro. Antes de concluir "alta demanda", tenta a mesma chave de novo
-                // até 6 vezes, esperando 5, 10, 15, 20, 25 e 30 s (cabe nos 300 s da função).
-                if (sameKeyRetries < MAX_SAME_KEY_RETRIES && Date.now() - functionStartTime < 200000) {
+                if (sameKeyRetries < MAX_SAME_KEY_RETRIES && Date.now() - functionStartTime < 170000) {
                     sameKeyRetries++;
-                    const waitMs = 5000 * sameKeyRetries;
+                    const waitMs = 4000 * sameKeyRetries;
                     emit({ type: 'overloaded_wait', n: sameKeyRetries, max: MAX_SAME_KEY_RETRIES, seconds: waitMs / 1000, keyTail: apiKey.slice(-4) });
                     await sleep(waitMs);
                     kIdx--; // repete a mesma chave
@@ -1997,7 +2159,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 }
                 overloadedInCall++;
                 if (overloadedInCall >= 2) break;
-                await sleep(1500);
+                await sleep(1200);
                 continue;
             }
 
@@ -2077,8 +2239,8 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                     }
                 }
             } 
-            // 3. Chave inexistente / revogada
-            else if (msg.includes('API key not valid') || msg.includes('API_KEY_INVALID')) {
+            // 3. Chave inexistente / revogada / vazada / sem permissão (403)
+            else if (msg.includes('API key not valid') || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('403') || /leaked/i.test(msg)) {
                 global.exhaustedKeys.set(apiKey, Date.now() + (24 * 60 * 60 * 1000));
                 if (supabase) {
                     withTimeout(

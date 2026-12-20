@@ -34,7 +34,7 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
     const [customInstructions, setCustomInstructions] = useState('');
     const [depthLevel, setDepthLevel] = useState('padrao');
     const [targetPages, setTargetPages] = useState(5); // Default 5 pages
-    const [thinkingLevel, setThinkingLevel] = useState('high'); // Default 'high' for deep reasoning
+    const [thinkingLevel, setThinkingLevel] = useState('medium'); // Padrão 'medium' equilibra profundidade do Hydrogen e agilidade sem timeout
     const [generationTime, setGenerationTime] = useState(0);
     const [currentStatusIndex, setCurrentStatusIndex] = useState(0);
     const [stats, setStats] = useState({ wordCount: 0, charCount: 0, estimatedPages: 0 });
@@ -753,7 +753,7 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
         setTheologicalDensity(5);
         setCurrentStatusMessage('Iniciando upgrade de manuscrito...');
         setValidationPhase('structural');
-        setValidationLog(["🚀 Iniciando upgrade de manuscrito via Gemini 3.5 Flash...", `📐 Target de páginas: ${targetPages} páginas (${activeTab === 'student' ? 'Manuscrito Aluno' : 'Guia do Mestre'})`]);
+        setValidationLog(["🚀 Iniciando upgrade de manuscrito...", `📐 Target de páginas: ${targetPages} páginas (${activeTab === 'student' ? 'Manuscrito Aluno' : 'Guia do Mestre'})`]);
 
         try {
             const taskType = activeTab === 'teacher' ? 'upgrade_teacher_ebd' : 'upgrade_ebd';

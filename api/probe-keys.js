@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 
@@ -7,7 +7,7 @@ import crypto from "crypto";
 // Protegido por token (variável PROBE_TOKEN). Nunca devolve a chave inteira, só o final.
 export const config = { maxDuration: 300 };
 
-const MODELS = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-4-hydrogen'];
+const MODELS = ['gemini-2.5-flash', 'gemini-helium', 'gemini-4-hydrogen'];
 
 export default async function handler(request, response) {
   const token = process.env.PROBE_TOKEN;
@@ -45,13 +45,29 @@ export default async function handler(request, response) {
   };
 
   const probe = async (apiKey, model) => {
-    const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
-    const config = { maxOutputTokens: 32 };
-    if (model.startsWith('gemini-2.5')) config.thinkingConfig = { thinkingBudget: 0 };
-    else config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    const isLegacy25 = model.startsWith('gemini-2.5');
+    const ai = new GoogleGenAI({
+      apiKey,
+      ...(isLegacy25 ? { apiVersion: 'v1beta' } : {}),
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+    });
     try {
-      const r = await withTimeout(ai.models.generateContent({ model, contents: [{ parts: [{ text: 'Responda apenas: ok' }] }], config }), 25000);
-      return { status: r?.text ? 'ok' : 'vazio', project: null };
+      if (isLegacy25) {
+        const r = await withTimeout(ai.models.generateContent({
+          model,
+          contents: [{ parts: [{ text: 'Responda apenas: ok' }] }],
+          config: { maxOutputTokens: 32, thinkingConfig: { thinkingBudget: 0 } }
+        }), 25000);
+        return { status: r?.text ? 'ok' : 'vazio', project: null };
+      } else {
+        const interaction = await withTimeout(ai.interactions.create({
+          model,
+          input: 'Responda apenas: ok',
+          store: false,
+          generation_config: { thinking_level: 'low', max_output_tokens: 256 }
+        }), 25000);
+        return { status: interaction?.output_text ? 'ok' : 'vazio', project: null };
+      }
     } catch (e) {
       const msg = e?.message || String(e);
       const pm = msg.match(/project_number:(\d+)/);

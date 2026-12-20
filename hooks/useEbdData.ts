@@ -46,7 +46,7 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
         activeTab: 'student' | 'teacher', 
         depthLevel: string = 'padrao', 
         targetPages: number = 5, 
-        thinkingLevel: string = 'high'
+        thinkingLevel: string = 'medium'
     ) => {
         setIsGenerating(true);
         setTheologicalDensity(5);
