@@ -70,3 +70,10 @@ Fora das aulas (chat, sugestões, dicionário) não há stream.
 - O 503 do Google não depende do app: se o modelo estiver sobrecarregado, o app espera e tenta de novo, mas pode não conseguir.
 - Limites por minuto/dia de 3.8 e Hydrogen não são publicados pelo Google.
 - Em 20/12/2026 o único erro nos logs da Vercel das últimas 23 h foi um "Task timed out after 300 seconds" em `/api/gemini` (23h16 de Brasília), compatível com o código antigo, que podia somar várias chaves lentas acima do limite de 300 s.
+
+## 8. Tokens de entrada e plano gratuito
+
+- A entrada (instruções do motor + texto bíblico ACF + texto-base) **não reduz o teto de saída** do Gemini (saída máxima 65.536). Ela conta no limite de tokens por minuto do plano gratuito, somada ao raciocínio e à saída da mesma chamada.
+- Para ficar enxuto: texto ACF anexado limitado a 14 mil caracteres (até 6 capítulos) e texto-base de upgrade limitado a 40 mil caracteres.
+- O servidor registra a entrada estimada (cerca de 3,2 caracteres por token) no log da Vercel e envia o número no primeiro evento de progresso.
+- Chamada típica de aula de 5 páginas no 2.5 Flash: entrada de ~10 a 20 mil tokens + até 24.576 de raciocínio + ~9 mil de texto, bem abaixo de 250 mil tokens por minuto. Esse limite é uma estimativa do plano gratuito do 2.5 Flash; os de 3.8 e Hydrogen não são publicados.

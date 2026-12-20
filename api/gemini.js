@@ -1212,7 +1212,8 @@ Retorne de forma concisa e cirúrgica em Português do Brasil (máximo 1 a 2 par
                     const customInstrBlock = customInstructions && customInstructions.trim().length > 0
                         ? `\n--- DIRETRIZES ESPECÍFICAS / SUGESTÕES DO PROFESSOR (APLICAR COM MÁXIMA PRIORIDADE) ---\n"""\n${customInstructions.trim()}\n"""\n`
                         : '';
-                    const baseContent = existingContent || prompt;
+                    // Free tier: limita o texto-base (~40 mil caracteres, ~12 mil tokens) para a entrada não competir com raciocínio+saída no limite por minuto
+                    const baseContent = String(existingContent || prompt || '').slice(0, 40000);
                     const existingHeadings = extractLessonHeadings(baseContent);
                     const headingsPreservationBlock = existingHeadings.length > 0
                         ? `\n--- MANDATO CRÍTICO: PRESERVAÇÃO TOTAL DA EMENTA E DOS TÓPICOS EXISTENTES ---\nA aula já possui uma ementa curricular estabelecida com os seguintes tópicos e subtópicos doutrinários:\n"""\n${existingHeadings.join('\n')}\n"""\nÉ TERMINANTEMENTE PROIBIDO excluir, aglutinar, reordenar ou substituir qualquer um desses tópicos (##) e subtópicos (###). Todos eles DEVEM OBRIGATORIAMENTE constar no texto final atualizado, enriquecidos com maior profundidade bíblica, fontes primárias e glossário didático.\n`
@@ -1497,7 +1498,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 // Aula temática: entrega ao modelo o texto oficial (ACF) das passagens que o professor citou na ementa/instruções
                 try {
                     const passages = await withTimeout(
-                        getReferencedPassagesACF(supabase, `${customInstructions || ''}\n${prompt || ''}\n${themeTitle || ''}`),
+                        getReferencedPassagesACF(supabase, `${customInstructions || ''}\n${prompt || ''}\n${themeTitle || ''}`, { maxChars: 14000, maxChapters: 6 }),
                         4000,
                         'BIBLE_READ_TIMEOUT'
                     );
@@ -1680,6 +1681,10 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 config.responseSchema = schema;
             }
 
+    // Estimativa de tokens de ENTRADA (português ~3,2 caracteres por token). A entrada não reduz o teto de saída do Gemini,
+    // mas conta no limite de tokens por minuto do plano gratuito (entrada + raciocínio + saída por chamada).
+    const estInputTokens = Math.ceil(((typeof systemInstruction === 'string' ? systemInstruction.length : 0) + String(enhancedPrompt || '').length) / 3.2);
+    console.log(`[Gemini Proxy] ${taskType} ${selectedModel}: entrada estimada ~${estInputTokens} tokens`);
     let lastError = null;
     let successResponse = null;
     const triedKeysLog = [];
@@ -1748,7 +1753,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
 
             let aiResponse;
             if (streamMode) {
-                emit({ type: 'attempt', n: triedKeysLog.length, model: TARGET_MODEL, poolTotal: uniqueKeys.length });
+                emit({ type: 'attempt', n: triedKeysLog.length, model: TARGET_MODEL, poolTotal: uniqueKeys.length, inputTokens: estInputTokens });
                 const streamCfg = { ...config };
                 if (!hydrogen && streamCfg.thinkingConfig) streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, includeThoughts: true };
                 const consume = (async () => {
