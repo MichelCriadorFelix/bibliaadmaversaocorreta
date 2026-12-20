@@ -98,6 +98,23 @@ export default async function handler(request, response) {
     }
   }
 
+  // Chaves cujo projeto está sem cota (429 já na primeira chamada, em todos os modelos testados): descanso de 6 h,
+  // para o app não gastar tentativas nelas. Chave que respondeu ok em algum modelo tem o descanso removido.
+  persisted.resting = 0;
+  if (supabase) {
+    for (const r of results) {
+      const sts = models.map(m => r.models[m]);
+      try {
+        if (sts.every(x => /^cota_/.test(x))) {
+          await supabase.from('gemini_key_state').upsert({ key_hash: r.hash, exhausted_until: new Date(Date.now() + 6 * 3600 * 1000).toISOString(), updated_at: new Date().toISOString() }, { onConflict: 'key_hash' });
+          persisted.resting++;
+        } else if (sts.some(x => x === 'ok')) {
+          await supabase.from('gemini_key_state').upsert({ key_hash: r.hash, exhausted_until: null, updated_at: new Date().toISOString() }, { onConflict: 'key_hash' });
+        }
+      } catch (e) { /* segue */ }
+    }
+  }
+
   const summary = {};
   for (const m of models) {
     summary[m] = {};
