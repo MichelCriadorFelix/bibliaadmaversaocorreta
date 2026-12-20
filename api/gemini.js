@@ -1760,7 +1760,15 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 emit({ type: 'attempt', n: triedKeysLog.length, keyTail: apiKey.slice(-4), model: TARGET_MODEL, poolTotal: uniqueKeys.length, available: candidateKeys.length, inputTokens: estInputTokens });
                 const streamCfg = { ...config };
                 if (streamCfg.thinkingConfig && !(hydrogen && hydrogenThoughtsOff)) streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, includeThoughts: true };
+                // Vigia de travamento: se o Google não devolver NENHUM pedaço (nem resumo de raciocínio) no prazo,
+                // a requisição provavelmente está parada na fila do modelo; aborta e tenta outra chave.
+                const stallMs = hydrogen ? 150000 : 100000;
+                const ctrl = new AbortController();
+                let stalled = false;
+                let stallTimer = setTimeout(() => { stalled = true; ctrl.abort(); }, stallMs);
+                streamCfg.abortSignal = ctrl.signal;
                 const consume = (async () => {
+                  try {
                     const stream = await ai.models.generateContentStream({
                         model: TARGET_MODEL,
                         contents: [{ parts: [{ text: enhancedPrompt }] }],
@@ -1769,6 +1777,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                     let text = '', thoughtChars = 0, lastEmit = 0, finishReason = null, usage = null;
                     const t0 = Date.now();
                     for await (const chunk of stream) {
+                        if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
                         const cand = chunk?.candidates?.[0];
                         for (const part of (cand?.content?.parts || [])) {
                             if (!part.text) continue;
@@ -1783,6 +1792,12 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                         }
                     }
                     return { text, finishReason, usage };
+                  } catch (e) {
+                    if (stalled) throw new Error('KEY_CALL_TIMEOUT: sem resposta do Google em ' + Math.round(stallMs / 1000) + 's (requisição parada)');
+                    throw e;
+                  } finally {
+                    if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+                  }
                 })();
                 const r = await withTimeout(consume, Math.max(20000, Math.min(perKeyTimeoutMs, 285000 - (Date.now() - functionStartTime))), 'KEY_CALL_TIMEOUT');
                 aiResponse = { text: r.text, finishReason: r.finishReason, usage: r.usage };
