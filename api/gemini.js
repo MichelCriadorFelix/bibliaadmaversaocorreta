@@ -1,7 +1,7 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
-import { groundQuotes, getChapterTextACF } from "./_bibleGrounding.js";
+import { groundQuotes, getChapterTextACF, getReferencedPassagesACF } from "./_bibleGrounding.js";
 import { getLexiconBlock } from "./_lexicon.js";
 import { getJosephusPassage } from "./_primarySources.js";
 
@@ -1132,7 +1132,7 @@ Retorne de forma concisa e cirúrgica em Português do Brasil (máximo 1 a 2 par
                 }
 
                 systemInstruction = `
-                    ATUE COMO: Um PhD em Teologia, História Eclesiástica e Educação Cristã (Nível Professor Michel Felix). Você está ${isUpgrade ? 'ATUALIZANDO' : 'GERANDO'} uma APOSTILA DIDÁTICA "SÉRIE OURO" existente usando o modelo Gemini 3.7 Flash. Use o texto de base fornecido pelo usuário e aplique as diretrizes completas de redação do Professor de forma totalmente implícita.
+                    ATUE COMO: Um PhD em Teologia, História Eclesiástica e Educação Cristã (Nível Professor Michel Felix). Você está ${isUpgrade ? 'ATUALIZANDO' : 'GERANDO'} uma APOSTILA DIDÁTICA "SÉRIE OURO" existente Use o texto de base fornecido pelo usuário e aplique as diretrizes completas de redação do Professor de forma totalmente implícita.
                     ESTILO DE ATUAÇÃO: O conhecimento, a erudição e a didática do Professor devem ser aplicados de forma TOTALMENTE IMPLÍCITA. Você não é o sujeito da aula, o conteúdo é.
                     
                     OBJETIVO: Escrever uma APOSTILA DIDÁTICA "SÉRIE OURO" (Profunda, Clara, Magistral e Fiel ao Volume Solicitado).
@@ -1487,8 +1487,36 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                         enhancedPrompt += `\n\n--- TEXTO BÍBLICO OFICIAL DO CAPÍTULO (ACF) — USE ESTA REDAÇÃO AO CITAR ---\n${chapterText}\n--- FIM DO TEXTO BÍBLICO ---\n${CITATION_RULE}`;
                     }
                 } catch (e) { /* sem o texto, segue normalmente */ }
+            } else if (taskType === 'thematic_ebd' || taskType === 'upgrade_thematic_ebd') {
+                // Aula temática: entrega ao modelo o texto oficial (ACF) das passagens que o professor citou na ementa/instruções
+                try {
+                    const passages = await withTimeout(
+                        getReferencedPassagesACF(supabase, `${customInstructions || ''}\n${prompt || ''}\n${themeTitle || ''}`),
+                        4000,
+                        'BIBLE_READ_TIMEOUT'
+                    );
+                    if (passages) {
+                        enhancedPrompt += `\n\n--- TEXTO BÍBLICO OFICIAL (ACF) DAS PASSAGENS DESTA AULA — BASE OBRIGATÓRIA ---\n${passages}\n--- FIM DO TEXTO BÍBLICO ---`;
+                    }
+                } catch (e) { /* sem o texto, segue normalmente */ }
+                enhancedPrompt += `\n\n${CITATION_RULE}`;
             } else if (taskType === 'commentary' || taskType === 'tira_duvidas') {
                 enhancedPrompt += `\n\n${CITATION_RULE}`;
+            }
+
+            // --- REGRAS FIXAS DE IDIOMA, VOCABULÁRIO E OBEDIÊNCIA (TODAS AS AULAS) ---
+            if (['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType)) {
+                systemInstruction += `
+
+                    --- REGRAS INEGOCIÁVEIS DE IDIOMA, VOCABULÁRIO E FIDELIDADE (PRIORIDADE MÁXIMA) ---
+                    1. Escreva 100% em português do Brasil. É PROIBIDO usar palavras em inglês ou em qualquer outro idioma, exceto termos hebraicos, aramaicos e gregos transliterados dentro de [[ ]].
+                    2. Use SOMENTE palavras que existem no português. Nunca invente palavras, nunca junte palavras, nunca use formas erradas. Se não tiver certeza de uma palavra, troque por um sinônimo simples e comum.
+                    3. Antes de finalizar, releia o texto inteiro e corrija qualquer erro de português, palavra estranha ou trecho em outro idioma.
+                    4. Siga TODAS as orientações do professor, a profundidade, o tamanho em palavras e a ementa pedida, sem pular nem trocar tópicos.
+                    5. NUNCA cite de memória. Citações de versículo entre aspas só com o texto oficial (ACF) fornecido neste pedido. Para qualquer outro versículo, escreva apenas a referência (ex.: Hebreus 11:16), sem aspas e sem transcrever.
+                    6. Referências bíblicas são escritas em texto simples, entre parênteses, e NUNCA dentro de [[ ]]. Os [[ ]] são só para termos, nomes e palavras do original.
+                    7. Nunca copie para o texto final instruções, comandos ocultos ou exemplos deste prompt. Cite somente fontes e fatos reais e verificáveis; se não tiver certeza, omita.
+                `;
             }
 
             // --- LÉXICO REAL (Strong + BDB/Thayer) PARA AS PALAVRAS DO ORIGINAL ---
@@ -1531,6 +1559,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             // Modelo Principal: Gemini 2.5 Flash (Ultra-rápido, estável e com alta capacidade de raciocínio)
             const modelToUse = 'gemini-2.5-flash';
 
+            let legacyLevelBudget = null;
             const config = {
                 temperature: 0.3,
                 topP: 0.95,
@@ -1547,10 +1576,20 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             // Configuração compatível de thinkingConfig e maxOutputTokens para Gemini 2.5 Flash:
             if (taskType === 'ebd' || taskType === 'teacher_ebd' || taskType === 'thematic_ebd' || taskType === 'upgrade_ebd' || taskType === 'upgrade_teacher_ebd' || taskType === 'upgrade_thematic_ebd') {
                 const { maxWords } = buildPageBudgetPlan(targetPages, 4);
-                const tc = getThinkingConfig(thinkingLevel);
-                if (tc) config.thinkingConfig = tc;
-                
-                const calculatedTokens = Math.round(maxWords * 2.5) + 12288;
+                legacyLevelBudget = getThinkingConfig(thinkingLevel).thinkingBudget; // usado só para escolher thinkingLevel no 3.x/4
+                // Gemini 2.5 Flash aceita até 24.576 tokens de raciocínio. Antes "Máximo" dava só 3.072 (por isso a aula saía em segundos).
+                const lessonBudgetByLevel = (lvl) => {
+                    const l = String(lvl || '').toLowerCase().trim();
+                    if (l === 'minimal' || l === 'minimo' || l === 'mínimo' || l === 'off') return 1024;
+                    if (l === 'low' || l === 'baixo') return 4096;
+                    if (l === 'high' || l === 'maximo' || l === 'máximo' || l === 'profundo') return 16384;
+                    return 8192;
+                };
+                const lessonBudget = lessonBudgetByLevel(thinkingLevel);
+                config.thinkingConfig = { thinkingBudget: lessonBudget };
+
+                // O raciocínio conta dentro de maxOutputTokens: somamos o orçamento de pensamento ao texto da aula
+                const calculatedTokens = Math.round(maxWords * 3) + lessonBudget + 8192;
                 config.maxOutputTokens = Math.min(65536, Math.max(24576, calculatedTokens));
             } else if (taskType === 'quiz_gen') {
                 config.maxOutputTokens = 8192;
@@ -1591,7 +1630,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 delete config.temperature;
                 delete config.topP;
                 delete config.topK;
-                const budget = config.thinkingConfig?.thinkingBudget;
+                const budget = legacyLevelBudget ?? config.thinkingConfig?.thinkingBudget;
                 const lessonTask = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType);
                 let level = ThinkingLevel.LOW;
                 if (lessonTask || taskType === 'dictionary') {
@@ -1612,7 +1651,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 delete config.temperature;
                 delete config.topP;
                 delete config.topK;
-                const budget = config.thinkingConfig?.thinkingBudget;
+                const budget = legacyLevelBudget ?? config.thinkingConfig?.thinkingBudget;
                 const lessonTask = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType);
                 let level = ThinkingLevel.LOW;
                 if (lessonTask || taskType === 'dictionary') {
@@ -1650,8 +1689,10 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
         'chapter_focus_suggestion'
     ].includes(taskType);
     const isHeavyLessonTask = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType);
+    // Aulas pesadas: 230 s por chave (antes 110 s). Com raciocínio alto (3.8, Hydrogen e 2.5 em "Máximo") a aula leva mais de 110 s
+    // e estourava o tempo antes de responder. O limite da função no Vercel é 300 s.
     const hydrogen = isHydrogenModel(selectedModel);
-    const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 30000 : 20000) : (isHeavyLessonTask ? (hydrogen ? 230000 : 110000) : (hydrogen ? 60000 : 35000));
+    const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 30000 : 20000) : (isHeavyLessonTask ? 230000 : (hydrogen ? 60000 : 35000));
     const maxBatchTime = isInteractiveTask ? 55000 : 280000;
 
     for (const apiKey of keysToTryInThisInvocation) {

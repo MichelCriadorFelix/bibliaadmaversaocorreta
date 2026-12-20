@@ -165,3 +165,68 @@ export async function groundQuotes(supabase, text) {
   }
   return { text: out, ...stats };
 }
+
+// Passagens citadas no pedido do professor (ementa/instruções): devolve o texto oficial da ACF para o modelo
+// usar ao citar, em vez de citar de memória. Versículos soltos primeiro; capítulos inteiros ("Hebreus 11",
+// "Apocalipse 21 e 22") depois, até o limite de tamanho.
+export async function getReferencedPassagesACF(supabase, text, { maxChars = 26000, maxChapters = 8 } = {}) {
+  const src = String(text || '').replace(/\[\[|\]\]/g, '');
+  if (!src || !supabase) return null;
+
+  const items = []; // { key, label, code, chapter, v1, v2 }  (v1 = 0 => capítulo inteiro)
+  const seen = new Set();
+  const add = (label, code, chapter, v1, v2) => {
+    const key = `${code}|${chapter}|${v1}|${v2}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    items.push({ key, label, code, chapter, v1, v2 });
+  };
+
+  const verseRe = new RegExp(REF_RE.source, 'g');
+  let m;
+  while ((m = verseRe.exec(src))) {
+    const code = normBookName(m[1]);
+    const chapter = parseInt(m[2], 10);
+    const v1 = parseInt(m[3], 10);
+    const v2 = m[4] ? parseInt(m[4], 10) : v1;
+    if (!code || !chapter || !v1 || v2 < v1 || v2 - v1 > 40) continue;
+    add(`${m[1].replace(/\.$/, '')} ${chapter}:${v1}${v2 !== v1 ? '-' + v2 : ''}`, code, chapter, v1, v2);
+  }
+
+  const chapRe = /((?:[123]\s?)?[A-Za-zÀ-ÿ]+\.?)\s+(\d{1,3})(?!\d|\s*[:,]\s*\d)(?:\s*(?:,|e|a|-|–)\s*(\d{1,3})(?!\d|\s*[:,]\s*\d))?/g;
+  while ((m = chapRe.exec(src))) {
+    const code = normBookName(m[1]);
+    if (!code) continue;
+    const c1 = parseInt(m[2], 10);
+    if (!c1) continue;
+    add(`${m[1].replace(/\.$/, '')} ${c1}`, code, c1, 0, 0);
+    if (m[3]) {
+      const c2 = parseInt(m[3], 10);
+      if (c2 && c2 > c1 && c2 - c1 <= 2) add(`${m[1].replace(/\.$/, '')} ${c2}`, code, c2, 0, 0);
+    }
+  }
+  if (items.length === 0) return null;
+
+  const ids = [...new Set(items.map((i) => chapterId(i.code, i.chapter)))];
+  const chapters = await loadChapters(supabase, ids);
+
+  const parts = [];
+  let total = 0;
+  let wholeChapters = 0;
+  for (const it of items) {
+    const verses = chapters.get(chapterId(it.code, it.chapter));
+    if (!verses || verses.length === 0) continue;
+    const whole = it.v1 === 0;
+    if (whole && wholeChapters >= maxChapters) continue;
+    const slice = whole ? verses : verses.slice(it.v1 - 1, it.v2);
+    if (slice.length === 0) continue;
+    const startN = whole ? 1 : it.v1;
+    const body = slice.map((t, i) => `${startN + i} ${String(t).trim()}`).join('\n');
+    const block = `[${it.label}]\n${body}`;
+    if (total + block.length > maxChars) break;
+    parts.push(block);
+    total += block.length;
+    if (whole) wholeChapters++;
+  }
+  return parts.length ? parts.join('\n\n') : null;
+}
