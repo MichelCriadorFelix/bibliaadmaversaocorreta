@@ -218,6 +218,8 @@ export const generateContent = async (
                         lastRealPct = Math.max(lastRealPct, 10);
                     } else if (ev.type === 'attempt_failed') {
                         lastRealMsg = `Chave final ${ev.keyTail} falhou: ${ev.reason}. Sorteando outra chave do pool`;
+                    } else if (ev.type === 'overloaded_wait') {
+                        lastRealMsg = `Google devolveu 503 (sobrecarga momentânea) para a chave final ${ev.keyTail}. Aguardando ${ev.seconds}s e tentando a mesma chave de novo (${ev.n}/${ev.max}) antes de dar como alta demanda`;
                     } else if (ev.type === 'progress') {
                         if (ev.phase === 'thinking') {
                             const tc = ev.thoughtChars || 0;

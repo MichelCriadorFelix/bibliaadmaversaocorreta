@@ -1729,7 +1729,10 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
     const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 30000 : 20000) : (isHeavyLessonTask ? 230000 : (hydrogen ? 60000 : 35000));
     const maxBatchTime = isInteractiveTask ? 55000 : 240000; // sobra para a chave seguinte não ser cortada pelo limite de 300 s da função
 
-    for (const apiKey of keysToTryInThisInvocation) {
+    let sameKeyRetries = 0; // 503 em aula: insiste na MESMA chave com espera crescente antes de concluir "alta demanda"
+    const MAX_SAME_KEY_RETRIES = isHeavyLessonTask ? 6 : 0;
+    for (let kIdx = 0; kIdx < keysToTryInThisInvocation.length; kIdx++) {
+        const apiKey = keysToTryInThisInvocation[kIdx];
         const currentHash = hashKey(apiKey);
         // Se estivermos próximos do limite seguro deste ciclo serverless, encerra este lote para o cliente continuar nas demais chaves
         if (Date.now() - functionStartTime > maxBatchTime) {
@@ -1837,8 +1840,18 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             // (antes cada chave ia para 15 s de descanso e o pool encolhia) e não gastamos várias chaves seguidas.
             // Devolvemos "overloaded" para o app esperar e tentar de novo o MESMO modelo (sem trocar sozinho).
             if (/503|high demand|UNAVAILABLE|overloaded/i.test(msg) && !/429|RESOURCE_EXHAUSTED|Quota/i.test(msg)) {
-                overloadedInCall++;
                 failedHashes.pop();
+                // AULAS: o 503 costuma ser passageiro. Antes de concluir "alta demanda", tenta a mesma chave de novo
+                // até 6 vezes, esperando 5, 10, 15, 20, 25 e 30 s (cabe nos 300 s da função).
+                if (sameKeyRetries < MAX_SAME_KEY_RETRIES && Date.now() - functionStartTime < 200000) {
+                    sameKeyRetries++;
+                    const waitMs = 5000 * sameKeyRetries;
+                    emit({ type: 'overloaded_wait', n: sameKeyRetries, max: MAX_SAME_KEY_RETRIES, seconds: waitMs / 1000, keyTail: apiKey.slice(-4) });
+                    await sleep(waitMs);
+                    kIdx--; // repete a mesma chave
+                    continue;
+                }
+                overloadedInCall++;
                 if (overloadedInCall >= 2) break;
                 await sleep(1500);
                 continue;
