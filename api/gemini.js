@@ -335,6 +335,10 @@ const ALLOWED_MODELS = new Set(['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 // Hydrogen: teto de saída síncrona (pensamento + resposta) = 65.536 tokens
 const HYDROGEN_MAX_OUTPUT_TOKENS = 65536;
+// Orçamento de raciocínio padrão das aulas = 24.576 tokens (máximo aceito pelo Gemini 2.5 Flash).
+// No 3.8 e no Hydrogen o raciocínio não se mede em tokens: o equivalente é thinkingLevel HIGH, e o teto de saída é aberto (65.536)
+// para o pensamento caber junto com a aula.
+const LESSON_DEFAULT_THINKING_BUDGET = 24576;
 // Hydrogen pensa mais (nível padrão do modelo é "high"): mais tempo por chave e pausa maior entre chaves
 // para não estourar a cota por minuto (RPM) do projeto. Os limites exatos de RPM não são publicados por modelo;
 // o proxy descobre pelo 429 do Google (tempo de espera + projeto) e põe a chave/projeto em descanso.
@@ -405,7 +409,9 @@ export default async function handler(request, response) {
     const supabase = (supabaseUrl && supabaseKey) ? createClient(supabaseUrl, supabaseKey) : null;
 
     const hashKey = (k) => crypto.createHash('sha256').update(k.trim()).digest('hex');
-    const getTodayStr = () => new Date().toISOString().split('T')[0];
+    // A cota diária do Google zera à meia-noite do Pacífico (05h em Brasília). Antes usava a data UTC e a chave
+    // ficava marcada como esgotada até 21h de Brasília, mesmo depois de o Google já ter devolvido o limite.
+    const getTodayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 
     const withTimeout = async (promise, ms, timeoutMsg = 'TIMEOUT') => {
       let timer;
@@ -1576,14 +1582,14 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             // Configuração compatível de thinkingConfig e maxOutputTokens para Gemini 2.5 Flash:
             if (taskType === 'ebd' || taskType === 'teacher_ebd' || taskType === 'thematic_ebd' || taskType === 'upgrade_ebd' || taskType === 'upgrade_teacher_ebd' || taskType === 'upgrade_thematic_ebd') {
                 const { maxWords } = buildPageBudgetPlan(targetPages, 4);
-                legacyLevelBudget = getThinkingConfig(thinkingLevel).thinkingBudget; // usado só para escolher thinkingLevel no 3.x/4
+                legacyLevelBudget = thinkingLevel ? getThinkingConfig(thinkingLevel).thinkingBudget : 3072; // sem nível informado = máximo (HIGH) // usado só para escolher thinkingLevel no 3.x/4
                 // Gemini 2.5 Flash aceita até 24.576 tokens de raciocínio. Antes "Máximo" dava só 3.072 (por isso a aula saía em segundos).
                 const lessonBudgetByLevel = (lvl) => {
                     const l = String(lvl || '').toLowerCase().trim();
                     if (l === 'minimal' || l === 'minimo' || l === 'mínimo' || l === 'off') return 1024;
                     if (l === 'low' || l === 'baixo') return 4096;
-                    if (l === 'high' || l === 'maximo' || l === 'máximo' || l === 'profundo') return 16384;
-                    return 8192;
+                    if (l === 'medium' || l === 'medio' || l === 'médio' || l === 'padrao' || l === 'padrão') return 12288;
+                    return LESSON_DEFAULT_THINKING_BUDGET; // máximo / alto / sem nível informado: 24.576 (teto do 2.5 Flash)
                 };
                 const lessonBudget = lessonBudgetByLevel(thinkingLevel);
                 config.thinkingConfig = { thinkingBudget: lessonBudget };
@@ -1640,6 +1646,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                     level = ThinkingLevel.MEDIUM;
                 }
                 config.thinkingConfig = { thinkingLevel: level };
+                if (lessonTask) config.maxOutputTokens = 65536; // raciocínio conta dentro do teto de saída
             }
 
             // Gemini 4 Hydrogen (id oficial: gemini-4-hydrogen). Regras da documentação do Google:
@@ -1677,6 +1684,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
     let successResponse = null;
     const triedKeysLog = [];
     const failedHashes = [];
+    let overloadedInCall = 0; // erros 503 "alta demanda" (valem para o MODELO inteiro, não para a chave)
     const functionStartTime = Date.now();
 
     // Tarefas interativas que precisam de resposta rápida com raciocínio balanceado
@@ -1762,6 +1770,17 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             }
 
             triedKeysLog[triedKeysLog.length - 1].status = 'FALHA: ' + msg.substring(0, 120);
+
+            // 503 / alta demanda: o Google está sobrecarregado neste MODELO. Não é culpa da chave: não pomos a chave de castigo
+            // (antes cada chave ia para 15 s de descanso e o pool encolhia) e não gastamos várias chaves seguidas.
+            // Devolvemos "overloaded" para o app esperar e tentar de novo o MESMO modelo (sem trocar sozinho).
+            if (/503|high demand|UNAVAILABLE|overloaded/i.test(msg) && !/429|RESOURCE_EXHAUSTED|Quota/i.test(msg)) {
+                overloadedInCall++;
+                failedHashes.pop();
+                if (overloadedInCall >= 2) break;
+                await sleep(1500);
+                continue;
+            }
 
             // Chave/projeto que o Google não libera mais para este modelo: não insistir por 24h (só para este modelo)
             if (msg.includes('no longer available') || msg.includes('NOT_FOUND') || (msg.includes('404') && msg.toLowerCase().includes('model'))) {
@@ -1991,6 +2010,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
         const remainingCandidateCount = candidateKeys.length - triedCount;
 
         return response.status(503).json({ 
+            overloaded: overloadedInCall > 0 && overloadedInCall >= triedKeysLog.length - 0 ? true : overloadedInCall > 0,
             error: `Modelo ${selectedModel}: tentamos ${triedCount} chaves neste ciclo. Último status: ${lastError?.message || 'TIMEOUT/COTA'}.`, 
             model: selectedModel,
             rotationLog: triedKeysLog,

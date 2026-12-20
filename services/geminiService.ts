@@ -117,7 +117,10 @@ export const generateContent = async (
     const allRotationLogs: any[] = [];
     
     const isInteractive = ['assistente_chat', 'tira_duvidas', 'commentary', 'fetch_primary_source', 'metadata'].includes(taskType);
-    const maxClientCycles = isInteractive ? 3 : 5;
+    // Aulas: se o Google estiver com alta demanda (503) no modelo escolhido, o app espera e tenta de novo o MESMO modelo
+    // por até ~9 minutos (antes desistia em ~40 s). Tarefas rápidas mantêm o comportamento antigo.
+    const maxClientCycles = isInteractive ? 3 : 40;
+    const heavyDeadline = Date.now() + 9 * 60 * 1000;
     const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_AI_MODEL);
     const cycleTimeoutMs = isInteractive ? 55000 : 295000;
     let lastErrorMessage = "Falha na comunicação com o Professor Virtual.";
@@ -221,7 +224,7 @@ export const generateContent = async (
                 allRotationLogs.push(...data.rotationLog);
             }
 
-            if (data?.failedKeyHashes && Array.isArray(data.failedKeyHashes)) {
+            if (data?.failedKeyHashes && Array.isArray(data.failedKeyHashes) && data.failedKeyHashes.length > 0) {
                 data.failedKeyHashes.forEach((h: string) => attemptedHashes.add(h));
                 saveExhaustedHashesToCache(data.failedKeyHashes, 75000); // Salva na quarentena por 75s
             }
@@ -287,14 +290,35 @@ export const generateContent = async (
             // 503 "alta demanda" vale para o MODELO inteiro, não para a chave: insistir em mais chaves só gasta cota.
             const cycleLogs: any[] = Array.isArray(data?.rotationLog) ? data.rotationLog : [];
             const allOverloaded = cycleLogs.length > 0 && cycleLogs.every((l: any) => /503|UNAVAILABLE|high demand/i.test(String(l.status || '')));
-            overloadCycles = allOverloaded ? overloadCycles + 1 : 0;
-            if (overloadCycles >= 2) {
-                lastErrorMessage = 'O Google está com alta demanda neste modelo agora (erro 503, vale para todas as chaves)';
-                break;
+            const serverSaysOverloaded = data?.overloaded === true || allOverloaded;
+            overloadCycles = serverSaysOverloaded ? overloadCycles + 1 : 0;
+            if (serverSaysOverloaded) lastErrorMessage = 'O Google está com alta demanda neste modelo agora (erro 503, vale para todas as chaves)';
+
+            if (serverSaysOverloaded && isInteractive && overloadCycles >= 2) break;
+            if (!isInteractive && Date.now() > heavyDeadline) break;
+
+            if (serverSaysOverloaded && !isInteractive) {
+                // Espera crescente (10 s, 15 s, 22 s ... até 60 s) e tenta de novo o mesmo modelo, sem trocar sozinho
+                const waitMs = Math.min(60000, Math.round(10000 * Math.pow(1.5, overloadCycles - 1))) + Math.floor(Math.random() * 3000);
+                const label = getAiModelLabel(modelForRequest);
+                const started = Date.now();
+                while (Date.now() - started < waitMs) {
+                    const left = Math.ceil((waitMs - (Date.now() - started)) / 1000);
+                    onProgress?.({
+                        percent: Math.min(30 + overloadCycles, 60),
+                        message: `Google com alta demanda no ${label}. Nova tentativa em ${left}s (tentativa ${overloadCycles + 1})...`,
+                        stage: 'connecting',
+                        cycle,
+                        attempt: cycle,
+                        totalKeys: 43
+                    });
+                    await new Promise(r => setTimeout(r, 1000));
+                }
+                continue;
             }
 
-            // Intervalo antes do próximo ciclo: espaça as requisições por minuto (mais longo se houve sobrecarga)
-            await new Promise(resolve => setTimeout(resolve, allOverloaded ? 5000 + Math.floor(Math.random() * 3000) : 2000));
+            // Intervalo antes do próximo ciclo: espaça as requisições por minuto
+            await new Promise(resolve => setTimeout(resolve, 2000));
 
         } catch (error: any) {
             if (progressTimer) clearInterval(progressTimer);
