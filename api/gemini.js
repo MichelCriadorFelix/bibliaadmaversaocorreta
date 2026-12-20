@@ -335,6 +335,21 @@ const ALLOWED_MODELS = new Set(['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 // Hydrogen: teto de saída síncrona (pensamento + resposta) = 65.536 tokens
 const HYDROGEN_MAX_OUTPUT_TOKENS = 65536;
+// Teto de saída por nível de raciocínio nas aulas (o raciocínio divide o teto com o texto).
+// Uma aula de 2.500-3.500 palavras usa ~6-9 mil tokens de texto; o resto é folga para o raciocínio.
+function lessonOutputCap(level) {
+    const l = String(level || '').toUpperCase();
+    if (l === 'HIGH') return 49152;
+    if (l === 'MEDIUM') return 32768;
+    return 24576;
+}
+// Degrau seguinte de raciocínio (usado quando a requisição trava: tenta de novo mais leve)
+function lowerThinkingLevel(level) {
+    const l = String(level || '').toUpperCase();
+    if (l === 'HIGH') return { level: 'MEDIUM', cap: lessonOutputCap('MEDIUM') };
+    if (l === 'MEDIUM') return { level: 'LOW', cap: lessonOutputCap('LOW') };
+    return null;
+}
 // Orçamento de raciocínio padrão das aulas = 24.576 tokens (máximo aceito pelo Gemini 2.5 Flash).
 // No 3.8 e no Hydrogen o raciocínio não se mede em tokens: o equivalente é thinkingLevel HIGH, e o teto de saída é aberto (65.536)
 // para o pensamento caber junto com a aula.
@@ -1647,7 +1662,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                     level = ThinkingLevel.MEDIUM;
                 }
                 config.thinkingConfig = { thinkingLevel: level };
-                if (lessonTask) config.maxOutputTokens = 65536; // raciocínio conta dentro do teto de saída
+                if (lessonTask) config.maxOutputTokens = lessonOutputCap(level); // raciocínio conta dentro do teto de saída
             }
 
             // Gemini 4 Hydrogen (id oficial: gemini-4-hydrogen). Regras da documentação do Google:
@@ -1670,7 +1685,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 }
                 config.thinkingConfig = { thinkingLevel: level };
                 if (lessonTask) {
-                    config.maxOutputTokens = HYDROGEN_MAX_OUTPUT_TOKENS;
+                    config.maxOutputTokens = lessonOutputCap(level);
                 } else {
                     config.maxOutputTokens = Math.max(config.maxOutputTokens || 0, taskType === 'dictionary' ? 32768 : 16384);
                 }
@@ -1729,6 +1744,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
     const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 30000 : 20000) : (isHeavyLessonTask ? 230000 : (hydrogen ? 60000 : 35000));
     const maxBatchTime = isInteractiveTask ? 55000 : 240000; // sobra para a chave seguinte não ser cortada pelo limite de 300 s da função
 
+    let stallDowngrades = 0; // quantas vezes uma requisição travou; cada uma baixa o raciocínio em um degrau
     let hydrogenThoughtsOff = false; // se o Google recusar includeThoughts no Hydrogen, repete sem ele
     let sameKeyRetries = 0; // 503 em aula: insiste na MESMA chave com espera crescente antes de concluir "alta demanda"
     const MAX_SAME_KEY_RETRIES = isHeavyLessonTask ? 6 : 0;
@@ -1767,6 +1783,13 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 let stalled = false;
                 let stallTimer = setTimeout(() => { stalled = true; ctrl.abort(); }, stallMs);
                 streamCfg.abortSignal = ctrl.signal;
+                for (let d = 0; d < stallDowngrades; d++) {
+                    const cur = streamCfg.thinkingConfig && streamCfg.thinkingConfig.thinkingLevel;
+                    const nxt = cur ? lowerThinkingLevel(cur) : null;
+                    if (!nxt) break;
+                    streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, thinkingLevel: nxt.level };
+                    streamCfg.maxOutputTokens = Math.min(streamCfg.maxOutputTokens || nxt.cap, nxt.cap);
+                }
                 const consume = (async () => {
                   try {
                     const stream = await ai.models.generateContentStream({
@@ -1883,6 +1906,10 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             // 1. Timeout por sobrecarga ou lentidão da chave
             if (msg.includes('KEY_CALL_TIMEOUT') || msg.includes('TIMEOUT') || msg.includes('AbortError')) {
                 triedKeysLog[triedKeysLog.length - 1].status = `TIMEOUT (${Math.round(perKeyTimeoutMs/1000)}s) - Passando para próxima chave`;
+                if (streamMode && /requisição parada/.test(msg) && stallDowngrades < 2) {
+                    stallDowngrades++;
+                    emit({ type: 'note', message: 'A requisição ficou parada no Google. Repetindo com outra chave e raciocínio um degrau mais leve para começar a escrever mais cedo.' });
+                }
                 // NÃO marcar como esgotada ou inválida (apenas lenta momentaneamente)
                 continue;
             }

@@ -33,7 +33,7 @@ export interface GenerationContext {
 
 // --- MODELO DE IA ESCOLHIDO PELO ADMIN (nunca troca sozinho) ---
 export const AI_MODELS = [
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', desc: 'Novo e mais capaz. Raciocina por padrão no nível alto e pode levar minutos antes da primeira palavra: use Raciocínio Baixo ou Médio para começar a escrever mais cedo. Resposta de até 65 mil tokens.' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', desc: 'Novo e mais capaz. Raciocina por padrão no nível alto e pode levar minutos antes da primeira palavra: use Raciocínio Baixo ou Médio para começar a escrever mais cedo. Recomendado: Raciocínio Médio.' },
   { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', desc: 'Mais novo. Pode ter alta demanda em horários de pico.' },
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', desc: 'Estável e testado no dia a dia.' },
 ];
