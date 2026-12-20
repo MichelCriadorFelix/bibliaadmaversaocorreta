@@ -2021,7 +2021,12 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 try {
                     const lessonTask = ['ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_thematic_ebd'].includes(taskType);
                     if (lessonTask && streamMode && targetPages) {
-                        const wc = (t) => String(t).trim().split(/\s+/).filter(Boolean).length;
+                        // Conta como o app: só palavras VISÍVEIS (sem a explicação oculta de [[termo|...]] nem o comando oculto de {{fonte|ref|...}})
+                        const wc = (t) => String(t)
+                            .replace(/\[\[([^\]|]+?)\|[^\]]*?\]\]/g, '$1')
+                            .replace(/\{\{([^}|]+?)\|([^}|]+?)(?:\|[^}]*?)?\}\}/g, '$1 $2')
+                            .replace(/^[#*>\-\s]+/gm, '').replace(/[*_`~]/g, '')
+                            .trim().split(/\s+/).filter(Boolean).length;
                         const budget = buildPageBudgetPlan(targetPages, 4);
                         const ceiling = budget.maxWords;
                         const got = wc(successResponse);
@@ -2060,7 +2065,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                             if (elapsedS < 140) {
                                 emit({ type: 'progress', phase: 'condensing', words: got, target: ceiling });
                                 const goal = Math.round((budget.minWords + budget.maxWords) / 2);
-                                const condensePrompt = `Você recebeu uma aula pronta com ${got} palavras. A meta é de NO MÁXIMO ${ceiling} palavras (ideal por volta de ${goal}). ENXUGUE o texto até essa meta.\n\nREGRAS:\n- Mantenha o título e TODOS os tópicos (##) e subtópicos (###), na mesma ordem.\n- Mantenha as referências bíblicas e as aspas dos versículos exatamente como estão.\n- Mantenha as caixas [[termo|explicação]] mais importantes e as fontes {{...}}; corte as menos relevantes.\n- Corte repetições, floreios, frases de enchimento e exemplos redundantes.\n- NÃO acrescente conteúdo novo, NÃO mude a doutrina, NÃO use tabelas, responda só com a aula final em Markdown.\n\n=== AULA ===\n${successResponse}`;
+                                const condensePrompt = `Você recebeu uma aula pronta com ${got} palavras. A meta é ENTRE ${budget.minWords} e ${ceiling} palavras VISÍVEIS (ideal por volta de ${goal}; não conte a explicação dentro de [[termo|explicação]] nem o comando dentro de {{fonte|ref|comando}}). ENXUGUE sem passar do teto e SEM FICAR ABAIXO de ${budget.minWords} palavras: corte só o que for repetição ou enchimento.\n\nREGRAS:\n- Mantenha o título e TODOS os tópicos (##) e subtópicos (###), na mesma ordem.\n- Mantenha as referências bíblicas e as aspas dos versículos exatamente como estão.\n- Mantenha as caixas [[termo|explicação]] mais importantes e as fontes {{...}}; corte as menos relevantes.\n- Corte repetições, floreios, frases de enchimento e exemplos redundantes.\n- NÃO acrescente conteúdo novo, NÃO mude a doutrina, NÃO use tabelas, responda só com a aula final em Markdown.\n\n=== AULA ===\n${successResponse}`;
                                 const condenseTimeoutMs = Math.max(20000, Math.min(100000, 265000 - (Date.now() - functionStartTime)));
                                 let t2 = '';
                                 if (useInteractions) {
@@ -2083,7 +2088,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                                     t2 = r2?.text || '';
                                 }
                                 const w2 = wc(t2);
-                                if (t2 && w2 >= ceiling * 0.7 && w2 < got * 0.95) {
+                                if (t2 && w2 >= budget.minWords * 0.92 && w2 <= ceiling * 1.08 && w2 < got * 0.95) {
                                     successResponse = t2;
                                     emit({ type: 'note', message: `Metragem ajustada: de ${got} para ${w2} palavras (meta até ${ceiling}).` });
                                 } else {
