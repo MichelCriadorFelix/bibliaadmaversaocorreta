@@ -1753,7 +1753,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
 
             let aiResponse;
             if (streamMode) {
-                emit({ type: 'attempt', n: triedKeysLog.length, model: TARGET_MODEL, poolTotal: uniqueKeys.length, inputTokens: estInputTokens });
+                emit({ type: 'attempt', n: triedKeysLog.length, keyTail: apiKey.slice(-4), model: TARGET_MODEL, poolTotal: uniqueKeys.length, available: candidateKeys.length, inputTokens: estInputTokens });
                 const streamCfg = { ...config };
                 if (!hydrogen && streamCfg.thinkingConfig) streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, includeThoughts: true };
                 const consume = (async () => {
@@ -1822,7 +1822,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             lastError = error;
             failedHashes.push(currentHash);
             const msg = error.message || String(error);
-            emit({ type: 'attempt_failed', n: triedKeysLog.length, reason: failReason(msg) });
+            emit({ type: 'attempt_failed', n: triedKeysLog.length, keyTail: apiKey.slice(-4), reason: failReason(msg) });
             
             // 1. Timeout por sobrecarga ou lentidão da chave
             if (msg.includes('KEY_CALL_TIMEOUT') || msg.includes('TIMEOUT') || msg.includes('AbortError')) {

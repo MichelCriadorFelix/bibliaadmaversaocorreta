@@ -214,10 +214,10 @@ export const generateContent = async (
                 const modelLabel = getAiModelLabel(modelForRequest);
                 const handle = (ev: any) => {
                     if (ev.type === 'attempt') {
-                        lastRealMsg = `Conectado ao ${modelLabel} (chave ${ev.n}). Aguardando o raciocínio começar`;
+                        lastRealMsg = `Conectado ao ${modelLabel} com a chave final ${ev.keyTail} (tentativa ${allRotationLogs.length + ev.n} no total; ${ev.available ?? '?'} de ${ev.poolTotal ?? 43} chaves disponíveis). Aguardando o raciocínio começar`;
                         lastRealPct = Math.max(lastRealPct, 10);
                     } else if (ev.type === 'attempt_failed') {
-                        lastRealMsg = `Chave ${ev.n} falhou: ${ev.reason}. Tentando a próxima`;
+                        lastRealMsg = `Chave final ${ev.keyTail} falhou: ${ev.reason}. Sorteando outra chave do pool`;
                     } else if (ev.type === 'progress') {
                         if (ev.phase === 'thinking') {
                             const tc = ev.thoughtChars || 0;
