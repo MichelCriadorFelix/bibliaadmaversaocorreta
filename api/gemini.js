@@ -1691,6 +1691,32 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                 }
             }
 
+            // Gemini 2.5 Flash em MODO MÁXIMO (pedido do Michel: quando este modelo é escolhido, extrair tudo dele).
+            //  - thinkingBudget = 24.576 (teto do 2.5 Flash) em TODAS as tarefas: é só um teto, o modelo gasta o que precisa;
+            //  - maxOutputTokens = 65.536 (teto do modelo): o raciocínio conta dentro da saída, então nada é cortado;
+            //  - aulas: amostragem mais conservadora (temperatura menor) para obedecer melhor às diretrizes;
+            //  - aulas: protocolo de obediência no system prompt (leitura das regras, rascunho interno, auditoria antes de entregar).
+            if (selectedModel.startsWith('gemini-2.5')) {
+                const lessonTask25 = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType);
+                config.thinkingConfig = { thinkingBudget: LESSON_DEFAULT_THINKING_BUDGET };
+                config.maxOutputTokens = 65536;
+                if (lessonTask25) {
+                    config.temperature = 0.2;
+                    config.topP = 0.9;
+                    config.topK = 32;
+                    if (typeof config.systemInstruction === 'string') {
+                        config.systemInstruction += `
+
+PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
+1) Antes de escrever, releia TODAS as diretrizes do prompt (estrutura, limite de palavras/páginas, formato, regras de citação bíblica, instruções do professor e conteúdo existente) e planeje internamente o que cada seção exige.
+2) Cumpra cada diretriz literalmente. Se duas parecerem conflitar, siga a mais específica e a que o professor pediu expressamente.
+3) Use o raciocínio disponível para conferir referências bíblicas, coerência doutrinária e o encadeamento entre as seções antes de redigir. Não invente versículos, autores, datas ou citações.
+4) Entregue a aula COMPLETA, até o fim da estrutura pedida, sem resumir, sem pular seções e sem interromper no meio.
+5) Antes de finalizar, faça uma auditoria silenciosa: todas as seções presentes? limite de palavras respeitado? textos bíblicos no formato exigido? Corrija o que faltar e só então entregue.`;
+                    }
+                }
+            }
+
             if (schema) {
                 config.responseMimeType = "application/json";
                 config.responseSchema = schema;
