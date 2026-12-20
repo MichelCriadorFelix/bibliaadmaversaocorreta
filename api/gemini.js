@@ -2079,20 +2079,23 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                             const goal = Math.round((budget.minWords + budget.maxWords) / 2);
                             let cur = successResponse, curW = got, bestT = successResponse, bestW = got;
                             const okLow = Math.round(budget.minWords * 0.92), okHigh = Math.round(ceiling * 1.05);
-                            for (let pass = 1; pass <= 2 && curW > okHigh; pass++) {
+                            // O modelo tende a cortar MAIS do que o pedido (ex.: pedido -20%, entregou -33%). Medimos esse "fator de excesso"
+                            // e, na passada seguinte, pedimos um corte proporcionalmente menor, partindo do texto que estava acima da meta.
+                            let factor = 1.0, reqGoal = goal, baseT = cur, baseW = curW;
+                            for (let pass = 1; pass <= 3 && baseW > okHigh; pass++) {
                                 const elapsedNow = (Date.now() - functionStartTime) / 1000;
-                                if (elapsedNow > (pass === 1 ? 150 : 175)) { emit({ type: 'note', message: `A aula saiu com ${curW} palavras (meta ${budget.minWords} a ${ceiling}). Não houve tempo para enxugar mais.` }); break; }
-                                emit({ type: 'progress', phase: 'condensing', words: curW, target: ceiling });
-                                const parts = cur.split(/^(?=## )/m);
-                                const scale = goal / curW;
+                                if (elapsedNow > (pass === 1 ? 150 : 170)) { emit({ type: 'note', message: `A aula saiu com ${curW} palavras (meta ${budget.minWords} a ${ceiling}). Não houve tempo para enxugar mais.` }); break; }
+                                reqGoal = Math.round(baseW - (baseW - goal) / factor);
+                                emit({ type: 'progress', phase: 'condensing', words: baseW, target: ceiling });
+                                const parts = baseT.split(/^(?=## )/m);
+                                const scale = reqGoal / baseW;
                                 const rows = parts.map((pt, i) => {
                                     const w = wc(pt);
                                     const heading = (pt.match(/^#{1,3}\s*(.+)$/m) || [, 'Introdução'])[1].slice(0, 70);
-                                    const isIntroOrEnd = i === 0;
-                                    const tgt = w < 120 ? w : Math.max(80, Math.round(w * (isIntroOrEnd ? Math.min(1, scale + 0.1) : scale)));
+                                    const tgt = w < 120 ? w : Math.max(80, Math.round(w * (i === 0 ? Math.min(1, scale + 0.1) : scale)));
                                     return `- ${heading}: ${w} palavras atuais -> meta ${tgt}`;
                                 }).join('\n');
-                                const condensePrompt = `Você recebeu uma aula pronta com ${curW} palavras VISÍVEIS. A meta TOTAL é ENTRE ${budget.minWords} e ${ceiling} palavras (ideal ${goal}). Não conte a explicação dentro de [[termo|explicação]] nem o comando dentro de {{fonte|ref|comando}}.\n\nMETA POR SEÇÃO (siga cada uma, tolerância de 7%):\n${rows}\n\nREGRAS:\n- Mantenha o título e TODOS os tópicos (##) e subtópicos (###), na mesma ordem, e as PÉROLAS DE OURO e a TIPOLOGIA.\n- Mantenha as referências bíblicas e as aspas dos versículos como estão; corte só repetição, floreio, enchimento e exemplos redundantes.\n- Mantenha as caixas [[termo|explicação]] e as fontes {{...}} mais importantes.\n- NÃO fique abaixo do mínimo de ${budget.minWords} palavras no total, NÃO ultrapasse ${ceiling}.\n- NÃO acrescente conteúdo novo, NÃO mude a doutrina, NÃO use tabelas; responda só com a aula final em Markdown.\n\n=== AULA ===\n${cur}`;
+                                const condensePrompt = `Você recebeu uma aula pronta com ${baseW} palavras VISÍVEIS. REDUZA-A para aproximadamente ${reqGoal} palavras visíveis (tolerância de 5%): corte só o necessário, nem a mais nem a menos. Não conte a explicação dentro de [[termo|explicação]] nem o comando dentro de {{fonte|ref|comando}}.\n\nMETA POR SEÇÃO (siga cada uma):\n${rows}\n\nREGRAS:\n- Mantenha o título e TODOS os tópicos (##) e subtópicos (###), na mesma ordem, e as PÉROLAS DE OURO e a TIPOLOGIA.\n- Mantenha as referências bíblicas e as aspas dos versículos como estão; corte só repetição, floreio, enchimento e exemplos redundantes.\n- Mantenha as caixas [[termo|explicação]] e as fontes {{...}} mais importantes.\n- NÃO corte além da meta: o resultado NÃO pode ficar abaixo de ${Math.round(reqGoal * 0.95)} palavras.\n- NÃO acrescente conteúdo novo, NÃO mude a doutrina, NÃO use tabelas; responda só com a aula final em Markdown.\n\n=== AULA ===\n${baseT}`;
                                 const condenseTimeoutMs = Math.max(20000, Math.min(110000, 270000 - (Date.now() - functionStartTime)));
                                 let t2 = '';
                                 try {
@@ -2120,14 +2123,28 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                                     break;
                                 }
                                 const w2 = wc(t2);
-                                const hasAllTopics = (t2.match(/^## /gm) || []).length >= (cur.match(/^## /gm) || []).length;
-                                if (t2 && hasAllTopics && w2 >= okLow && w2 < curW * 0.97) {
-                                    cur = t2; curW = w2;
-                                    if (Math.abs(w2 - goal) < Math.abs(bestW - goal)) { bestT = t2; bestW = w2; }
-                                } else {
-                                    emit({ type: 'note', message: `Enxugar (passada ${pass}) devolveu ${w2} palavras, fora do aceitável (${okLow} a ${curW}); descartada.` });
+                                const hasAllTopics = (t2.match(/^## /gm) || []).length >= (baseT.match(/^## /gm) || []).length;
+                                if (!t2 || !hasAllTopics) {
+                                    emit({ type: 'note', message: `Enxugar (passada ${pass}) perdeu tópicos; descartada.` });
                                     break;
                                 }
+                                if (w2 >= okLow && w2 <= okHigh) {
+                                    bestT = t2; bestW = w2; curW = w2;
+                                    emit({ type: 'note', message: `Enxugar (passada ${pass}): pedi ${reqGoal}, veio ${w2} (dentro da meta).` });
+                                    break;
+                                }
+                                emit({ type: 'note', message: `Enxugar (passada ${pass}): pedi ${reqGoal}, veio ${w2} (fora da faixa ${okLow} a ${okHigh}).` });
+                                if (w2 < okLow) {
+                                    // cortou demais: aprende o fator e repete a partir do texto original (acima da meta)
+                                    const asked = baseW - reqGoal, did = baseW - w2;
+                                    if (asked > 0) factor = Math.max(1.05, Math.min(3, did / asked));
+                                } else if (w2 < baseW * 0.97) {
+                                    // cortou de menos: usa como nova base e pede o restante
+                                    const asked = baseW - reqGoal, did = baseW - w2;
+                                    if (asked > 0) factor = Math.max(0.3, Math.min(3, did / asked));
+                                    baseT = t2; baseW = w2;
+                                    if (Math.abs(w2 - goal) < Math.abs(bestW - goal)) { bestT = t2; bestW = w2; }
+                                } else break;
                             }
                             if (bestT !== successResponse) {
                                 successResponse = bestT;
