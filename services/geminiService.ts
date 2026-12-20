@@ -229,6 +229,9 @@ export const generateContent = async (
                             const w = ev.words || 0;
                             lastRealPct = Math.max(lastRealPct, 30 + Math.round(Math.min(1, w / targetWords) * 58));
                             lastRealMsg = `Escrevendo: ${w.toLocaleString('pt-BR')} de ~${targetWords.toLocaleString('pt-BR')} palavras`;
+                        } else if (ev.phase === 'condensing') {
+                            lastRealPct = Math.max(lastRealPct, 89);
+                            lastRealMsg = `Passou do limite (${(ev.words || 0).toLocaleString('pt-BR')} palavras, meta até ${(ev.target || 0).toLocaleString('pt-BR')}). Enxugando o texto até a meta`;
                         } else if (ev.phase === 'validating') {
                             lastRealPct = 90;
                             lastRealMsg = 'Texto recebido. Conferindo citações com a Bíblia ACF oficial';

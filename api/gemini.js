@@ -1800,6 +1800,43 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             if (aiResponse?.text) {
                 successResponse = aiResponse.text;
                 triedKeysLog[triedKeysLog.length - 1].status = `SUCESSO (${TARGET_MODEL})`;
+
+                // CONTROLE DE METRAGEM (aulas): o modelo costuma passar do limite. Se estourou mais de 12% do teto
+                // e ainda há tempo na função, faz UMA segunda passada só para enxugar até a meta (sem acrescentar nada).
+                try {
+                    const lessonTask = ['ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_thematic_ebd'].includes(taskType);
+                    if (lessonTask && streamMode && targetPages) {
+                        const wc = (t) => String(t).trim().split(/\s+/).filter(Boolean).length;
+                        const budget = buildPageBudgetPlan(targetPages, 4);
+                        const ceiling = budget.maxWords;
+                        const got = wc(successResponse);
+                        const elapsedS = (Date.now() - functionStartTime) / 1000;
+                        if (got > ceiling * 1.12) {
+                            if (elapsedS < 150) {
+                                emit({ type: 'progress', phase: 'condensing', words: got, target: ceiling });
+                                const goal = Math.round((budget.minWords + budget.maxWords) / 2);
+                                const condensePrompt = `Você recebeu uma aula pronta com ${got} palavras. A meta é de NO MÁXIMO ${ceiling} palavras (ideal por volta de ${goal}). ENXUGUE o texto até essa meta.\n\nREGRAS:\n- Mantenha o título e TODOS os tópicos (##) e subtópicos (###), na mesma ordem.\n- Mantenha as referências bíblicas e as aspas dos versículos exatamente como estão.\n- Mantenha as caixas [[termo|explicação]] mais importantes e as fontes {{...}}; corte as menos relevantes.\n- Corte repetições, floreios, frases de enchimento e exemplos redundantes.\n- NÃO acrescente conteúdo novo, NÃO mude a doutrina, NÃO use tabelas, responda só com a aula final em Markdown.\n\n=== AULA ===\n${successResponse}`;
+                                const cfg2 = { ...config, maxOutputTokens: Math.min(65536, Math.round(ceiling * 3) + 8192) };
+                                delete cfg2.thinkingConfig;
+                                if (!isHydrogenModel(TARGET_MODEL)) cfg2.thinkingConfig = TARGET_MODEL.startsWith('gemini-2.5') ? { thinkingBudget: 1024 } : { thinkingLevel: ThinkingLevel.LOW };
+                                else cfg2.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+                                const r2 = await withTimeout(ai.models.generateContent({ model: TARGET_MODEL, contents: [{ parts: [{ text: condensePrompt }] }], config: cfg2 }), Math.max(20000, Math.min(120000, 280000 - (Date.now() - functionStartTime))), 'CONDENSE_TIMEOUT');
+                                const t2 = r2?.text || '';
+                                const w2 = wc(t2);
+                                if (t2 && w2 >= ceiling * 0.7 && w2 < got * 0.95) {
+                                    successResponse = t2;
+                                    emit({ type: 'note', message: `Metragem ajustada: de ${got} para ${w2} palavras (meta até ${ceiling}).` });
+                                } else {
+                                    emit({ type: 'note', message: `A aula saiu com ${got} palavras (meta ${ceiling}); o ajuste automático não melhorou e o texto original foi mantido.` });
+                                }
+                            } else {
+                                emit({ type: 'note', message: `A aula saiu com ${got} palavras (meta ${ceiling}). Não houve tempo para o ajuste automático.` });
+                            }
+                        }
+                    }
+                } catch (e) {
+                    emit({ type: 'note', message: 'Ajuste automático de metragem falhou; texto original mantido.' });
+                }
                 
                 if (global.exhaustedKeys) {
                     global.exhaustedKeys.delete(apiKey);
