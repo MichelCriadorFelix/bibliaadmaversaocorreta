@@ -339,6 +339,14 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
         latestRequestKeyRef.current = key;
         setChapterFocusSuggestion(null);
 
+        // Capítulo que não existe no livro (ex.: "Mateus 91" ao trocar de Salmos para Mateus):
+        // não gera nem grava sugestão — antes isso gastava chave de IA e sujava o cache.
+        const bookMeta = BIBLE_BOOKS.find(x => x.name === b);
+        if (bookMeta && c > bookMeta.chapters) {
+            setIsLoadingFocusSuggestion(false);
+            return;
+        }
+
         if (!skipCache) {
             try {
                 const cached = await db.entities.ChapterFocusSuggestion.get(key);
@@ -357,18 +365,23 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
         setIsLoadingFocusSuggestion(true);
         const weight = weightOverride !== undefined ? weightOverride : chapterRelevanceWeight;
         try {
-            const text = await generateContent(
-                `Pontos de atenção para ${b} ${c}`,
-                null,
-                false,
-                'chapter_focus_suggestion',
-                {
-                    book: b,
-                    chapter: c,
-                    relevanceWeight: weight || undefined,
-                    existingContent: isTeacherMode ? teacherStudentContent : undefined,
-                }
-            );
+            // Watchdog: se a IA não responder em 75 s, solta o "Gerando sugestão..." em vez de
+            // ficar preso para sempre (o professor pode clicar em "Gerar outra").
+            const text = await Promise.race([
+                generateContent(
+                    `Pontos de atenção para ${b} ${c}`,
+                    null,
+                    false,
+                    'chapter_focus_suggestion',
+                    {
+                        book: b,
+                        chapter: c,
+                        relevanceWeight: weight || undefined,
+                        existingContent: isTeacherMode ? teacherStudentContent : undefined,
+                    }
+                ),
+                new Promise<never>((_, reject) => setTimeout(() => reject(new Error('sugestao_timeout')), 75000)),
+            ]);
             const clean = typeof text === 'string' ? text.trim() : '';
             if (clean) {
                 db.entities.ChapterFocusSuggestion.save({ chapter_key: key, book: b, chapter: c, suggestion: clean, relevance_weight: weight || null }).catch(() => {});
@@ -472,6 +485,13 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
     // necessidade. Além disso, aplicamos um debounce de 450ms para que navegar rapidamente entre
     // livros/capítulos não dispare chamadas de IA em segundo plano para capítulos intermediários.
     const studentContentText = content?.student_content;
+
+    // Ao trocar de livro ou capítulo, a caixa "Instruções customizadas" é esvaziada: ela guardava a
+    // sugestão do capítulo anterior e a geração da aula nova podia sair com instruções erradas.
+    useEffect(() => {
+        setCustomInstructions('');
+    }, [book, chapter]);
+
     useEffect(() => {
         if (!isAdmin) return;
         const timer = setTimeout(() => {

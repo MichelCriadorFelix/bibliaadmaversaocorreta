@@ -644,7 +644,7 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                             <div className="w-12 h-12 bg-[#8B0000]/10 rounded-2xl flex items-center justify-center">
                                 <Book className="w-6 h-6 text-[#8B0000]" />
                             </div>
-                            <select value={book} onChange={(e) => onNavigate('panorama', { book: e.target.value, chapter })} className="flex-1 bg-white dark:bg-dark-card font-cinzel font-black text-lg md:text-xl text-gray-800 dark:text-white outline-none cursor-pointer">
+                            <select value={book} onChange={(e) => onNavigate('panorama', { book: e.target.value, chapter: 1 })} className="flex-1 bg-white dark:bg-dark-card font-cinzel font-black text-lg md:text-xl text-gray-800 dark:text-white outline-none cursor-pointer">
                                 {BIBLE_BOOKS.map(b => <option key={b.name} value={b.name} className="bg-white dark:bg-dark-card text-gray-800 dark:text-white">{b.name}</option>)}
                             </select>
                         </div>
