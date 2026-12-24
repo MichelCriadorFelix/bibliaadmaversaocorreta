@@ -106,6 +106,11 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
   today.setHours(0,0,0,0); 
   
   const displayDateStr = format(currentDate, 'yyyy-MM-dd');
+  // Data que está na tela agora e datas com geração em andamento (evita pedido repetido e texto no dia errado).
+  const viewedDateRef = useRef(displayDateStr);
+  viewedDateRef.current = displayDateStr;
+  const generatingRef = useRef<Set<string>>(new Set());
+  const [generationError, setGenerationError] = useState('');
   const daysDiff = differenceInDays(currentDate, today);
   
   // Regras de Data
@@ -267,6 +272,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
 
   const loadDevotional = async () => {
     setDevotional(null);
+    setGenerationError('');
     isPlayingRef.current = false;
     setIsPlaying(false);
     currentChunkIndexRef.current = 0;
@@ -294,7 +300,8 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                 setDevotional(foundDevotional);
             }
         } else {
-            if (!isFuture && !isExpired) {
+            // Automático só para hoje; passar por dias antigos não dispara geração.
+            if (displayDateStr === format(new Date(), 'yyyy-MM-dd')) {
                 await generateDevotional(); 
             } else {
                 setDevotional(null);
@@ -303,15 +310,20 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
     } catch (e) {
         console.error("Error loading devotional", e);
     } finally {
-        setLoading(false);
+        // Se a geração desta data ainda está em andamento, o indicador continua na tela.
+        if (viewedDateRef.current === displayDateStr && !generatingRef.current.has(displayDateStr)) setLoading(false);
     }
   };
 
   const generateDevotional = async (customInstruction?: string) => {
     if (customInstruction && !isAdmin) return;
 
+    const targetDate = displayDateStr;
     setStatusMessage('Explorando as Escrituras...');
     setLoading(true);
+    if (generatingRef.current.has(targetDate)) return;
+    generatingRef.current.add(targetDate);
+    setGenerationError('');
     
     let instruction = customInstruction;
     if (!instruction) {
@@ -361,8 +373,8 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
         const res = await generateContent(prompt, schema, false, 'devotional');
         if (!res || !res.title) throw new Error("Falha na geração");
 
-        const data: Devotional = { ...res, date: displayDateStr, is_published: true };
-        const existingItems = await db.entities.Devotional.filter({ date: displayDateStr });
+        const data: Devotional = { ...res, date: targetDate, is_published: true };
+        const existingItems = await db.entities.Devotional.filter({ date: targetDate });
         if (existingItems.length > 0) {
             for (const item of existingItems) {
                 if (item.id) await db.entities.Devotional.delete(item.id);
@@ -370,6 +382,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
         }
 
         await db.entities.Devotional.create(data);
+        if (viewedDateRef.current !== targetDate) return;
         setDevotional(data);
         
         if (customInstruction) {
@@ -379,9 +392,13 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
         }
     } catch (e) {
         console.error(e);
-        if (customInstruction) onShowToast('Erro ao gerar devocional', 'error');
+        if (viewedDateRef.current === targetDate) {
+            setGenerationError(e instanceof Error ? e.message : 'Falha na geração');
+            onShowToast('Erro ao gerar devocional', 'error');
+        }
     } finally {
-        setLoading(false);
+        generatingRef.current.delete(targetDate);
+        if (viewedDateRef.current === targetDate) setLoading(false);
     }
   };
 
@@ -846,13 +863,17 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                   <Info className="w-8 h-8 text-gray-300" />
                 </div>
                 <h2 className="font-cinzel font-black text-lg opacity-60 uppercase tracking-widest">Alimento Não Encontrado</h2>
-                <p className="text-sm mt-2 max-w-xs mx-auto opacity-50 font-cormorant">Ocorreu uma falha na conexão espiritual. Tente buscar novamente os manuscritos.</p>
+                <p className="text-sm mt-2 max-w-xs mx-auto opacity-50 font-cormorant">
+                    {generationError || 'Ainda não há devocional para este dia.'}
+                </p>
+                {(isAdmin || displayDateStr === format(new Date(), 'yyyy-MM-dd')) && (
                 <button 
-                    onClick={() => loadDevotional()}
+                    onClick={() => generateDevotional()}
                     className="mt-8 px-8 py-3 bg-primary text-white rounded-full font-cinzel font-bold text-[10px] tracking-widest shadow-xl active:scale-95 transition-all"
                 >
-                    BUSCAR NOVAMENTE
+                    {generationError ? 'TENTAR DE NOVO' : 'GERAR DEVOCIONAL'}
                 </button>
+                )}
             </div>
         )}
       </main>

@@ -54,7 +54,7 @@ export const setPreferredAiModel = (id: string) => {
 export const getAiModelLabel = (id: string) => AI_MODELS.find(m => m.id === id)?.label || id;
 
 // Tarefas que seguem o modelo escolhido pelo admin (as demais usam o padrão estável)
-const TASKS_FOLLOWING_PREFERRED_MODEL = ['ebd_plan', 'ebd_part', 'ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd', 'dictionary'];
+const TASKS_FOLLOWING_PREFERRED_MODEL = ['ebd_plan', 'ebd_part', 'ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd', 'dictionary', 'devotional'];
 
 // --- GERENCIAMENTO INTELIGENTE DE QUARENTENA DE CHAVES (LOCALSTORAGE) ---
 // Evita que o aplicativo insista em chaves que acabaram de bater cota (429) em gerações anteriores
@@ -120,10 +120,12 @@ export const generateContent = async (
     const isInteractive = ['assistente_chat', 'tira_duvidas', 'commentary', 'fetch_primary_source', 'metadata'].includes(taskType);
     // Aulas: se o Google estiver com alta demanda (503) no modelo escolhido, o app espera e tenta de novo o MESMO modelo
     // por até ~9 minutos (antes desistia em ~40 s). Tarefas rápidas mantêm o comportamento antigo.
-    const maxClientCycles = isInteractive ? 3 : 40;
+    // Devocional é curto: poucas rodadas e erro visível, em vez de insistir por minutos gastando a cota.
+    const isShortTask = isInteractive || taskType === 'devotional';
+    const maxClientCycles = isShortTask ? 3 : 40;
     const heavyDeadline = Date.now() + 9 * 60 * 1000;
     const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_FAST_MODEL);
-    const cycleTimeoutMs = isInteractive ? 55000 : 280000;
+    const cycleTimeoutMs = isInteractive ? 55000 : taskType === 'devotional' ? 100000 : 280000;
     let lastErrorMessage = "Falha na comunicação com o Professor Virtual.";
     let overloadCycles = 0; // ciclos seguidos em que TODAS as falhas foram "alta demanda" (503)
 
@@ -344,10 +346,11 @@ export const generateContent = async (
             overloadCycles = serverSaysOverloaded ? overloadCycles + 1 : 0;
             if (serverSaysOverloaded) lastErrorMessage = 'O Google está com alta demanda neste modelo agora (erro 503, vale para todas as chaves)';
 
-            if (serverSaysOverloaded && isInteractive && overloadCycles >= 2) break;
-            if (!isInteractive && Date.now() > heavyDeadline) break;
+            if (serverSaysOverloaded && isShortTask && overloadCycles >= 2) break;
+            if (!isShortTask && Date.now() > heavyDeadline) break;
+            if (taskType === 'devotional' && Date.now() > heavyDeadline - 7 * 60 * 1000) break; // teto de ~2 min
 
-            if (serverSaysOverloaded && !isInteractive) {
+            if (serverSaysOverloaded && !isShortTask) {
                 // Espera crescente (10 s, 15 s, 22 s ... até 60 s) e tenta de novo o mesmo modelo, sem trocar sozinho
                 const waitMs = Math.min(60000, Math.round(10000 * Math.pow(1.5, overloadCycles - 1))) + Math.floor(Math.random() * 3000);
                 const label = getAiModelLabel(modelForRequest);

@@ -1752,7 +1752,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         : /API key not valid|API_KEY_INVALID/i.test(m) ? 'chave inválida' : 'erro: ' + String(m).substring(0, 80);
     const useInteractions = isInteractionsModel(selectedModel);
     const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 35000 : 25000) : (isHeavyLessonTask ? 220000 : (hydrogen ? 65000 : 40000));
-    const maxBatchTime = isInteractiveTask ? 50000 : 210000; // margem segura para não atingir o corte de 300s da Vercel
+    const maxBatchTime = isInteractiveTask ? 50000 : taskType === 'devotional' ? 80000 : 210000; // margem segura para não atingir o corte de 300s da Vercel
 
     let stallDowngrades = 0; // quantas vezes uma requisição travou; cada uma baixa o raciocínio em um degrau
     let interactionSummariesOff = false; // se o Google recusar thinking_summaries, repete sem ele
