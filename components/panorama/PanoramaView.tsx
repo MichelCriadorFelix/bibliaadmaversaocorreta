@@ -1042,6 +1042,7 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                                     parseInline={parseInline}
                                     isAdmin={isAdmin}
                                     studyKey={studyKey}
+                                    view={activeTab}
                                     currentUserEmail={userProgress?.user_email}
                                     onShowToast={onShowToast}
                                 />

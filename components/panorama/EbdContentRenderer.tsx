@@ -14,6 +14,7 @@ interface EbdContentRendererProps {
   parseInline: (t: string) => React.ReactNode;
   isAdmin: boolean;
   studyKey: string;
+  view?: string; // aba aberta: aluno, guia do mestre ou estudo temático
   currentUserEmail?: string;
   onShowToast?: (msg: string, type?: "success" | "error" | "info") => void;
 }
@@ -28,6 +29,7 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
   parseInline,
   isAdmin,
   studyKey,
+  view = "student",
   currentUserEmail,
   onShowToast,
 }) => {
@@ -80,6 +82,12 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
     selectedHighlightInfoRef.current = null;
   }, [currentPage]);
 
+  const fetchMyHighlights = async (): Promise<any[]> => {
+    if (!currentUserEmail) return [];
+    const all = await db.entities.Highlights.filter({ study_key: studyKey });
+    return (all || []).filter((h: any) => h.user_email === currentUserEmail);
+  };
+
   useEffect(() => {
     const loadAnnotations = async () => {
       try {
@@ -93,30 +101,29 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
       }
     };
     const loadHighlights = async () => {
-      if (!isAdmin) return;
+      // Destaque é pessoal: cada um vê somente os próprios
+      setHighlights([]);
       try {
-        const filtered = await db.entities.Highlights.filter({
-          study_key: studyKey,
-        });
-        setHighlights(filtered || []);
+        setHighlights(await fetchMyHighlights());
       } catch (error) {
         console.error("Error loading highlights:", error);
       }
     };
     loadAnnotations();
     loadHighlights();
-  }, [studyKey, isAdmin]);
+  }, [studyKey, currentUserEmail]);
 
   const handleCreateHighlight = async () => {
     const info = selectedHighlightInfoRef.current || selectedHighlightInfo;
-    if (!info || !isAdmin) return;
+    if (!info || !currentUserEmail) return;
     const highlightId = `highlight_${studyKey}_p${currentPage}_${Date.now()}`;
-    const userEmail = currentUserEmail || "michel.felix@adma.local";
+    const userEmail = currentUserEmail;
 
     const newH = {
       id: highlightId,
       study_key: studyKey,
       page_index: currentPage,
+      view,
       paragraph_index: info.paragraph_index,
       start_offset: info.start_offset,
       end_offset: info.end_offset,
@@ -139,12 +146,7 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
       onShowToast?.("Texto destacado com sucesso!", "success");
 
       // Refresh to ensure sync
-      const filtered = await db.entities.Highlights.filter({
-        study_key: studyKey,
-      });
-      if (filtered && Array.isArray(filtered)) {
-        setHighlights(filtered);
-      }
+      setHighlights(await fetchMyHighlights());
     } catch (error) {
       console.error("Error saving highlight:", error);
       onShowToast?.("Erro ao salvar destaque.", "error");
@@ -152,33 +154,49 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
   };
 
   const handleRemoveHighlight = async (id: string) => {
-    if (!isAdmin) return;
+    if (!currentUserEmail) return;
     try {
       setHighlights((prev) => prev.filter((h) => h.id !== id));
       await db.entities.Highlights.delete(id);
       onShowToast?.("Destaque removido.", "info");
 
       // Refresh to ensure sync
-      const filtered = await db.entities.Highlights.filter({
-        study_key: studyKey,
-      });
-      if (filtered && Array.isArray(filtered)) {
-        setHighlights(filtered);
-      }
+      setHighlights(await fetchMyHighlights());
     } catch (error) {
       console.error("Error deleting highlight:", error);
     }
   };
 
+  // Nota pertence a uma aba, uma página e um parágrafo.
+  // Notas antigas (sem página) aparecem só na primeira página do aluno/temático.
+  const findAnnotation = (idx: number | null) => {
+    const sameParagraph = annotations.filter(
+      (a) => Number(a.paragraph_index) === idx,
+    );
+    return (
+      sameParagraph.find(
+        (a) => Number(a.page_index) === currentPage && a.view === view,
+      ) ||
+      (currentPage === 0 && view !== "teacher"
+        ? sameParagraph.find((a) => a.page_index === undefined)
+        : undefined)
+    );
+  };
+
   const handleSaveAnnotation = async (content: string) => {
     if (activeParagraph === null) return;
     const userEmail = currentUserEmail || "michel.felix@adma.local";
-    const annotationId = `annotation_${studyKey}_${activeParagraph}`;
+    // Ao editar, reaproveita o registro existente (inclusive os antigos)
+    const annotationId =
+      findAnnotation(activeParagraph)?.id ||
+      `annotation_${studyKey}_${view}_p${currentPage}_${activeParagraph}`;
 
     try {
       await db.entities.Commentary.save({
         id: annotationId,
         study_key: studyKey,
+        view,
+        page_index: currentPage,
         paragraph_index: Number(activeParagraph),
         content,
         type: "annotation",
@@ -262,7 +280,7 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
   };
 
   const processCurrentSelection = useCallback(() => {
-    if (!isAdmin) return;
+    if (!currentUserEmail) return;
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
       setShowHighlightButton(false);
@@ -326,17 +344,17 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
     setShowHighlightButton(false);
     setSelectedHighlightInfo(null);
     selectedHighlightInfoRef.current = null;
-  }, [isAdmin]);
+  }, [currentUserEmail]);
 
   const handleMouseUpOrTouchEnd = () => {
-    if (!isAdmin) return;
+    if (!currentUserEmail) return;
     setTimeout(() => {
       processCurrentSelection();
     }, 120);
   };
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!currentUserEmail) return;
     let timer: any = null;
     const onSelectionChange = () => {
       clearTimeout(timer);
@@ -349,7 +367,7 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
       clearTimeout(timer);
       document.removeEventListener("selectionchange", onSelectionChange);
     };
-  }, [isAdmin, processCurrentSelection]);
+  }, [currentUserEmail, processCurrentSelection]);
 
   const applyHighlightsToReactNode = (
     node: React.ReactNode,
@@ -433,7 +451,7 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
               e.stopPropagation();
               range.highlightIds.forEach((id) => onRemoveHighlight(id));
             }}
-            title="Clique para remover destaque (Admin)"
+            title="Toque para remover o destaque"
           >
             {highlightedText}
           </mark>,
@@ -500,7 +518,10 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
   ) => {
     const lineHighlights = highlights.filter((h) => {
       const hPage = h.page_index !== undefined ? Number(h.page_index) : 0;
-      return hPage === currentPage && Number(h.paragraph_index) === idx;
+      const sameView = h.view ? h.view === view : view !== "teacher";
+      return (
+        sameView && hPage === currentPage && Number(h.paragraph_index) === idx
+      );
     });
     if (lineHighlights.length === 0) return parsedNode;
 
@@ -680,10 +701,9 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
         onClose={() => setModalOpen(false)}
         onSave={handleSaveAnnotation}
         initialContent={
-          annotations.find((a) => Number(a.paragraph_index) === activeParagraph)
-            ?.content || ""
+          findAnnotation(activeParagraph)?.content || ""
         }
-        key={`modal-${activeParagraph}-${annotations.length}`}
+        key={`modal-${view}-${currentPage}-${activeParagraph}-${annotations.length}`}
       />
 
       {/* Floating Highlighter Button for Admin */}
@@ -816,7 +836,8 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
           ? "bg-yellow-100/50 dark:bg-yellow-900/20 rounded-xl px-2 -mx-2 transition-colors duration-300 shadow-[0_0_15px_rgba(197,160,89,0.1)]"
           : "transition-colors duration-300";
 
-        const annotation = annotations.find((a) => a.paragraph_index === idx);
+        const found = findAnnotation(idx);
+        const annotation = found?.content ? found : undefined; // nota vazia = sem nota
 
         const renderAnnotationButton = () => {
           if (!isAdmin) return null;

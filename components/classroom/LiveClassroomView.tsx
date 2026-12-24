@@ -1157,6 +1157,7 @@ export default function LiveClassroomView({
                 parseInline={parseInline}
                 isAdmin={true}
                 studyKey={studyKey}
+                view={activeTab}
                 currentUserEmail={userProgress?.user_email}
                 onShowToast={onShowToast}
               />
