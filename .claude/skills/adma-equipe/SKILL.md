@@ -26,6 +26,7 @@ O dono é o Michel. Responda em português simples e curto (ele usa o celular).
 2. adma-supervisor: revisa o diff, roda build, checa as regras. Devolve APROVADO ou a lista de correções.
 3. adma-juiz: julga do ponto de vista do usuário e do dono. Veredito: APROVADO, CORRIGIR ou REPROVADO.
 4. adma-entregador: publica só se o juiz aprovou e o Michel autorizou publicar; explica o resultado.
+Fora da cadeia: adma-sugestor, só quando o Michel pedir ideias, melhorias ou plano de ação (.claude/agents/adma-sugestor.md). Ele não altera nada.
 No máximo 2 voltas de correção; depois, conte o impasse ao Michel.
 Sem subagentes disponíveis, cumpra os quatro papéis em sequência e diga que foi assim.
 O relato de um subagente não aparece para o Michel: quem explica é o agente principal.
