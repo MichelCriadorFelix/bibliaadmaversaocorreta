@@ -1,5 +1,5 @@
-// Service Worker v19.1: abre sem internet e não trava no Wi-Fi fraco
-const CACHE_NAME = 'adma-bible-v19.1';
+// Service Worker v19.2: abre sem internet e não trava no Wi-Fi fraco
+const CACHE_NAME = 'adma-bible-v19.2';
 const PAGE = '/index.html';
 const LIST = '/precache.json';
 const NAV_TIMEOUT = 3500;
