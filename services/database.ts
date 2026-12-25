@@ -463,6 +463,7 @@ export const db = {
     entities: {
         ReadingProgress: createHelpers('reading_progress'),
         AppConfig: createHelpers('app_config'),
+        EbdAtual: createHelpers('ebd_atual'),
         DynamicModules: createHelpers('dynamic_modules'),
         BibleChapter: createBibleHelpers(),
         ChapterMetadata: {

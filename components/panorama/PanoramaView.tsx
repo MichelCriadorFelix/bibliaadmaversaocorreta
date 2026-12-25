@@ -40,6 +40,7 @@ import {
 import { BIBLE_BOOKS, generateChapterKey, canUserReleaseSedeQuiz } from '../../constants';
 import { UserProgress, ThematicTheme, ThematicLesson, BibleBook } from '../../types';
 import { db } from '../../services/database';
+import { lerAula, useAulaEbd } from './aulaEbd';
 import { motion, AnimatePresence } from 'framer-motion';
 import QuizRunner from './QuizRunner';
 import { usePanoramaView } from '../../hooks/usePanoramaView';
@@ -193,6 +194,7 @@ const loadingStatusMessages = [
 ];
 
 export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate, userProgress, userEmail, onProgressUpdate, initialBook, initialChapter }: PanoramaProps) {
+    const [aulaGuardada] = React.useState(lerAula);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const [scrolled, setScrolled] = React.useState(false);
     const [isMobile, setIsMobile] = React.useState(false);
@@ -244,14 +246,17 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
         generateEbd, finalizeGeneration,
         addTheme, deleteTheme, addFolder, deleteFolder, addLesson, deleteLesson, renameLesson, moveLesson
     } = usePanoramaView({ 
-        initialBook: initialBook || 'Gênesis', 
-        initialChapter: initialChapter || 1, 
+        initialBook: initialBook || aulaGuardada.book, 
+        initialChapter: initialChapter || aulaGuardada.chapter, 
         userProgress, 
         userEmail,
         onProgressUpdate, 
         onShowToast, 
         isAdmin 
     });
+
+    const { aula, definirAula } = useAulaEbd(!initialBook, aulaGuardada, book, chapter, setBook, setChapter);
+    const naAula = aula.book === book && aula.chapter === chapter;
 
     // Sincroniza estado interno com as props do histórico (botão voltar)
     useEffect(() => {
@@ -640,6 +645,27 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                         </button>
                     ))}
                 </nav>
+
+                {activeTab !== 'thematic' && (naAula ? (
+                    <p className="text-center text-sm font-bold text-[#8B6A22] dark:text-[#D9B66C]">📌 Aula da EBD desta semana</p>
+                ) : (
+                    <button onClick={() => onNavigate('panorama', { ...aula })} className="w-full h-12 rounded-2xl border border-[#D9B66C] text-[#7F170F] dark:text-[#EBD49A] font-bold text-sm">
+                        📌 Ir para a aula da EBD: {aula.book} {aula.chapter}
+                    </button>
+                ))}
+
+                {isAdmin && activeTab !== 'thematic' && !naAula && (
+                    <button
+                        onClick={async () => {
+                            if (!window.confirm(`Definir ${book} ${chapter} como a aula da EBD para todos?`)) return;
+                            try { await definirAula({ book, chapter }); onShowToast('Aula da EBD atualizada!', 'success'); }
+                            catch { onShowToast('Não consegui salvar. Tente de novo.', 'error'); }
+                        }}
+                        className="w-full h-12 rounded-2xl border border-dashed border-[#D9B66C] text-[#8B6A22] dark:text-[#D9B66C] font-bold text-sm"
+                    >
+                        Definir {book} {chapter} como aula da EBD (só admin)
+                    </button>
+                )}
 
                 {isAdmin && activeTab !== 'thematic' && (
                     <button onClick={() => onNavigate('live_classroom', { book, chapter })} className="w-full h-12 rounded-2xl border border-[#9C4A41] text-white font-bold text-[13px] flex items-center justify-center gap-2.5 active:scale-[0.98]" style={{ background: 'linear-gradient(90deg,#7F170F,#2A0805)' }}>

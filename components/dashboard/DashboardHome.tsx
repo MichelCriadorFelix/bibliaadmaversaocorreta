@@ -359,7 +359,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                     <strong className="relative font-cinzel font-extrabold text-lg leading-tight">Bíblia<br />Sagrada</strong>
                     <span className="relative text-[11px] opacity-85">Leitura e exegese</span>
                 </button>
-                <button type="button" onClick={() => onNavigate('panorama')} className="relative overflow-hidden rounded-3xl border border-white/10 p-4 flex flex-col justify-end text-left active:scale-[.97] transition-transform" style={{ background: 'linear-gradient(160deg,#2C45B0,#142056)' }}>
+                <button type="button" onClick={() => onNavigate('panorama', {})} className="relative overflow-hidden rounded-3xl border border-white/10 p-4 flex flex-col justify-end text-left active:scale-[.97] transition-transform" style={{ background: 'linear-gradient(160deg,#2C45B0,#142056)' }}>
                     <GraduationCap className="absolute -right-4 -top-2 w-28 h-28 opacity-[.16]" strokeWidth={1.2} />
                     <strong className="relative font-cinzel font-extrabold text-lg leading-tight">EBD<br />Panorama</strong>
                     <span className="relative text-[11px] opacity-85">Estudos profundos</span>

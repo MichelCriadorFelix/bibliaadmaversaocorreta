@@ -475,7 +475,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                   return (
                       <p 
                         key={idx} 
-                        className={`font-cormorant leading-relaxed ${isList ? 'pl-4 border-l-2 border-[#C5A059]/30 ml-1' : ''}`}
+                        className={`font-cormorant text-lg leading-relaxed ${isList ? 'pl-4 border-l-2 border-[#C5A059]/30 ml-1' : ''}`}
                       >
                           {parts.map((part, j) => {
                               if (part.startsWith('**') && part.endsWith('**')) {
@@ -692,7 +692,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
             {paragraphs.map((para, i) => {
                 const parts = para.split(/(\*\*.*?\*\*|\*.*?\*)/g);
                 return (
-                    <p key={i} className="font-cormorant text-xl leading-loose text-[#1a0f0f] dark:text-gray-200 text-justify indent-8 tracking-wide">
+                    <p key={i} className="font-cormorant text-[21px] leading-[1.65] text-[#1a0f0f] dark:text-[#F1EBDD]">
                         {parts.map((part, j) => {
                             if (part.startsWith('**') && part.endsWith('**')) {
                                 return <strong key={j} className="text-[#8B0000] dark:text-[#ff6b6b] font-bold">{part.slice(2, -2)}</strong>;
@@ -718,90 +718,77 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
     <div className="fixed inset-0 z-50 flex justify-end">
         {/* OTIMIZAÇÃO: Removed backdrop-blur-sm -> bg-black/60 */}
         <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-        <div className="relative w-full md:w-[600px] h-full bg-[#FDFBF7] dark:bg-dark-card shadow-2xl overflow-hidden flex flex-col animate-in slide-in-from-right duration-300">
+        <div className="relative w-full md:w-[600px] h-full bg-[#FDFBF7] dark:bg-[#121111] shadow-2xl overflow-hidden flex flex-col animate-in slide-in-from-right duration-300">
             
             {/* Header */}
-            <div className="sticky top-0 bg-[#8B0000] text-white pt-12 pb-4 px-4 md:p-4 z-20 flex justify-between items-start shadow-md shrink-0">
-                <div>
-                    <h3 className="font-cinzel text-xl font-bold">{book} {chapter}:{verseNumber}</h3>
-                    <p className="font-cormorant text-sm opacity-90 mt-1 line-clamp-2">{verse}</p>
+            <div className="bg-gradient-to-b from-[#7F170F] to-[#4A0C07] text-white pt-12 md:pt-4 pb-4 px-4 rounded-b-3xl z-20 shadow-md shrink-0">
+                <div className="flex justify-between items-center gap-2">
+                    <h3 className="font-cinzel text-xl font-bold text-[#FBF3E0]">{book} {chapter}:{verseNumber}</h3>
+                    <div className="flex gap-1 shrink-0">
+                        {activeTab === 'professor' && commentary && !isEditingCommentary && (
+                            <button aria-label="Ouvir" onClick={() => setShowAudioSettings(!showAudioSettings)} className="w-11 h-11 flex items-center justify-center rounded-full active:bg-white/20">
+                                <Volume2 className={isPlaying ? "w-6 h-6 animate-pulse text-[#EBD49A]" : "w-6 h-6"} />
+                            </button>
+                        )}
+                        <button aria-label="Fechar" onClick={onClose} className="w-11 h-11 flex items-center justify-center rounded-full active:bg-white/20"><X className="w-7 h-7" /></button>
+                    </div>
                 </div>
-                <div className="flex gap-2">
-                    {activeTab === 'professor' && commentary && !isEditingCommentary && (
-                        <button onClick={() => setShowAudioSettings(!showAudioSettings)} className="p-1 hover:bg-white/20 rounded-full">
-                            <Volume2 className={isPlaying ? "w-6 h-6 animate-pulse" : "w-6 h-6"} />
-                        </button>
+                <p className="font-cormorant italic text-[17px] leading-snug text-[#F6E7C4] mt-1 line-clamp-3">{verse}</p>
+
+                <div className="mt-3">
+                    <button onClick={() => setShowHighlightOptions(!showHighlightOptions)} className="inline-flex items-center gap-2 h-11 px-4 rounded-full border border-[#D9B66C] text-[#EBD49A] font-montserrat font-bold text-sm">
+                        <Highlighter className="w-4 h-4"/> Destacar versículo
+                    </button>
+                    {showHighlightOptions && (
+                        <div className="flex flex-wrap items-center gap-3 mt-3">
+                            <button aria-label="Amarelo" onClick={() => handleHighlight('bg-yellow-200 dark:bg-yellow-900/50')} className="w-11 h-11 rounded-full bg-yellow-300 border-2 border-white/70"></button>
+                            <button aria-label="Verde" onClick={() => handleHighlight('bg-green-200 dark:bg-green-900/50')} className="w-11 h-11 rounded-full bg-green-300 border-2 border-white/70"></button>
+                            <button aria-label="Rosa" onClick={() => handleHighlight('bg-pink-200 dark:bg-pink-900/50')} className="w-11 h-11 rounded-full bg-pink-300 border-2 border-white/70"></button>
+                            <button aria-label="Azul" onClick={() => handleHighlight('bg-blue-200 dark:bg-blue-900/50')} className="w-11 h-11 rounded-full bg-blue-300 border-2 border-white/70"></button>
+                            <button onClick={() => handleHighlight('remove')} className="h-11 px-4 rounded-full border border-white/70 text-sm font-bold font-montserrat">Tirar destaque</button>
+                        </div>
                     )}
-                    <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full"><X className="w-8 h-8" /></button>
                 </div>
             </div>
 
             {/* Audio Settings */}
             {showAudioSettings && activeTab === 'professor' && (
-                <div className="bg-white dark:bg-gray-900 p-3 border-b border-[#C5A059] flex flex-col gap-2 animate-in slide-in-from-top-2 shrink-0">
-                    <div className="flex items-center justify-between">
-                        <button 
-                            onClick={togglePlay}
-                            className="bg-[#C5A059] text-white px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 hover:bg-[#a88645]"
-                        >
-                            {isPlaying ? <Pause className="w-3 h-3"/> : <Play className="w-3 h-3"/>} 
-                            {isPlaying ? 'Pausar' : 'Ouvir Comentário'}
-                        </button>
-                        <select className="p-1 text-xs border rounded w-1/2 dark:bg-gray-800 dark:text-white" value={selectedVoice} onChange={e => setSelectedVoice(e.target.value)}>
-                            <option value="">Padrão do Sistema</option>
-                            <option value={NEURAL_TTS_VOICE_VALUE}>Voz Neural Gratuita</option>
-                            {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
-                        </select>
-                    </div>
+                <div className="mx-4 mt-3 p-3 rounded-2xl bg-white dark:bg-[#1F1C1B] border border-[#E6DCC6] dark:border-[#33302F] flex flex-col gap-3 animate-in slide-in-from-top-2 shrink-0">
+                    <button 
+                        onClick={togglePlay}
+                        className="h-12 rounded-full bg-gradient-to-br from-[#EBD49A] to-[#C29B52] text-[#2A1204] font-montserrat font-bold text-sm flex items-center justify-center gap-2"
+                    >
+                        {isPlaying ? <Pause className="w-4 h-4"/> : <Play className="w-4 h-4"/>} 
+                        {isPlaying ? 'Pausar' : 'Ouvir Comentário'}
+                    </button>
+                    <select className="h-11 px-3 text-sm border border-[#E6DCC6] dark:border-[#33302F] rounded-xl w-full bg-white dark:bg-[#121111] dark:text-white" value={selectedVoice} onChange={e => setSelectedVoice(e.target.value)}>
+                        <option value="">Padrão do Sistema</option>
+                        <option value={NEURAL_TTS_VOICE_VALUE}>Voz Neural Gratuita</option>
+                        {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
+                    </select>
                 </div>
             )}
 
-            {/* Ações Rápidas (Highlighter Only - NOVO) */}
-            <div className="flex justify-between items-center bg-[#FDFBF7] dark:bg-black px-4 py-2 border-b border-[#C5A059]/20">
-                <div className="flex gap-2">
-                    <button onClick={() => setShowHighlightOptions(!showHighlightOptions)} className="p-2 bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-500 rounded-full hover:bg-yellow-200 transition" title="Marcar Texto">
-                        <Highlighter className="w-4 h-4"/>
-                    </button>
-                </div>
-                
-                {showHighlightOptions && (
-                    <div className="flex gap-2 animate-in slide-in-from-left-2">
-                        <button onClick={() => handleHighlight('bg-yellow-200 dark:bg-yellow-900/50')} className="w-6 h-6 rounded-full bg-yellow-300 border border-yellow-500"></button>
-                        <button onClick={() => handleHighlight('bg-green-200 dark:bg-green-900/50')} className="w-6 h-6 rounded-full bg-green-300 border border-green-500"></button>
-                        <button onClick={() => handleHighlight('bg-pink-200 dark:bg-pink-900/50')} className="w-6 h-6 rounded-full bg-pink-300 border border-pink-500"></button>
-                        <button onClick={() => handleHighlight('bg-blue-200 dark:bg-blue-900/50')} className="w-6 h-6 rounded-full bg-blue-300 border border-blue-500"></button>
-                        <button onClick={() => handleHighlight('remove')} className="w-6 h-6 rounded-full bg-gray-200 border border-gray-400 flex items-center justify-center text-xs font-bold text-gray-600">X</button>
-                    </div>
-                )}
-            </div>
-
             {/* Tabs */}
-            <div className="flex bg-[#F5F5DC] dark:bg-black border-b border-[#C5A059] shrink-0 overflow-x-auto">
-                <button 
-                    onClick={() => setActiveTab('professor')}
-                    className={`flex-1 min-w-[100px] py-3 font-montserrat font-medium text-xs md:text-sm flex items-center justify-center gap-1 md:gap-2 transition-colors ${activeTab === 'professor' ? 'bg-[#8B0000] text-white' : 'text-[#8B0000] dark:text-[#C5A059] hover:bg-[#C5A059]/20'}`}
-                >
-                    <BookOpen className="w-4 h-4" /> Professor
-                </button>
-                <button 
-                    onClick={() => setActiveTab('dicionario')}
-                    className={`flex-1 min-w-[100px] py-3 font-montserrat font-medium text-xs md:text-sm flex items-center justify-center gap-1 md:gap-2 transition-colors ${activeTab === 'dicionario' ? 'bg-[#8B0000] text-white' : 'text-[#8B0000] dark:text-[#C5A059] hover:bg-[#C5A059]/20'}`}
-                >
-                    <Languages className="w-4 h-4" /> Dicionário
-                </button>
-                <button 
-                    onClick={() => setActiveTab('chat')}
-                    className={`flex-1 min-w-[100px] py-3 font-montserrat font-bold text-xs md:text-sm flex items-center justify-center gap-1 md:gap-2 transition-colors ${activeTab === 'chat' ? 'bg-[#C5A059] text-white' : 'text-[#8B0000] dark:text-[#C5A059] hover:bg-[#C5A059]/20'}`}
-                >
-                    <MessageCircle className="w-4 h-4" /> Tira-Dúvidas
-                    {isAdmin ? <ShieldCheck className="w-3 h-3 text-[#8B0000]" /> : (msgsLeft > 0 && <span className="bg-red-600 text-white text-[10px] px-1.5 rounded-full">{msgsLeft}</span>)}
-                </button>
+            <div className="mx-4 mt-3 mb-1 p-1 grid grid-cols-3 gap-1 rounded-2xl bg-[#F1EADA] dark:bg-[#1F1C1B] shrink-0">
+                {([['professor', 'Professor', BookOpen], ['dicionario', 'Dicionário', Languages], ['chat', 'Tira-Dúvidas', MessageCircle]] as const).map(([id, label, Icone]) => (
+                    <button
+                        key={id}
+                        onClick={() => setActiveTab(id)}
+                        className={`relative h-14 rounded-xl flex flex-col items-center justify-center gap-1 font-montserrat font-bold text-xs border ${activeTab === id ? 'bg-gradient-to-b from-[#8E1D13] to-[#5E100A] text-white border-[#D9B66C]' : 'border-transparent text-[#7F170F] dark:text-[#D9B66C]'}`}
+                    >
+                        <Icone className="w-5 h-5" /> {label}
+                        {id === 'chat' && (isAdmin
+                            ? <ShieldCheck className="absolute top-1 right-2 w-3.5 h-3.5" />
+                            : msgsLeft > 0 && <span className="absolute top-1 right-2 bg-red-600 text-white text-[10px] px-1.5 rounded-full">{msgsLeft}</span>)}
+                    </button>
+                ))}
             </div>
 
             {/* Content Area */}
-            <div className="flex-1 overflow-y-auto dark:text-gray-200 bg-[#FDFBF7] dark:bg-dark-card flex flex-col relative">
+            <div className="flex-1 overflow-y-auto dark:text-gray-200 bg-[#FDFBF7] dark:bg-[#121111] flex flex-col relative">
                 {loading && activeTab !== 'chat' ? (
-                    <div className="h-full flex flex-col items-center justify-center text-[#8B0000] dark:text-white absolute inset-0 bg-[#FDFBF7]/90 dark:bg-dark-card/90 z-20">
+                    <div className="h-full flex flex-col items-center justify-center text-[#8B0000] dark:text-white absolute inset-0 bg-[#FDFBF7]/90 dark:bg-[#121111]/90 z-20">
                         <Loader2 className="w-10 h-10 animate-spin mb-2" />
                         <p className="font-cinzel">Consultando o Mestre...</p>
                         {isSaving && <p className="text-xs mt-2 font-bold animate-pulse">Salvando no Banco de Dados...</p>}
@@ -809,7 +796,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                 ) : (
                     <>
                         {activeTab === 'professor' && (
-                            <div className="p-6 md:p-8 space-y-4 flex-1 flex flex-col">
+                            <div className="px-5 py-4 space-y-4 flex-1 flex flex-col">
                                 {isEditingCommentary ? (
                                     <div className="flex-1 flex flex-col gap-2">
                                         <div className="flex justify-between items-center mb-1">
@@ -831,10 +818,10 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                                     </div>
                                 ) : commentary ? (
                                     <>
-                                        <div className="flex items-center justify-center mb-6">
-                                            <div className="h-[1px] w-12 bg-[#C5A059]/50"></div>
-                                            <span className="mx-3 font-cinzel text-[#C5A059] text-[10px] uppercase tracking-[0.2em]">Exegese & Aplicação</span>
-                                            <div className="h-[1px] w-12 bg-[#C5A059]/50"></div>
+                                        <div className="rounded-2xl bg-gradient-to-br from-[#7F170F] to-[#3F0C08] p-4 relative overflow-hidden mb-2 shrink-0">
+                                            <p className="font-cinzel font-bold text-[#EBD49A] text-[17px]">Exegese e aplicação</p>
+                                            <p className="font-montserrat text-xs text-[#F6E7C4] mt-1">Comentário do professor</p>
+                                            <BookOpen className="absolute -right-2 -bottom-3 w-20 h-20 text-white/20" />
                                         </div>
 
                                         {/* TEXTO MEMOIZADO AQUI */}
@@ -890,7 +877,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                                        <Sparkles className="w-12 h-12 mx-auto mb-3 text-[#C5A059]" />
                                        <p className="font-cinzel font-bold text-gray-500">Conteúdo Inédito</p>
                                        <p className="text-sm mt-2 max-w-xs mx-auto">Seja o primeiro a gerar este comentário e disponibilizá-lo para todos.</p>
-                                       <button onClick={generateCommentary} className="mt-4 px-6 py-3 bg-[#8B0000] text-white rounded font-bold text-sm shadow-lg hover:bg-[#600018] flex items-center justify-center gap-2 mx-auto animate-pulse">
+                                       <button onClick={generateCommentary} className="mt-4 px-6 h-12 rounded-full bg-gradient-to-br from-[#EBD49A] to-[#C29B52] text-[#2A1204] font-bold text-sm flex items-center justify-center gap-2 mx-auto">
                                             <Save className="w-4 h-4"/> Gerar Conteúdo (Universal)
                                        </button>
                                     </div>
@@ -902,18 +889,17 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                             <div className="p-5 space-y-6">
                                 {dictionary ? (
                                     <>
-                                        <div className="bg-gradient-to-br from-[#8B0000] to-black p-4 rounded-lg text-white text-center shadow-lg">
-                                            <p className="font-montserrat text-xs uppercase opacity-70 mb-1">Texto Original</p>
-                                            <p className="font-cinzel text-2xl mb-2" dir="auto">{dictionary.original_text}</p>
-                                            <div className="border-t border-white/20 pt-2">
-                                                <p className="font-cormorant text-lg italic">{dictionary.transliteration}</p>
-                                            </div>
+                                        <div className="rounded-2xl bg-gradient-to-br from-[#7F170F] to-[#3F0C08] p-4 relative overflow-hidden text-white">
+                                            <p className="font-cinzel font-bold text-[#EBD49A] text-[17px]">Texto original</p>
+                                            <p className="font-cinzel text-2xl mt-3 relative z-10 text-center" dir="auto">{dictionary.original_text}</p>
+                                            <p className="font-cormorant text-lg italic mt-2 pt-2 border-t border-white/20 text-center text-[#F6E7C4] relative z-10">{dictionary.transliteration}</p>
+                                            <Languages className="absolute -right-2 -top-2 w-20 h-20 text-white/15" />
                                         </div>
 
                                         <div className="space-y-4">
                                             {dictionary.key_words.map((word, idx) => (
-                                                <div key={idx} className="bg-white dark:bg-gray-800 border border-[#C5A059]/30 rounded-lg overflow-hidden shadow-sm">
-                                                    <div className="bg-[#FDFBF7] dark:bg-gray-900 p-3 border-b border-[#C5A059]/20 flex justify-between items-center">
+                                                <div key={idx} className="bg-white dark:bg-[#1F1C1B] border border-[#E6DCC6] dark:border-[#33302F] rounded-2xl overflow-hidden">
+                                                    <div className="p-4 border-b border-[#E6DCC6] dark:border-[#33302F] flex justify-between items-center gap-2">
                                                         <div>
                                                             <span className="font-cinzel font-bold text-[#8B0000] dark:text-[#ff6b6b] text-lg">{word.original}</span>
                                                             <span className="text-xs text-gray-500 ml-2 font-montserrat">({word.transliteration})</span>
@@ -971,7 +957,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                                        <Sparkles className="w-12 h-12 mx-auto mb-3 text-[#C5A059]" />
                                        <p className="font-cinzel font-bold text-gray-500">Dicionário Inédito</p>
                                        <p className="text-sm mt-2 max-w-xs mx-auto">Gere a primeira análise lexical deste versículo.</p>
-                                       <button onClick={generateDictionary} className="mt-4 px-6 py-3 bg-[#8B0000] text-white rounded font-bold text-sm shadow-lg hover:bg-[#600018] flex items-center justify-center gap-2 mx-auto animate-pulse">
+                                       <button onClick={generateDictionary} className="mt-4 px-6 h-12 rounded-full bg-gradient-to-br from-[#EBD49A] to-[#C29B52] text-[#2A1204] font-bold text-sm flex items-center justify-center gap-2 mx-auto">
                                             <Save className="w-4 h-4"/> Gerar Dicionário (Universal)
                                        </button>
                                     </div>
@@ -981,8 +967,8 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
 
                         {/* --- RESTO DO COMPONENTE MANTIDO IGUAL --- */}
                         {activeTab === 'chat' && (
-                            <div className="flex flex-col h-full bg-[#E5DDD5] dark:bg-[#0b141a]">
-                                <div className="bg-white/80 dark:bg-black/40 p-2 text-center text-xs font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-800 flex justify-center items-center gap-2 backdrop-blur-sm">
+                            <div className="flex flex-col h-full bg-[#F4EFE3] dark:bg-[#121111]">
+                                <div className="bg-white/80 dark:bg-[#1F1C1B] p-2 text-center text-xs font-bold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-800 flex justify-center items-center gap-2 backdrop-blur-sm">
                                     <Battery className={`w-4 h-4 ${isQuotaFull ? 'text-red-500' : 'text-green-500'}`} />
                                     <span>{isAdmin ? "Admin: Perguntas Ilimitadas" : `${msgsLeft} perguntas restantes hoje`}</span>
                                 </div>
@@ -994,27 +980,27 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
 
                                         return (
                                             <div key={idx} className={`flex ${isModel ? 'justify-start' : 'justify-end'}`}>
-                                                <div className={`max-w-[85%] rounded-lg p-3 shadow-sm text-sm relative ${isModel ? 'bg-white dark:bg-[#1f2c34] text-gray-800 dark:text-gray-100 rounded-tl-none' : 'bg-[#d9fdd3] dark:bg-[#005c4b] text-gray-900 dark:text-white rounded-tr-none'}`}>
+                                                <div className={`max-w-[88%] rounded-2xl p-3.5 text-sm relative ${isModel ? 'bg-white dark:bg-[#1F1C1B] border border-[#E6DCC6] dark:border-[#33302F] text-gray-800 dark:text-[#F1EBDD] rounded-tl-md' : 'bg-gradient-to-b from-[#8E1D13] to-[#5E100A] text-white rounded-tr-md'}`}>
                                                     <div className="flex justify-between items-start mb-1">
                                                         {isModel && <p className="text-[10px] font-bold text-[#8B0000] dark:text-[#C5A059] font-montserrat">Prof. Michel Felix</p>}
                                                         {isModel && (
                                                             <button 
                                                                 onClick={() => speakChatMessage(msg.text, speechId)} 
-                                                                className="text-gray-400 hover:text-[#C5A059] ml-2"
+                                                                className="text-[#C29B52] ml-2 w-10 h-10 -mt-2 -mr-2 flex items-center justify-center"
                                                                 title="Ouvir Resposta"
                                                             >
-                                                                {isThisPlaying ? <StopCircle className="w-3 h-3 text-red-500 animate-pulse"/> : <Volume2 className="w-3 h-3"/>}
+                                                                {isThisPlaying ? <StopCircle className="w-5 h-5 text-red-500 animate-pulse"/> : <Volume2 className="w-5 h-5"/>}
                                                             </button>
                                                         )}
                                                     </div>
-                                                    {isModel ? renderChatBubble(msg.text) : <p className="font-cormorant text-base leading-snug whitespace-pre-line">{msg.text}</p>}
+                                                    {isModel ? renderChatBubble(msg.text) : <p className="font-cormorant text-lg leading-snug whitespace-pre-line">{msg.text}</p>}
                                                 </div>
                                             </div>
                                         );
                                     })}
                                     {isChatLoading && (
                                         <div className="flex justify-start">
-                                            <div className="bg-white dark:bg-[#1f2c34] rounded-lg p-3 shadow-sm rounded-tl-none flex items-center gap-2">
+                                            <div className="bg-white dark:bg-[#1F1C1B] rounded-2xl p-3 rounded-tl-md flex items-center gap-2">
                                                 <Loader2 className="w-4 h-4 animate-spin text-[#8B0000]" />
                                                 <span className="text-xs text-gray-500 italic">Digitando...</span>
                                             </div>
@@ -1033,27 +1019,27 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                                             <button 
                                                 key={q}
                                                 onClick={() => handleSendQuestion(q)}
-                                                className="whitespace-nowrap px-3 py-1 bg-white dark:bg-[#1f2c34] rounded-full text-xs border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-[#C5A059] hover:text-white transition-colors"
+                                                className="whitespace-nowrap px-4 h-11 bg-white dark:bg-[#1F1C1B] rounded-full text-sm border border-[#D9B66C] text-[#7F170F] dark:text-[#EBD49A] hover:bg-[#C5A059] hover:text-white transition-colors"
                                             >
                                                 {q}
                                             </button>
                                         ))}
                                     </div>
                                 )}
-                                <div className="p-3 bg-white dark:bg-[#1f2c34] flex gap-2 items-center shrink-0">
+                                <div className="p-3 bg-white dark:bg-[#1F1C1B] border-t border-[#E6DCC6] dark:border-[#33302F] flex gap-2 items-center shrink-0">
                                     <input 
                                         type="text" 
                                         value={chatInput}
                                         onChange={e => setChatInput(e.target.value)}
                                         onKeyDown={e => e.key === 'Enter' && !isQuotaFull && handleSendQuestion(chatInput)}
                                         placeholder={isQuotaFull ? "Volte amanhã ou leia mais..." : "Tire sua dúvida com o Professor..."}
-                                        className="flex-1 p-2 rounded-full bg-gray-100 dark:bg-[#2a3942] border-none focus:ring-1 focus:ring-[#C5A059] dark:text-white text-sm disabled:opacity-50"
+                                        className="flex-1 min-w-0 h-12 px-4 rounded-full bg-gray-100 dark:bg-[#121111] border-none focus:ring-1 focus:ring-[#C5A059] dark:text-white text-base disabled:opacity-50"
                                         disabled={isChatLoading || isQuotaFull}
                                     />
                                     <button 
                                         onClick={() => handleSendQuestion(chatInput)}
                                         disabled={isChatLoading || !chatInput.trim() || isQuotaFull}
-                                        className="p-2 bg-[#8B0000] dark:bg-[#00a884] text-white rounded-full disabled:opacity-50 disabled:bg-gray-400"
+                                        className="w-12 h-12 shrink-0 flex items-center justify-center bg-gradient-to-br from-[#EBD49A] to-[#C29B52] text-[#2A1204] rounded-full disabled:opacity-50 disabled:bg-gray-400"
                                     >
                                         <Send className="w-5 h-5" />
                                     </button>
@@ -1063,7 +1049,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
 
                         {!isAdmin && (commentary || dictionary) && activeTab !== 'chat' && (
                             <div className="mt-8 pt-4 border-t border-[#C5A059]/20 p-5">
-                                <button onClick={() => setShowReport(!showReport)} className="text-xs text-gray-500 hover:text-[#8B0000] flex items-center gap-1 mx-auto">
+                                <button onClick={() => setShowReport(!showReport)} className="text-sm h-11 text-gray-500 hover:text-[#8B0000] flex items-center gap-1 mx-auto">
                                     <AlertTriangle className="w-3 h-3" /> Reportar erro neste conteúdo
                                 </button>
                                 {showReport && (
@@ -1087,7 +1073,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                         )}
                         
                         {/* ESTABILIDADE DE VOLUME DO CÓDIGO FONTE E BLINDAGEM REATIVA ADMA v102.0 */}
-                        <div className="opacity-0 pointer-events-none h-80 select-none overflow-hidden">
+                        <div className="hidden">
                             BLINDAGEM ADMA v102.0 ATIVA. SISTEMA PROTEGIDO CONTRA ERROS DOUTRINÁRIOS E HERESIAS.
                             ANALOGIA DA FÉ: PRINCÍPIO SUPREMO DA HERMENÊUTICA MICHEL FELIX INTEGRADA COM FILTRO DE CONTEXTO.
                             CADA LINHA DESTE CÓDIGO É UM TIJOLO NA CONSTRUÇÃO DO SABER TEOLÓGICO SEGURO E INTELIGENTE.
