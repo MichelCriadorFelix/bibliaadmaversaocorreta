@@ -17,6 +17,7 @@ import { isSedeQuizTeacherEmail } from './constants';
 const AdminPanel = React.lazy(() => import('./components/admin/AdminPanel'));
 const PanoramaView = React.lazy(() => import('./components/panorama/PanoramaView'));
 const DevotionalView = React.lazy(() => import('./components/devotional/DevotionalView'));
+const DiscipuladoView = React.lazy(() => import('./components/discipulado/DiscipuladoView'));
 const PlansView = React.lazy(() => import('./components/plans/PlansView'));
 const QuemSouView = React.lazy(() => import('./components/quemsou/QuemSouView'));
 const RankingView = React.lazy(() => import('./components/ranking/RankingView'));
@@ -637,6 +638,16 @@ export default function App() {
             />;
         case 'admin':
             return <AdminPanel onBack={() => handleNavigate('dashboard')} onShowToast={showToast} />;
+        case 'discipulado':
+            // Em revisão: por enquanto só o admin entra
+            if (!isAdmin) return null;
+            return <DiscipuladoView
+                admin={isAdmin}
+                email={user?.user_email || ''}
+                dia={navParams.dia || 0}
+                onBack={() => handleNavigate('dashboard', {})}
+                onAbrirDia={(n) => handleNavigate('discipulado', { dia: n })}
+            />;
         case 'panorama':
             return <PanoramaView 
                 onBack={() => handleNavigate('dashboard')} 

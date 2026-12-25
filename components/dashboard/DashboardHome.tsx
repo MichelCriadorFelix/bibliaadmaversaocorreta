@@ -397,7 +397,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                     <strong className="relative font-cinzel font-extrabold text-lg leading-tight drop-shadow">EBD<br />Panorama</strong>
                     <span className="relative text-[11px] text-[#F3DFA8]">Estudos profundos</span>
                 </button>
-                <button type="button" onClick={() => onShowToast('Discipulado ADMA: em breve.', 'info')} className="ha-sheen ha-d2 relative overflow-hidden rounded-3xl border border-[#B8902F] dark:border-[#C29B52] p-3.5 flex flex-col justify-end text-left shadow-lg shadow-[#0B3327]/30 active:scale-[.97] transition-transform" style={{ background: '#0e0603' }}>
+                <button type="button" onClick={() => isAdmin ? onNavigate('discipulado', { dia: 0 }) : onShowToast('Discipulado ADMA: em breve.', 'info')} className="ha-sheen ha-d2 relative overflow-hidden rounded-3xl border border-[#B8902F] dark:border-[#C29B52] p-3.5 flex flex-col justify-end text-left shadow-lg shadow-[#0B3327]/30 active:scale-[.97] transition-transform" style={{ background: '#0e0603' }}>
                     <ArtCaminho /><Frame />
                     <strong className="relative font-cinzel font-extrabold text-[15px] leading-tight drop-shadow">Discipulado<br />ADMA</strong>
                     <span className="relative text-[11px] font-semibold leading-snug text-[#F3DFA8]">Os fundamentos da nossa fé</span>
