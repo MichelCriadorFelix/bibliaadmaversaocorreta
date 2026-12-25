@@ -54,7 +54,7 @@ export const setPreferredAiModel = (id: string) => {
 export const getAiModelLabel = (id: string) => AI_MODELS.find(m => m.id === id)?.label || id;
 
 // Tarefas que seguem o modelo escolhido pelo admin (as demais usam o padrão estável)
-const TASKS_FOLLOWING_PREFERRED_MODEL = ['ebd_plan', 'ebd_part', 'ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'];
+const TASKS_FOLLOWING_PREFERRED_MODEL = ['ebd_plan', 'ebd_part', 'ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd', 'dictionary', 'devotional'];
 
 // --- GERENCIAMENTO INTELIGENTE DE QUARENTENA DE CHAVES (LOCALSTORAGE) ---
 // Evita que o aplicativo insista em chaves que acabaram de bater cota (429) em gerações anteriores
