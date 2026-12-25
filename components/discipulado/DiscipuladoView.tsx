@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, BookOpen, Brain, Check, CheckCircle2, ChevronRig
 import { BibleService } from '../../services/bibleService';
 import { DIAS, Dia } from './dias';
 import { conferir, lerReferencias, REGEX_REF } from './texto';
+import { useConta, Entrada, ContaDisc } from './conta';
 
 interface Props {
     onBack: () => void;
@@ -23,11 +24,7 @@ const CADERNO = -1; // "dia" especial: abre o caderno
 const semanaDe = (n: number) => SEMANAS.find(s => n >= s.de && n <= s.ate)!;
 const capa = (nome: string) => `/art/capas/${nome}.webp`;
 
-interface Progresso { feitos: number[]; respostas: Record<number, string> }
-const vazio: Progresso = { feitos: [], respostas: {} };
-const ler = (chave: string): Progresso => {
-    try { return { ...vazio, ...JSON.parse(localStorage.getItem(chave) || '{}') }; } catch { return vazio; }
-};
+import type { Progresso } from './conta';
 
 // ───────── versículos ─────────
 async function textoDe(ref: string): Promise<{ n: number; texto: string }[]> {
@@ -173,7 +170,7 @@ const Trilha: React.FC<{ p: Progresso; admin: boolean; onBack: () => void; abrir
 };
 
 // ───────── caderno: o que a pessoa escreveu ─────────
-const Caderno: React.FC<{ p: Progresso; voltar: () => void; abrir: (n: number) => void }> = ({ p, voltar, abrir }) => {
+const Caderno: React.FC<{ p: Progresso; conta: ContaDisc; voltar: () => void; abrir: (n: number) => void }> = ({ p, conta, voltar, abrir }) => {
     const dias = DIAS.filter(d => p.respostas[d.n]);
     const [copiado, setCopiado] = useState(false);
     const guardar = async () => {
@@ -187,6 +184,10 @@ const Caderno: React.FC<{ p: Progresso; voltar: () => void; abrir: (n: number) =
         <div className="max-w-xl mx-auto px-4 pt-20 pb-24 relative space-y-4">
             <Cabecalho voltar={voltar} rotulo="Trilha" />
             <h1 className="font-cinzel font-extrabold text-2xl text-[#7F170F] dark:text-[#EBD49A]">Meu caderno</h1>
+            <div className={cartao}>
+                <p className="font-montserrat text-sm font-bold mb-2 flex items-center gap-2"><Lock className="w-4 h-4 shrink-0 text-[#C29B52]" /> {conta.enviar ? 'O pastor pode ler as suas respostas.' : 'Só você vê as suas respostas.'}</p>
+                <button type="button" onClick={() => conta.enviarAoPastor(!conta.enviar)} className="w-full min-h-[48px] rounded-2xl border border-[#C29B52] font-montserrat text-sm font-bold">{conta.enviar ? 'Parar de enviar ao pastor' : 'Enviar ao pastor'}</button>
+            </div>
             {!dias.length && <p className="font-cormorant italic text-xl">Suas respostas vão aparecer aqui, para você reler e se lembrar.</p>}
             {dias.map(d => (
                 <article key={d.n} className={cartao}>
@@ -204,7 +205,7 @@ const Caderno: React.FC<{ p: Progresso; voltar: () => void; abrir: (n: number) =
 // ───────── um dia ─────────
 const PASSOS = ['Aula', 'Versículos', 'Memorizar', 'Escolha', 'Pense', 'E a Bíblia?'];
 
-const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () => void; salvar: (t: string) => void; concluir: () => void; abrirDia: (n: number) => void }> = ({ d, admin, resposta, voltar, salvar, concluir, abrirDia }) => {
+const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () => void; enviando: boolean; salvar: (t: string) => void; concluir: () => void; abrirDia: (n: number) => void }> = ({ d, admin, resposta, enviando, voltar, salvar, concluir, abrirDia }) => {
     const [passo, setPasso] = useState(0);
     const [folha, setFolha] = useState<string | null>(null);
     const [fim, setFim] = useState(false);
@@ -340,7 +341,7 @@ const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () =
                         <Titulo icone={<PenLine className="w-5 h-5" />}>Pense e responda</Titulo>
                         <p className="font-cormorant font-bold text-xl mb-3">{d.pense}</p>
                         <textarea rows={7} value={texto} onChange={e => setTexto(e.target.value)} onBlur={() => salvar(texto.trim())} aria-label="Sua resposta" placeholder="Escreva com as suas palavras…" className="w-full rounded-2xl border-2 border-[#C29B52]/60 bg-white dark:bg-[#120d0a] p-3 font-cormorant text-xl" />
-                        <p className="mt-2 flex items-center gap-2 font-montserrat text-xs opacity-70"><Lock className="w-4 h-4 shrink-0" /> Por enquanto a resposta fica salva só neste aparelho.</p>
+                        <p className="mt-2 flex items-center gap-2 font-montserrat text-xs opacity-70"><Lock className="w-4 h-4 shrink-0" /> {enviando ? 'Sua resposta fica salva na sua conta e o pastor pode ler.' : 'Sua resposta fica salva na sua conta, só para você.'}</p>
                     </div>
                 )}
 
@@ -367,13 +368,8 @@ const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () =
 };
 
 export default function DiscipuladoView({ onBack, onAbrirDia, dia, admin, email }: Props) {
-    const chave = `adma_disc_v1_${email}`;
-    const [p, setP] = useState<Progresso>(() => ler(chave));
-    const gravar = (f: (a: Progresso) => Progresso) => setP(a => {
-        const novo = f(a);
-        try { localStorage.setItem(chave, JSON.stringify(novo)); } catch { /* sem espaço: segue sem salvar */ }
-        return novo;
-    });
+    const conta = useConta(email);
+    const { p, gravar } = conta;
     const atual = useMemo(() => DIAS.find(d => d.n === dia), [dia]);
     const liberado = atual && (admin || p.feitos.includes(atual.n) || atual.n === DIAS.find(d => !p.feitos.includes(d.n))?.n);
     const voltarTrilha = () => window.history.back();
@@ -387,19 +383,21 @@ export default function DiscipuladoView({ onBack, onAbrirDia, dia, admin, email 
                 .perf-mode .disc-entra,.perf-mode .disc-pop{animation:none}
                 @media (prefers-reduced-motion:reduce){.disc-entra,.disc-pop{animation:none}}
             `}</style>
-            {atual && liberado
+            {!conta.pronto ? <Entrada conta={conta} voltar={onBack} />
+            : atual && liberado
                 ? <TelaDia
                     key={atual.n}
                     d={atual}
                     admin={admin}
                     resposta={p.respostas[atual.n] || ''}
+                    enviando={conta.enviar}
                     voltar={voltarTrilha}
                     abrirDia={onAbrirDia}
                     salvar={t => gravar(a => ({ ...a, respostas: { ...a.respostas, [atual.n]: t } }))}
                     concluir={() => gravar(a => a.feitos.includes(atual.n) ? a : { ...a, feitos: [...a.feitos, atual.n] })}
                 />
                 : dia === CADERNO
-                    ? <Caderno p={p} voltar={voltarTrilha} abrir={onAbrirDia} />
+                    ? <Caderno p={p} conta={conta} voltar={voltarTrilha} abrir={onAbrirDia} />
                     : <Trilha p={p} admin={admin} onBack={onBack} abrir={onAbrirDia} caderno={() => onAbrirDia(CADERNO)} />}
         </div>
     );

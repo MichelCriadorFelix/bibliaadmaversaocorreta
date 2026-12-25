@@ -1,5 +1,6 @@
 {
   "functions": {
+    "api/discipulado.js": { "regions": ["iad1"] },
     "api/storage.js": {
       "maxDuration": 300,
       "regions": [

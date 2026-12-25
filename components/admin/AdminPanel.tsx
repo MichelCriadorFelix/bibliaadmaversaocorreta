@@ -1,3 +1,5 @@
+import DiscipuladoPastor from './DiscipuladoPastor';
+import { pastor } from '../discipulado/conta';
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ShieldCheck, RefreshCw, Loader2, Upload, Download, Server, HardDrive, Flag, CheckCircle, XCircle, MessageSquare, Languages, GraduationCap, Calendar, CloudUpload, Wand2, StopCircle, Trash2, AlertTriangle, Save, Lock, Unlock, KeyRound, Search, Cloud, Activity, Zap, Battery, UserX, Edit, Wifi, WifiOff, Brain, Eye, EyeOff, Wrench, LayoutGrid, Check, ClipboardList, UserCheck, Church } from 'lucide-react';
 import { generateContent } from '../../services/geminiService';
@@ -357,19 +359,17 @@ export default function AdminPanel({ onBack, onShowToast }: { onBack: () => void
   };
 
   const handleModifyPassword = async (user: UserProgress) => {
-      const newPass = window.prompt(`Digite a NOVA SENHA para ${user.user_name} (ou deixe vazio para remover a senha):`, user.password_pin || "");
-      
-      if (newPass === null) return; // Cancelou
-
       try {
-          await db.entities.ReadingProgress.update(user.id!, { 
-              password_pin: newPass, 
-              reset_requested: false 
-          });
-          setUsersList(prev => prev.map(u => u.id === user.id ? { ...u, password_pin: newPass, reset_requested: false } : u));
+          const lista = await pastor('pastor_lista');
+          if (!lista) return; // Cancelou
+          const atual = lista.find((a: any) => a.id === user.id)?.senha || '';
+          const newPass = window.prompt(`Senha atual de ${user.user_name}: ${atual || '(sem senha)'}\n\nDigite a NOVA SENHA (ou deixe como está):`, atual);
+          if (newPass === null || newPass === atual) return;
+          await pastor('pastor_senha', { userId: user.id, senha: newPass });
+          setUsersList(prev => prev.map(u => u.id === user.id ? { ...u, reset_requested: false } : u));
           onShowToast("Senha modificada com sucesso.", "success");
-      } catch(e) {
-          onShowToast("Erro ao modificar senha.", "error");
+      } catch(e: any) {
+          onShowToast(e?.message || "Erro ao modificar senha.", "error");
       }
   };
 
@@ -1750,6 +1750,8 @@ export default function AdminPanel({ onBack, onShowToast }: { onBack: () => void
                 Total de usuários: {usersList.length}
             </div>
         </div>
+
+        <DiscipuladoPastor onShowToast={onShowToast} />
 
         {/* --- CENTRAL DE AVALIAÇÕES (NOVO) --- */}
         <div className="bg-white dark:bg-dark-card rounded-2xl shadow-xl border border-[#C5A059]/30 overflow-hidden animate-in fade-in slide-in-from-bottom-8 mt-8">

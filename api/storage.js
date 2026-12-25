@@ -240,14 +240,15 @@ export default async function handler(request, response) {
 
         item.id = finalId; // Atualiza o objeto item com o ID definitivo
 
-        // O navegador não recebe mais a senha; se o perfil vier sem ela, preserva a que já está no banco
-        if (collection === 'reading_progress' && item.password_pin === undefined) {
-            const { data: prev } = await supabase
+        // Senha já cadastrada nunca é trocada por aqui (só pelo painel do pastor, em /api/discipulado)
+        if (collection === 'reading_progress') {
+            const { data: prev, error: pinErr } = await supabase
                 .from('adma_content')
                 .select('data')
                 .eq('id', finalId)
                 .maybeSingle();
-            if (prev?.data?.password_pin !== undefined) {
+            if (pinErr) throw pinErr;
+            if (prev?.data?.password_pin) {
                 item.password_pin = prev.data.password_pin;
             }
         }
