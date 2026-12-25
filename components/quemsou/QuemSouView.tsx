@@ -8,10 +8,10 @@ interface Props { onBack: () => void; onNavigate: (v: string, params?: any) => v
 
 const OURO = 'bg-gradient-to-br from-[#EBD49A] to-[#C29B52] text-[#2A1204]';
 
-// "João 3" / "Juízes 4 e 5" -> livro e capítulo para abrir no leitor
+// "João 3" / "Mateus 1:18-25" -> livro, capítulo e versículo inicial para abrir no leitor
 const lugar = (ref: string) => {
-    const m = ref.match(/^((?:\d )?[^\d]+?) (\d+)/);
-    return m ? { book: m[1], chapter: Number(m[2]) } : null;
+    const m = ref.match(/^((?:\d )?[^\d]+?) (\d+)(?::(\d+))?/);
+    return m ? { book: m[1], chapter: Number(m[2]), verse: m[3] ? Number(m[3]) : undefined } : null;
 };
 
 const QuemSouView: React.FC<Props> = ({ onBack, onNavigate, userId = '' }) => {

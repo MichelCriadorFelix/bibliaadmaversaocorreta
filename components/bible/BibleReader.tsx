@@ -135,7 +135,11 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                 setTimeout(() => {
                     const el = document.getElementById(`verse-${verseIdx}`);
                     if (el) {
-                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        // O versículo pedido fica no topo (abaixo do cabeçalho) e marcado por alguns segundos
+                        el.style.scrollMarginTop = '110px';
+                        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        el.style.boxShadow = 'inset 0 0 0 2px #D9B66C';
+                        setTimeout(() => { el.style.boxShadow = ''; }, 4000);
                     }
                 }, 500);
             }

@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, BookOpen, GraduationCap, ShieldCheck, Trophy, Calendar, ListChecks, Mail, Moon, Sun, X, Share, LogOut, Sparkles, Brain, FileText, Link as LinkIcon, Star, MapPin, Monitor, PlusSquare, Instagram, Zap, ZapOff, ClipboardList, ChevronRight, User, Video, RefreshCw, Settings } from 'lucide-react';
-import { AvatarImg } from '../avatar/AvatarImg';
+import { Search, BookOpen, GraduationCap, ShieldCheck, Trophy, Calendar, ListChecks, Mail, Moon, Sun, X, Share, LogOut, Sparkles, Brain, FileText, Link as LinkIcon, Star, MapPin, Monitor, PlusSquare, Instagram, Zap, ZapOff, ClipboardList, ChevronRight, User, Video, RefreshCw, Settings , Plus } from 'lucide-react';
 import { Misterio } from '../quemsou/Misterio';
 import { lerPartida, hojeStr } from '../quemsou/jogo';
 
@@ -299,6 +298,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                 setShowArenaLobby(true);
             }}
             onShowToast={onShowToast}
+            onAvatar={features.enableRanking && userProgress?.id ? () => { setShowProfile(false); onNavigate('avatar'); } : undefined}
         />
 
         {/* MODAL LOBBY DA ARENA DE DUELOS (USUÁRIOS ONLINE) */}
@@ -349,28 +349,6 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                 </button>
             </section>
 
-            {(() => {
-                const comAvatar = !!(userProgress?.id && features.enableRanking);
-                const jogo = lerPartida(userProgress?.id || '', hojeStr());
-                const cartao = 'relative overflow-hidden rounded-3xl border border-[#C5A059]/60 flex flex-col items-center text-center px-2 pt-3 pb-3 min-h-[156px] text-white active:scale-[.98] transition-transform';
-                return (
-                    <div className={`grid gap-3 ${comAvatar ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                        <button type="button" onClick={() => onNavigate('quem_sou_eu')} className={cartao} style={{ background: 'linear-gradient(165deg,#3B2670,#140C2C)' }}>
-                            <span className="w-20 h-20 rounded-full overflow-hidden border-2 border-[#EBD49A]"><Misterio className="w-full h-full" /></span>
-                            <span className="block mt-2 font-cinzel font-bold text-[15px] text-[#EBD49A]">Quem sou eu?</span>
-                            <span className="block text-xs text-white/80">{jogo.fim ? '✓ Feito hoje' : 'Desafio do dia'}</span>
-                        </button>
-                        {comAvatar && (
-                            <button type="button" onClick={() => onNavigate('avatar')} className={cartao} style={{ background: 'linear-gradient(165deg,#8E1C12,#3A0905)' }}>
-                                <span className="relative w-20 h-20 rounded-full overflow-hidden border-2 border-[#EBD49A] flex items-center justify-center" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}><User className="w-9 h-9" /><AvatarImg config={userProgress?.avatar} /></span>
-                                <span className="block mt-2 font-cinzel font-bold text-[15px] text-[#EBD49A]">Meu avatar</span>
-                                <span className="block text-xs text-white/80">{userProgress?.avatar ? 'Mudar o visual' : 'Criar o meu'}</span>
-                            </button>
-                        )}
-                    </div>
-                );
-            })()}
-
             {onOpenSearch && (
                 <button type="button" onClick={onOpenSearch} className="min-h-[52px] rounded-full border border-gray-200 bg-white dark:border-[#3A3433] dark:bg-[#1C1B1B] flex items-center gap-3 px-5 text-left text-[13px] text-gray-500 dark:text-[#B4B0AE] active:scale-[.98] transition-transform">
                     <Search className="w-5 h-5 shrink-0 text-[#B8902F] dark:text-[#D9B66C]" />
@@ -408,6 +386,15 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                     ))}
                 </div>
             )}
+
+            <button type="button" onClick={() => onNavigate('quem_sou_eu')} className="flex items-center gap-3.5 rounded-3xl border border-[#C5A059]/40 p-3 text-left text-white active:scale-[.98] transition-transform" style={{ background: 'linear-gradient(90deg,#33205F,#160E30)' }}>
+                <span className="w-12 h-12 shrink-0 rounded-full overflow-hidden border border-[#EBD49A]"><Misterio className="w-full h-full" /></span>
+                <span className="flex-1 min-w-0">
+                    <strong className="block font-cinzel font-extrabold text-base">Quem sou eu?</strong>
+                    <span className="block text-[11px] text-white/75">{lerPartida(userProgress?.id || '', hojeStr()).fim ? '✓ Feito hoje' : 'Desafio bíblico do dia'}</span>
+                </span>
+                <ChevronRight className="w-5 h-5 text-[#D9B66C]" />
+            </button>
 
             {dynamicModules.map(mod => {
                 const Icon = ({ Brain, FileText, Link: LinkIcon, Star } as any)[mod.iconName] || Star;
@@ -465,6 +452,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                             </span>
                         </div>
                     )}
+                    {features.enableRanking && userProgress?.id && <button type="button" className={linha} onClick={() => { setShowSettings(false); onNavigate('avatar'); }}><Plus className={icone} /> {userProgress?.avatar ? 'Mudar meu avatar' : 'Criar meu avatar'}</button>}
                     <button type="button" className={linha} onClick={() => { setShowSettings(false); setShowProfile(true); }}><User className={icone} /> Meu perfil e conquistas</button>
                     <button type="button" className={linha} onClick={toggleDarkMode}>{darkMode ? <Sun className={icone} /> : <Moon className={icone} />} {darkMode ? 'Usar tela clara' : 'Usar tela escura'}</button>
                     {togglePerformanceMode && (
