@@ -1,12 +1,12 @@
-// Service Worker v19.4: abre sem internet e não trava no Wi-Fi fraco
-const CACHE_NAME = 'adma-bible-v19.4';
+// Service Worker v19.5: abre sem internet e não trava no Wi-Fi fraco
+const CACHE_NAME = 'adma-bible-v19.5';
 const PAGE = '/index.html';
 const LIST = '/precache.json';
 const NAV_TIMEOUT = 3500;
 
 const PRECACHE_ASSETS = ['/icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.json', '/art/ouro.webp', '/art/ebd.webp', '/art/disc.webp', '/art/devo.webp', '/art/planos.webp', '/art/ranking.webp', '/art/mural.webp',
   ...['teologia','impossivel','familia','formosa','evangelho','dons','concilios','dispensacoes','historia','ebd','jesus','biblia','caminho','pergaminho','seara'].map((n) => `/art/capas/${n}.webp`),
-  ...['student','teacher','quiz','thematic'].map((n) => `/art/tiles/${n}.webp`)];
+  ...['student','teacher','quiz','thematic'].map((n) => `/art/tiles/${n}.webp`), '/art/rank/podio.webp', '/art/rank/duelo.webp'];
 
 // Nunca guardar a página HTML no lugar de um arquivo (o Vercel devolve index.html para o que não existe)
 const isFile = (res) => res && res.status === 200 && !(res.headers.get('content-type') || '').includes('text/html');

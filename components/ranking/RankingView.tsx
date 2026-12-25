@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Trophy, Crown, User, Loader2, BookOpen, Grad
 import { db } from '../../services/database';
 import { challengeService } from '../../services/challengeService';
 import { presenceService } from '../../services/presenceService';
-import { AvatarImg } from '../avatar/AvatarImg';
+import { AvatarImg, AvatarCorpo } from '../avatar/AvatarImg';
 import ArenaLobbyModal from '../modals/ArenaLobbyModal';
 import { PRACA_GIL_ATIVA, ChurchUnit, CHURCH_UNITS } from '../../constants';
 
@@ -335,10 +335,11 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
   // Pódio com os três primeiros (só na primeira página)
   const podio = page === 0 && paginatedUsers.length >= 3 ? paginatedUsers.slice(0, 3) : [];
   const lista = podio.length ? paginatedUsers.slice(3) : paginatedUsers;
-  const METAIS = [
-      { borda: '#F1D48A', base: 'linear-gradient(180deg,#EBD49A,#A8842F)', alt: 92, av: 72 },
-      { borda: '#D5D9DE', base: 'linear-gradient(180deg,#D5D9DE,#8A929B)', alt: 68, av: 60 },
-      { borda: '#E0A274', base: 'linear-gradient(180deg,#E0A274,#9A5A2E)', alt: 52, av: 60 },
+  // x e y = centro do topo de cada bloco na imagem do pódio (fração da largura e da altura)
+  const DEGRAUS = [
+      { cor: '#F1D48A', x: .5, y: .5567, alt: .52, anim: 'pulo' },
+      { cor: '#D5D9DE', x: .1883, y: .65, alt: .45, anim: 'aceno' },
+      { cor: '#E0A274', x: .811, y: .7033, alt: .45, anim: 'continencia' },
   ];
 
   return (
@@ -430,15 +431,15 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
         </div>
 
         <div className="px-4 pt-3 max-w-lg mx-auto space-y-3">
-            <div className="rounded-[20px] p-3.5 flex items-center gap-3 text-white border border-[#8A6A38]" style={{ background: 'linear-gradient(120deg,#2A0805,#6E2A0C)' }}>
-                <Swords className="w-7 h-7 shrink-0 text-[#EBD49A]" />
-                <div className="flex-1 min-w-0">
-                    <strong className="block font-cinzel text-[15px] text-[#EBD49A]">Arena de Duelos 1v1</strong>
+            <div className="relative min-h-[84px] rounded-[20px] overflow-hidden p-3.5 flex items-center gap-3 text-white border border-[#B8902F] bg-[#14080A]">
+                <img src="/art/rank/duelo.webp" alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
+                <div className="relative flex-1 min-w-0">
+                    <strong className="block font-cinzel text-[15px] text-[#EBD49A]">Arena de Duelos</strong>
                     <span className="text-[11px] text-[#EDE3D6]">
-                        {onlineEmails.size > 0 ? <><span className="inline-block w-2 h-2 rounded-full bg-green-400 mr-1" />{onlineEmails.size} irmão(s) com a Bíblia aberta</> : 'Desafie irmãos em tempo real'}
+                        {onlineEmails.size > 0 ? <><span className="inline-block w-2 h-2 rounded-full bg-green-400 mr-1" />{onlineEmails.size} online agora</> : 'Desafie um irmão'}
                     </span>
                 </div>
-                <button onClick={() => setShowArenaLobby(true)} className="h-11 px-5 shrink-0 rounded-full font-bold text-[13px] active:scale-95" style={ouro}>Entrar</button>
+                <button onClick={() => setShowArenaLobby(true)} className="relative h-11 px-5 shrink-0 rounded-full font-bold text-[13px] active:scale-95" style={ouro}>Entrar</button>
             </div>
 
             {userProgress?.id && (
@@ -483,23 +484,39 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
             ) : (
                 <>
                     {podio.length > 0 && (
-                        <div className="flex items-end gap-2 pt-2">
-                            {[1, 0, 2].map(pos => {
-                                const u = podio[pos], m = METAIS[pos];
-                                return (
-                                    <button key={u.user_email || pos} onClick={() => setSelectedUser(u)} className="flex-1 min-w-0 flex flex-col items-center active:scale-95 transition-transform">
-                                        {pos === 0 && <Crown className="w-6 h-6 text-[#D9B66C]" />}
-                                        <span className="relative rounded-full border-[3px] flex items-center justify-center font-cinzel font-extrabold text-2xl text-white" style={{ width: m.av, height: m.av, borderColor: m.borda, background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>
-                                            {inicial(u)}
-                                            <AvatarImg config={avatarDe(u)} />
-                                            {online(u) && <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-green-500 border-2 border-white dark:border-black" />}
-                                        </span>
-                                        <strong className="mt-1 w-full truncate text-xs text-gray-900 dark:text-white">{formatUserName(u.user_name)}</strong>
-                                        <span className="w-full truncate text-[10px] text-gray-500 dark:text-[#B9B2AC]">{souEu(u) ? 'VOCÊ · ' : ''}{posicao(u)}</span>
-                                        <span className="mt-1 w-full rounded-t-2xl flex items-center justify-center font-cinzel font-extrabold text-2xl text-[#2A1204]" style={{ height: m.alt, background: m.base }}>{pos + 1}</span>
-                                    </button>
-                                );
-                            })}
+                        <div className="rounded-[22px] overflow-hidden border border-[#B8902F] bg-[#160A0C] shadow-lg">
+                            <div className="relative w-full aspect-[12/11]">
+                                <img src="/art/rank/podio.webp" alt="" className="absolute inset-0 w-full h-full object-cover" />
+                                {[1, 0, 2].map(pos => {
+                                    const u = podio[pos], d = DEGRAUS[pos], config = avatarDe(u);
+                                    const temAvatar = config && typeof config === 'object';
+                                    return (
+                                        <button key={u.user_email || pos} onClick={() => setSelectedUser(u)} aria-label={`${pos + 1}º lugar: ${formatUserName(u.user_name)}`}
+                                            className="absolute w-[30%] -translate-x-1/2 flex items-end justify-center active:scale-95 transition-transform"
+                                            style={{ left: `${d.x * 100}%`, top: `${(d.y - d.alt * .972) * 100}%`, height: `${d.alt * 100}%` }}>
+                                            {temAvatar ? (
+                                                <AvatarCorpo config={config} anim={d.anim} className="h-full w-auto max-w-none" />
+                                            ) : (
+                                                <span className="w-[64%] aspect-square mb-[2%] rounded-full border-[3px] flex items-center justify-center font-cinzel font-extrabold text-2xl text-white" style={{ borderColor: d.cor, background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>{inicial(u)}</span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div className="flex px-1 pt-2 pb-2.5 text-center">
+                                {[1, 0, 2].map(pos => {
+                                    const u = podio[pos];
+                                    return (
+                                        <button key={u.user_email || pos} onClick={() => setSelectedUser(u)} className="flex-1 min-w-0 min-h-[44px] px-1">
+                                            <strong className="block truncate font-cinzel text-[13px]" style={{ color: DEGRAUS[pos].cor }}>
+                                                {online(u) && <span className="inline-block w-2 h-2 rounded-full bg-green-400 mr-1" />}
+                                                {formatUserName(u.user_name)}
+                                            </strong>
+                                            <span className="block truncate text-[10px] text-[#C9BFB8]">{souEu(u) ? 'VOCÊ · ' : ''}{posicao(u)}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
                     )}
 

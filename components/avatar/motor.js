@@ -226,8 +226,8 @@ function avatar(a0,anim,so){
   if(poseL==='continencia') s+=braco(0,poseL,a,a.item);
   if(a.papel==='pastor') s+=`<g transform="translate(240 356)">`+T('M-12 16v18M10 16v18',L,6)+[[-15,6],[0,-2],[15,6],[-7,15],[9,15]].map(p=>C(p[0],p[1],14,'#F7F3EA',1.4)).join('')+C(-24,0,11,'#4A3A30')+`<circle cx="-28" cy="-2" r="2" fill="#fff"/></g>`;
   const css=`.pisca{animation:pi 4.2s infinite}@keyframes pi{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}.resp{animation:re 3.4s ease-in-out infinite}@keyframes re{50%{transform:translateY(-2.5px)}}.ace{animation:ac .65s ease-in-out infinite alternate}@keyframes ac{from{transform:rotate(-17deg)}to{transform:rotate(22deg)}}.con{animation:co 2.6s ease-in-out infinite}@keyframes co{0%,12%{transform:rotate(36deg)}32%,82%{transform:rotate(0deg)}100%{transform:rotate(36deg)}}.ben{animation:be 1.9s ease-in-out infinite alternate}@keyframes be{to{transform:rotate(11deg)}}.pula{animation:pu 1s ease-in-out infinite}@keyframes pu{0%,100%{transform:translateY(0)}45%{transform:translateY(-20px)}}.luz{animation:lu 1.2s ease-in-out infinite alternate}@keyframes lu{to{opacity:.45}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}`;
-  const vb=so==='rosto'?'80 32 140 150':so==='perto'?'30 2 240 232':so==='busto'?'68 4 164 190':so==='corpo'?'20 10 260 390':'-60 0 420 400';
-  const g=`<g class="${anim==='pulo'?'pula':(so?'':'resp')}">${s}</g>`;
-  return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${so?'':'<style>'+css+'</style>'}<defs>${defs(a)}</defs>${so&&so!=='busto'&&so!=='perto'?'':fundo(a.fundo)}${g}</svg>`);
+  const vb=so==='rosto'?'80 32 140 150':so==='perto'?'30 2 240 232':so==='busto'?'68 4 164 190':so==='corpo'||so==='podio'?'20 10 260 390':'-60 0 420 400';
+  const g=`<g class="${anim==='pulo'?'pula':(so&&so!=='podio'?'':'resp')}">${s}</g>`;
+  return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${so&&so!=='podio'?'':'<style>'+css+'</style>'}<defs>${defs(a)}</defs>${so&&so!=='busto'&&so!=='perto'?'':fundo(a.fundo)}${g}</svg>`);
 }
 export { avatar, PADRAO };
