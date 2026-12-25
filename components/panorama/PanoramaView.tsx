@@ -229,7 +229,7 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
         validationPhase, setValidationPhase,
         validationLog, setValidationLog,
         thematicThemes, themeFolders, themeLessons,
-        loadThemes, loadLessonsAndFolders, toggleStar,
+        loadThemes, loadLessonsAndFolders, toggleStar, changeCover,
         isPlaying, voices, selectedVoice, setSelectedVoice, playbackRate, setPlaybackRate,
         currentGlobalIndex, globalSentences, togglePlay, stopAudio, seekAudio,
         activeQuiz, quizLoading,
@@ -744,6 +744,7 @@ body.perf-mode .trocar-livro{animation:none}@media (prefers-reduced-motion:reduc
                             lessons={themeLessons}
                             onNavigate={handleThematicNavigate}
                             onToggleStar={toggleStar}
+                            onChangeCover={changeCover}
                             onDeleteTheme={deleteTheme}
                             onDeleteFolder={(id) => deleteFolder(activeTheme!.id!, id)}
                             onDeleteLesson={(id) => deleteLesson(activeTheme!.id!, id)}

@@ -58,6 +58,16 @@ export function useThematicData(onShowToast: (msg: string, type: 'success' | 'er
         }
     }, [loadThemes, onShowToast]);
 
+    const changeCover = useCallback(async (theme: ThematicTheme, cover: string) => {
+        try {
+            await db.entities.ThematicThemes.update(theme.id!, { ...theme, cover_style: cover });
+            await loadThemes();
+            onShowToast("Capa trocada!", "success");
+        } catch (e) {
+            onShowToast("Erro ao trocar a capa.", "error");
+        }
+    }, [loadThemes, onShowToast]);
+
     const addTheme = useCallback(async (title: string) => {
         if (!title.trim()) return;
         try {
@@ -187,6 +197,7 @@ export function useThematicData(onShowToast: (msg: string, type: 'success' | 'er
         loadThemes,
         loadLessonsAndFolders,
         toggleStar,
+        changeCover,
         addTheme,
         deleteTheme,
         addFolder,

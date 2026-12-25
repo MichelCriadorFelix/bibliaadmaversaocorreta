@@ -1,7 +1,7 @@
 import React from 'react';
-import { Plus, FolderPlus, Trash2, Edit, ChevronUp, ChevronDown, Lock, Unlock, Star, BookOpen, ArrowLeft } from 'lucide-react';
+import { Plus, FolderPlus, Trash2, Edit, ChevronUp, ChevronDown, Lock, Unlock, Star, BookOpen, ArrowLeft, Image as ImageIcon } from 'lucide-react';
 import { ThematicTheme, ThematicFolder, ThematicLesson } from '../../types';
-import { capaDoTema } from './capas';
+import { CAPAS, capaDoTema, imagemCapa } from './capas';
 
 interface ThematicManagerProps {
     isAdmin: boolean;
@@ -11,6 +11,7 @@ interface ThematicManagerProps {
     lessons: ThematicLesson[];
     onNavigate: (mode: 'themes_list' | 'lessons_list' | 'lesson_content', theme?: ThematicTheme, lesson?: ThematicLesson) => void;
     onToggleStar: (theme: ThematicTheme) => void;
+    onChangeCover: (theme: ThematicTheme, cover: string) => void;
     onDeleteTheme: (id: string) => void;
     onDeleteFolder: (id: string) => void;
     onDeleteLesson: (id: string) => void;
@@ -36,6 +37,7 @@ export const ThematicManager: React.FC<ThematicManagerProps> = ({
     lessons,
     onNavigate,
     onToggleStar,
+    onChangeCover,
     onDeleteTheme,
     onDeleteFolder,
     onDeleteLesson,
@@ -54,6 +56,8 @@ export const ThematicManager: React.FC<ThematicManagerProps> = ({
 }) => {
     const [expandedFolders, setExpandedFolders] = React.useState<Record<string, boolean>>({});
 
+    const [escolhendo, setEscolhendo] = React.useState<string | null>(null);
+
     const toggleFolder = (folderId: string) => {
         setExpandedFolders(prev => ({ ...prev, [folderId]: !prev[folderId] }));
     };
@@ -69,12 +73,14 @@ export const ThematicManager: React.FC<ThematicManagerProps> = ({
         return (
             <div className="space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {themes.map((theme, i) => {
+                    {themes.map(theme => {
                         const isUnlocked = isAdmin || !theme.access_password || userProgress?.unlocked_themes?.[theme.id!] === theme.access_password;
+                        const capa = capaDoTema(theme.title, theme.cover_style);
                         return (
-                            <div key={theme.id} className="rounded-[20px] overflow-hidden border border-[#8A6A38] shadow-lg">
+                            <div key={theme.id} className="rounded-[20px] overflow-hidden border border-[#B8902F] shadow-lg">
                                 <button type="button" onClick={() => onNavigate('lessons_list', theme)} className="relative block w-full h-[178px] overflow-hidden bg-[#1F1C1B] text-left active:scale-[0.98] transition-transform">
-                                    <span aria-hidden="true" className="absolute inset-0 [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: capaDoTema(theme.title, i) }} />
+                                    <img src={imagemCapa(capa)} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
+                                    <span aria-hidden="true" className="absolute inset-1 rounded-[16px] border border-[#EBD49A]/35 pointer-events-none" />
                                     {theme.access_password && (
                                         <span aria-label={isUnlocked ? 'Liberado' : 'Com senha'} className="absolute top-2 right-2 w-10 h-10 rounded-full bg-black/60 flex items-center justify-center text-white">
                                             {isUnlocked ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
@@ -93,6 +99,23 @@ export const ThematicManager: React.FC<ThematicManagerProps> = ({
                                         <button onClick={() => onDeleteTheme(theme.id!)} className="flex-1 h-11 rounded-full border border-red-700/60 text-xs font-bold text-red-600 dark:text-red-400 flex items-center justify-center gap-1.5">
                                             <Trash2 className="w-4 h-4" /> Excluir
                                         </button>
+                                    </div>
+                                )}
+                                {isAdmin && (
+                                    <div className="px-2 pb-2 bg-white dark:bg-[#1F1C1B]">
+                                        <button type="button" aria-expanded={escolhendo === theme.id} onClick={() => setEscolhendo(escolhendo === theme.id ? null : theme.id!)} className="w-full h-11 rounded-full border border-[#6B5630] text-xs font-bold dark:text-white flex items-center justify-center gap-1.5">
+                                            <ImageIcon className="w-4 h-4" /> {escolhendo === theme.id ? 'Fechar capas' : 'Trocar capa'}
+                                        </button>
+                                        {escolhendo === theme.id && (
+                                            <div className="grid grid-cols-3 gap-2 pt-2">
+                                                {CAPAS.map(c => (
+                                                    <button key={c.id} type="button" aria-pressed={capa === c.id} onClick={() => { setEscolhendo(null); onChangeCover(theme, c.id); }} className={`rounded-xl overflow-hidden border-2 ${capa === c.id ? 'border-[#D9B66C]' : 'border-transparent'}`}>
+                                                        <img src={imagemCapa(c.id)} alt="" loading="lazy" className="w-full aspect-[16/9] object-cover" />
+                                                        <span className="block py-1 text-[11px] font-bold text-gray-700 dark:text-gray-200">{c.nome}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>

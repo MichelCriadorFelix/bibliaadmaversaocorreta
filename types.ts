@@ -73,7 +73,7 @@ export interface ThematicTheme {
     title: string;
     description: string;
     created_at: string;
-    cover_style?: string; // Reservado para futuro (cor/gradiente)
+    cover_style?: string; // Capa escolhida pelo admin (id em components/panorama/capas.ts)
     is_starred?: boolean; // Prioridade (Fixar no Topo)
     access_password?: string; // NOVA TRAVA DE SEGURANÇA
 }
