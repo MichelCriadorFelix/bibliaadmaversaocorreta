@@ -48,6 +48,14 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
     const [showSelector, setShowSelector] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [fontSize, setFontSize] = useState(20); 
+    // Dica "toque num versículo": fechada no X, não volta mais neste aparelho
+    const [mostrarDica, setMostrarDica] = useState(() => {
+        try { return localStorage.getItem('adma_dica_versiculo') !== '1'; } catch { return true; }
+    });
+    const fecharDica = () => {
+        setMostrarDica(false);
+        try { localStorage.setItem('adma_dica_versiculo', '1'); } catch {}
+    };
     const [selectedVerse, setSelectedVerse] = useState<{text: string, number: number} | null>(null);
 
     // Barra inferior some ao descer e volta ao subir
@@ -256,7 +264,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                         <><Lock className="w-5 h-5" /><span className="absolute top-0 right-0 text-[9px] font-bold bg-[#D9B66C] text-black px-1 rounded-full">{readingTimer}</span></>
                     ) : <CheckCircle className="w-5 h-5" />}
                 </button>
-                <button onClick={() => setShowSettings(true)} aria-label="Texto e áudio" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#D9B66C] active:scale-90"><Type className="w-6 h-6" /></button>
+                <button onClick={() => setShowSettings(true)} aria-label="Texto e áudio" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center border border-[#D9B66C]/60 text-[#EBD49A] font-cinzel font-bold text-base active:scale-90">Aa</button>
             </div>
 
             {showSettings && (
@@ -427,7 +435,14 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                     ) : !loading && (
                         <div className="selection:bg-[#C5A059]/30 mb-6">
                             {/* RENDERIZAÇÃO OTIMIZADA DOS VERSÍCULOS */}
-                            {renderedVerses}
+                            {mostrarDica && (
+<div className="mb-4 flex items-center gap-3 rounded-2xl border border-[#D9B66C]/70 pl-4 pr-2 py-3 shadow-lg" style={{ background: 'linear-gradient(135deg,#7F170F,#4A0C07)' }}>
+  <span className="w-9 h-9 shrink-0 rounded-full border border-[#D9B66C] flex items-center justify-center text-[#EBD49A]"><BookOpen className="w-4 h-4" /></span>
+  <span className="flex-1 font-cormorant italic text-[19px] font-semibold leading-tight text-[#FBF0D9]">Toque num versículo e descubra o que ele ensina</span>
+  <button type="button" onClick={fecharDica} aria-label="Fechar dica" className="w-11 h-11 shrink-0 flex items-center justify-center text-[#D9B66C] active:scale-90"><X className="w-4 h-4" /></button>
+</div>
+)}
+{renderedVerses}
                         </div>
                     )}
 

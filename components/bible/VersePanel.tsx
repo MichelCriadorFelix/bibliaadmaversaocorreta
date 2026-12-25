@@ -772,7 +772,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
 
             {/* Tabs */}
             <div className="mx-4 mt-3 mb-1 p-1 grid grid-cols-3 gap-1 rounded-2xl bg-[#F1EADA] dark:bg-[#1F1C1B] shrink-0">
-                {([['professor', 'Professor', BookOpen], ['dicionario', 'Dicionário', Languages], ['chat', 'Tira-Dúvidas', MessageCircle]] as const).map(([id, label, Icone]) => (
+                {([['professor', 'Comentário', BookOpen], ['dicionario', 'Dicionário', Languages], ['chat', 'Tira-Dúvidas', MessageCircle]] as const).map(([id, label, Icone]) => (
                     <button
                         key={id}
                         onClick={() => setActiveTab(id)}
