@@ -8,7 +8,7 @@ import crypto from 'crypto';
 export const config = { maxDuration: 30 };
 
 const LIMITE_MS = 20000;
-const RESERVA_MS = 4000;
+const RESERVA_MS = 6000;
 const descanso = new Map(); // chave que acabou de bater no limite -> até quando não usar
 
 // Tira da fila as chaves que o resto do app já marcou como sem cota
@@ -28,7 +28,7 @@ async function disponiveis(lista) {
     const livres = lista.filter((k) => !(descanso.get(k) > Date.now()) && !fora.has(crypto.createHash('sha256').update(k).digest('hex')));
     return livres.length ? livres : lista;
 }
-const MODELOS = ['gemini-2.5-flash', 'gemini-helium', 'gemini-2.5-flash'];
+const MODELOS = ['gemini-helium', 'gemini-helium', 'gemini-helium'];
 
 function chaves() {
     const todas = Object.entries(process.env)
