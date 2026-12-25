@@ -9,8 +9,8 @@ import { AvatarImg } from '../avatar/AvatarImg';
 import ArenaLobbyModal from '../modals/ArenaLobbyModal';
 import { ChurchUnit, CHURCH_UNITS } from '../../constants';
 
-export default function RankingView({ onBack, userProgress, onStartDuel, onShowToast, onProgressUpdate }: any) {
-  const [showAvatar, setShowAvatar] = useState(false);
+export default function RankingView({ onBack, userProgress, onStartDuel, onShowToast, onProgressUpdate, abrirAvatar }: any) {
+  const [showAvatar, setShowAvatar] = useState(!!abrirAvatar);
   const [meuAvatar, setMeuAvatar] = useState<any>(userProgress?.avatar);
   useEffect(() => { if (userProgress?.avatar) setMeuAvatar(userProgress.avatar); }, [userProgress?.avatar]);
   const [users, setUsers] = useState<any[]>([]);

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Search, BookOpen, GraduationCap, ShieldCheck, Trophy, Calendar, ListChecks, Mail, Moon, Sun, X, Share, LogOut, Sparkles, Brain, FileText, Link as LinkIcon, Star, MapPin, Monitor, PlusSquare, Instagram, Zap, ZapOff, ClipboardList, ChevronRight, User, Video, RefreshCw, Settings } from 'lucide-react';
+import { AvatarImg } from '../avatar/AvatarImg';
 
 // Variável global para capturar o evento de instalação fora do ciclo de vida do componente
 // Isso evita perder o evento se o usuário navegar para outra tela e voltar
@@ -345,6 +346,17 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                     </span>
                 </button>
             </section>
+
+            {userProgress?.id && features.enableRanking && (
+                <button type="button" onClick={() => onNavigate('avatar')} className="min-h-[64px] rounded-3xl border border-[#C5A059]/60 bg-white dark:bg-[#1C1B1B] flex items-center gap-3 px-3 text-left active:scale-[.98] transition-transform">
+                    <span className="relative w-12 h-12 shrink-0 rounded-full flex items-center justify-center text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}><User className="w-6 h-6" /><AvatarImg config={userProgress?.avatar} /></span>
+                    <span className="flex-1">
+                        <span className="block font-bold text-sm text-gray-900 dark:text-white">{userProgress?.avatar ? 'Meu avatar bíblico' : 'Criar meu avatar bíblico'}</span>
+                        <span className="block text-xs text-gray-500 dark:text-[#B4B0AE]">Aparece no seu lugar no ranking</span>
+                    </span>
+                    <ChevronRight className="w-5 h-5 text-[#C5A059]" />
+                </button>
+            )}
 
             {onOpenSearch && (
                 <button type="button" onClick={onOpenSearch} className="min-h-[52px] rounded-full border border-gray-200 bg-white dark:border-[#3A3433] dark:bg-[#1C1B1B] flex items-center gap-3 px-5 text-left text-[13px] text-gray-500 dark:text-[#B4B0AE] active:scale-[.98] transition-transform">

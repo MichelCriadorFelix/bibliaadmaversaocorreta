@@ -660,8 +660,11 @@ export default function App() {
                 onProgressUpdate={setUserProgress} 
                 onShowToast={showToast}
             />;
+        case 'avatar':
         case 'ranking':
             return <RankingView 
+                key={view}
+                abrirAvatar={view === 'avatar'}
                 onBack={() => handleNavigate('dashboard')} 
                 userProgress={userProgress} 
                 onStartDuel={(invite: any) => setActiveDuelInvite(invite)}
