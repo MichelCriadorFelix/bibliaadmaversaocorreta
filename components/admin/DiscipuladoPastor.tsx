@@ -34,7 +34,7 @@ export default function DiscipuladoPastor({ onShowToast }: { onShowToast: (m: st
             </div>
             <div className="p-4 space-y-3 text-gray-800 dark:text-gray-200">
                 {!lista ? (
-                    <button type="button" onClick={carregar} disabled={indo} className="w-full min-h-[48px] rounded-xl bg-[#8B0000] text-white font-bold text-sm disabled:opacity-50">{indo ? 'Abrindo…' : 'Abrir com a senha de administrador'}</button>
+                    <button type="button" onClick={carregar} disabled={indo} className="w-full min-h-[48px] rounded-xl bg-[#8B0000] text-white font-bold text-sm disabled:opacity-50">{indo ? 'Abrindo…' : 'Abrir com o meu PIN'}</button>
                 ) : (<>
                     <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar pelo nome" aria-label="Buscar aluno" className="w-full min-h-[48px] rounded-xl border border-[#C5A059]/50 bg-transparent px-3 text-base" />
                     {!visiveis.length && <p className="text-sm opacity-70">{t ? 'Ninguém com esse nome.' : 'Ninguém na turma ainda. Busque pelo nome.'}</p>}

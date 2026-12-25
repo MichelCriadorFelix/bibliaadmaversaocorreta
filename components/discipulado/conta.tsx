@@ -14,7 +14,7 @@ export async function chamar(corpo: Record<string, unknown>) {
 /** Ações do pastor. A senha é pedida uma vez e fica só enquanto o app estiver aberto. */
 export async function pastor(acao: string, extra: Record<string, unknown> = {}) {
     let senha = sessionStorage.getItem('adma_pastor') || '';
-    if (!senha) senha = window.prompt('Digite a sua senha de administrador:') || '';
+    if (!senha) senha = window.prompt('Digite o seu PIN (administrador):') || '';
     if (!senha) return null;
     try {
         const r = await chamar({ acao, pastor: senha, ...extra });

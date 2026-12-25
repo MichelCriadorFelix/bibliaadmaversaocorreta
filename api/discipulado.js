@@ -3,6 +3,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes, scryptSync, createHash, timingSafeEqual } from 'node:crypto';
 
+const ADMIN_ID = '1765631348196'; // cadastro do presbítero Michel
 const sha = (t) => createHash('sha256').update(String(t)).digest('hex');
 const igual = (a, b) => timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
 const gerarHash = (senha, sal = randomBytes(16).toString('hex')) => `${sal}:${scryptSync(senha, sal, 32).toString('hex')}`;
@@ -20,8 +21,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const chave = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
-  const PASTOR = process.env.ADMIN_SENHA || process.env.PASTOR_SENHA || '';
-  if (req.method === 'GET') return res.status(200).json({ servico: !!(url && chave), pastor: PASTOR.length >= 8 });
+  if (req.method === 'GET') return res.status(200).json({ servico: !!(url && chave) });
   if (!url || !chave) return res.status(503).json({ erro: 'O servidor ainda não está configurado.' });
   try {
     const db = createClient(url, chave);
@@ -86,8 +86,21 @@ export default async function handler(req, res) {
 
     // ───── pastor ─────
     if (String(b.acao || '').startsWith('pastor_')) {
-      if (PASTOR.length < 8) return res.status(503).json({ erro: 'A senha de administrador ainda não foi criada.' });
-      if (!igual(b.pastor || '', PASTOR)) { await esperar(1500); return res.status(401).json({ erro: 'Senha de administrador incorreta.' }); }
+      // o painel pede o PIN do próprio administrador (o cargo gravado no banco não é confiável)
+      const trava = await linha('painel');
+      if (trava?.travado_ate && new Date(trava.travado_ate) > new Date()) return res.status(429).json({ erro: 'Muitas tentativas. Espere 15 minutos.' });
+      let hash = trava?.senha_hash;
+      if (!hash) {
+        const adm = ok(await db.from('adma_content').select('id, data').eq('collection', 'reading_progress').eq('id', ADMIN_ID).maybeSingle());
+        if (adm?.data?.password_pin) hash = gerarHash(adm.data.password_pin);
+      }
+      if (!hash || !confere(String(b.pastor || ''), hash)) {
+        const erros = (trava?.erros || 0) + 1;
+        await gravar('painel', { erros: erros >= 8 ? 0 : erros, travado_ate: erros >= 8 ? new Date(Date.now() + 15 * 60000).toISOString() : null });
+        await esperar(1000);
+        return res.status(401).json({ erro: 'PIN do administrador incorreto.' });
+      }
+      await gravar('painel', { senha_hash: hash, erros: 0, travado_ate: null });
       if (b.acao === 'pastor_lista') {
         const contas = [];
         for (let de = 0; ; de += 1000) {
@@ -113,6 +126,7 @@ export default async function handler(req, res) {
       if (b.acao === 'pastor_senha') {
         const senha = String(b.senha ?? '');
         ok(await db.from('adma_content').update({ data: { ...alvo.data, password_pin: senha, reset_requested: false } }).eq('id', id));
+        if (id === ADMIN_ID) await gravar('painel', { senha_hash: null });
         if (await linha(id)) await gravar(id, { senha_hash: null, tokens: [], erros: 0, travado_ate: null });
         return res.status(200).json({ ok: true });
       }
