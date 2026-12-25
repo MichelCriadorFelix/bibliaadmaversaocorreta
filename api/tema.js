@@ -28,7 +28,7 @@ async function disponiveis(lista) {
     const livres = lista.filter((k) => !(descanso.get(k) > Date.now()) && !fora.has(crypto.createHash('sha256').update(k).digest('hex')));
     return livres.length ? livres : lista;
 }
-const MODELOS = ['gemini-helium', 'gemini-helium', 'gemini-helium'];
+const MODELOS = ['gemini-helium', 'gemini-helium', 'gemini-3.8-flash'];
 
 function chaves() {
     const todas = Object.entries(process.env)
@@ -46,10 +46,10 @@ async function perguntar(apiKey, modelo, pedido, signal) {
     const ai = new GoogleGenAI({ apiKey });
     let texto;
     if (modelo === 'gemini-helium') {
-        const r = await ai.interactions.create({ model: modelo, input: pedido, store: false, generation_config: { thinking_level: 'minimal', max_output_tokens: 2048 } }, { signal });
+        const r = await ai.interactions.create({ model: modelo, input: pedido, store: false, generation_config: { thinking_level: 'minimal', max_output_tokens: 2048 } }, { signal, maxRetries: 0 });
         texto = r.output_text || (r.steps || []).filter((s) => s.type === 'model_output').flatMap((s) => s.content || []).map((c) => c.text || '').join('');
     } else {
-        const r = await ai.models.generateContent({ model: modelo, contents: pedido, config: { thinkingConfig: { thinkingBudget: 0 }, maxOutputTokens: 1024, temperature: 0.2, abortSignal: signal } });
+        const r = await ai.models.generateContent({ model: modelo, contents: pedido, config: { thinkingConfig: { thinkingBudget: 128 }, maxOutputTokens: 1024, temperature: 0.2, abortSignal: signal } });
         texto = r.text;
     }
     const lista = JSON.parse(String(texto).match(/\[[\s\S]*\]/)[0]);
