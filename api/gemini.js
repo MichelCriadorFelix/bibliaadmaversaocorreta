@@ -1642,7 +1642,8 @@ REGRAS DESTA PARTE:
                 delete config.topP;
                 delete config.topK;
                 const lessonTask = ['ebd', 'teacher_ebd', 'thematic_ebd', 'upgrade_ebd', 'upgrade_teacher_ebd', 'upgrade_thematic_ebd'].includes(taskType);
-                const rawLvl = String(thinkingLevel || '').toLowerCase().trim();
+                // Só na EBD o professor escolhe o nível; o dicionário fica sempre no médio
+                const rawLvl = String((lessonTask ? thinkingLevel : '') || '').toLowerCase().trim();
                 const isHelium = selectedModel === 'gemini-helium';
 
                 let lvl = 'medium';
@@ -1668,8 +1669,9 @@ REGRAS DESTA PARTE:
                     lvl = isHelium ? 'minimal' : 'low';
                     interactionMaxOutputTokens = 4096;
                 } else {
-                    lvl = 'low';
-                    interactionMaxOutputTokens = Math.max(config.maxOutputTokens || 8192, 8192);
+                    // devocional, quiz, sugestões, fontes e demais: médio
+                    lvl = 'medium';
+                    interactionMaxOutputTokens = Math.max(config.maxOutputTokens || 16384, 16384);
                 }
                 interactionThinkingLevel = lvl;
             }
@@ -1927,7 +1929,8 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 }
             } else if (useInteractions) {
                 const interactionParams = buildInteractionParams();
-                const interaction = await withTimeout(ai.interactions.create(interactionParams), callBudgetMs, 'KEY_CALL_TIMEOUT');
+                // sem repetição interna do SDK: chave sem cota passa para a próxima na hora e não gasta pedido à toa
+                const interaction = await withTimeout(ai.interactions.create(interactionParams, isInteractiveTask ? { maxRetries: 0 } : undefined), callBudgetMs, 'KEY_CALL_TIMEOUT');
                 aiResponse = { text: extractInteractionText(interaction), usage: interaction?.usage || null };
             } else if (streamMode) {
                 emit({ type: 'attempt', n: triedKeysLog.length, keyTail: apiKey.slice(-4), model: TARGET_MODEL, poolTotal: uniqueKeys.length, available: candidateKeys.length, inputTokens: estInputTokens });

@@ -28,7 +28,7 @@ async function disponiveis(lista) {
     const livres = lista.filter((k) => !(descanso.get(k) > Date.now()) && !fora.has(crypto.createHash('sha256').update(k).digest('hex')));
     return livres.length ? livres : lista;
 }
-const MODELOS = ['gemini-helium', 'gemini-helium', 'gemini-3.8-flash', 'gemini-helium'];
+const MODELOS = ['gemini-helium', 'gemini-helium', 'gemini-helium', 'gemini-helium'];
 
 function chaves() {
     const todas = Object.entries(process.env)
