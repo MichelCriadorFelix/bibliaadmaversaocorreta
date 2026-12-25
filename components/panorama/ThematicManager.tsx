@@ -1,6 +1,7 @@
 import React from 'react';
-import { Plus, FolderPlus, Trash2, Edit, ChevronUp, ChevronDown, GraduationCap, Lock, Unlock, Star, Save, X, BookOpen, ArrowLeft } from 'lucide-react';
+import { Plus, FolderPlus, Trash2, Edit, ChevronUp, ChevronDown, Lock, Unlock, Star, BookOpen, ArrowLeft } from 'lucide-react';
 import { ThematicTheme, ThematicFolder, ThematicLesson } from '../../types';
+import { capaDoTema } from './capas';
 
 interface ThematicManagerProps {
     isAdmin: boolean;
@@ -57,197 +58,158 @@ export const ThematicManager: React.FC<ThematicManagerProps> = ({
         setExpandedFolders(prev => ({ ...prev, [folderId]: !prev[folderId] }));
     };
 
+    const campo = "flex-1 min-w-0 h-12 px-4 rounded-full bg-gray-50 dark:bg-[#100F0F] border border-gray-200 dark:border-[#33302F] text-sm dark:text-white outline-none focus:border-[#D9B66C]";
+    const botaoOuro = "h-12 px-5 shrink-0 rounded-full font-bold text-[#2A1204] flex items-center justify-center active:scale-95";
+    const ouro = { background: 'linear-gradient(135deg,#EBD49A,#C29B52)' };
+    const caixaAdmin = "rounded-[18px] border border-dashed border-[#D9B66C] bg-white dark:bg-[#1F1C1B] p-3.5 space-y-2";
+    const tituloAdmin = "font-cinzel font-bold text-sm text-[#8B6A1F] dark:text-[#D9B66C]";
+
     // Se não tiver tema ativo, mostra lista de temas
     if (!activeTheme) {
         return (
-            <div className="space-y-8">
-                {isAdmin && (
-                    <div className="bg-white dark:bg-dark-card p-8 rounded-[2.5rem] border-4 border-dashed border-[#C5A059]/30">
-                        <h3 className="font-cinzel font-black text-[#8B0000] mb-6 uppercase tracking-widest text-center">Nova Série Temática</h3>
-                        <div className="flex gap-4">
-                            <input 
-                                value={newThemeTitle}
-                                onChange={(e) => setNewThemeTitle(e.target.value)}
-                                placeholder="Título da Série (Ex: Os Segredos do Tabernáculo)"
-                                className="flex-1 bg-gray-50 dark:bg-black/20 border-2 border-gray-200 dark:border-gray-800 rounded-2xl px-6 py-4 outline-none focus:border-[#C5A059] transition-all"
-                            />
-                            <button onClick={onAddTheme} className="bg-[#8B0000] text-white px-8 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-[#a00000] transition-all shadow-lg">Criar</button>
-                        </div>
-                    </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    {themes.map(theme => {
+            <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {themes.map((theme, i) => {
                         const isUnlocked = isAdmin || !theme.access_password || userProgress?.unlocked_themes?.[theme.id!] === theme.access_password;
-                        
                         return (
-                            <div key={theme.id} className="group relative bg-white dark:bg-dark-card rounded-[3rem] border-4 border-[#C5A059]/20 overflow-hidden shadow-xl hover:shadow-2xl transition-all hover:scale-[1.02] active:scale-95 cursor-pointer">
-                                <div className="p-10" onClick={() => onNavigate('lessons_list', theme)}>
-                                    <div className="flex justify-between items-start mb-6">
-                                        <div className="w-16 h-16 bg-[#8B0000]/10 rounded-2xl flex items-center justify-center border border-[#8B0000]/20">
-                                            <GraduationCap className="w-8 h-8 text-[#8B0000]" />
-                                        </div>
-                                        <div className="flex gap-2">
-                                            {isAdmin && (
-                                                <button 
-                                                    onClick={(e) => { e.stopPropagation(); onToggleStar(theme); }}
-                                                    className={`p-3 rounded-xl transition-all ${theme.is_starred ? 'bg-yellow-100 text-yellow-600' : 'bg-gray-100 text-gray-400 hover:text-yellow-500'}`}
-                                                >
-                                                    <Star className={`w-5 h-5 ${theme.is_starred ? 'fill-current' : ''}`} />
-                                                </button>
-                                            )}
-                                            {theme.access_password && (
-                                                <div className={`p-3 rounded-xl ${isUnlocked ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
-                                                    {isUnlocked ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <h3 className="font-cinzel font-black text-2xl text-[#8B0000] dark:text-[#ff6b6b] uppercase tracking-widest mb-4 leading-tight">{theme.title}</h3>
-                                    <p className="text-xs text-gray-500 font-bold uppercase tracking-widest opacity-60">Estudos Temáticos ADMA • {new Date(theme.created_at).toLocaleDateString()}</p>
-                                </div>
-                                
+                            <div key={theme.id} className="rounded-[20px] overflow-hidden border border-[#8A6A38] shadow-lg">
+                                <button type="button" onClick={() => onNavigate('lessons_list', theme)} className="relative block w-full h-[178px] overflow-hidden bg-[#1F1C1B] text-left active:scale-[0.98] transition-transform">
+                                    <span aria-hidden="true" className="absolute inset-0 [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: capaDoTema(theme.title, i) }} />
+                                    {theme.access_password && (
+                                        <span aria-label={isUnlocked ? 'Liberado' : 'Com senha'} className="absolute top-2 right-2 w-10 h-10 rounded-full bg-black/60 flex items-center justify-center text-white">
+                                            {isUnlocked ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+                                        </span>
+                                    )}
+                                    <span className="absolute inset-x-0 bottom-0 px-3.5 pt-10 pb-3 block" style={{ background: 'linear-gradient(rgba(10,6,6,0),rgba(10,6,6,.92))' }}>
+                                        <strong className="block font-cinzel font-extrabold text-[17px] leading-snug text-[#F6E2AE]" style={{ textShadow: '0 2px 6px #000' }}>{theme.title}</strong>
+                                        <span className="text-[11px] text-[#EDE3D6]">{new Date(theme.created_at).toLocaleDateString()} · toque para abrir</span>
+                                    </span>
+                                </button>
                                 {isAdmin && (
-                                    <div className="absolute bottom-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <button onClick={(e) => { e.stopPropagation(); onDeleteTheme(theme.id!); }} className="p-3 bg-red-100 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all"><Trash2 className="w-4 h-4" /></button>
+                                    <div className="flex gap-2 p-2 bg-white dark:bg-[#1F1C1B] border-t border-dashed border-[#6B5630]">
+                                        <button onClick={() => onToggleStar(theme)} className="flex-1 h-11 rounded-full border border-[#6B5630] text-xs font-bold dark:text-white flex items-center justify-center gap-1.5">
+                                            <Star className={`w-4 h-4 ${theme.is_starred ? 'fill-current text-[#D9B66C]' : ''}`} /> {theme.is_starred ? 'Em destaque' : 'Destacar'}
+                                        </button>
+                                        <button onClick={() => onDeleteTheme(theme.id!)} className="flex-1 h-11 rounded-full border border-red-700/60 text-xs font-bold text-red-600 dark:text-red-400 flex items-center justify-center gap-1.5">
+                                            <Trash2 className="w-4 h-4" /> Excluir
+                                        </button>
                                     </div>
                                 )}
                             </div>
                         );
                     })}
                 </div>
-            </div>
-        );
-    }
 
-    // Se tiver tema ativo, mostra lista de aulas e pastas
-    return (
-        <div className="space-y-12">
-            <div className="flex items-center justify-between bg-white dark:bg-dark-card p-8 rounded-[2.5rem] border-4 border-[#C5A059]/30 shadow-xl">
-                <div>
-                    <h2 className="font-cinzel font-black text-3xl text-[#8B0000] dark:text-[#ff6b6b] uppercase tracking-widest">{activeTheme.title}</h2>
-                    <p className="text-[10px] text-[#C5A059] font-black uppercase tracking-[0.4em] mt-2">Gerenciamento de Conteúdo Estudos Temáticos</p>
-                </div>
-                <button onClick={() => onNavigate('themes_list')} className="flex items-center gap-2 px-8 py-4 bg-gray-100 dark:bg-black/20 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-gray-200 transition-all">
-                    <ArrowLeft className="w-4 h-4" />
-                    Voltar
-                </button>
-            </div>
-
-            {isAdmin && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <div className="bg-white dark:bg-dark-card p-8 rounded-[2.5rem] border-4 border-dashed border-[#C5A059]/30">
-                        <h4 className="font-cinzel font-black text-[#8B0000] mb-6 uppercase tracking-widest text-xs">Nova Pasta</h4>
-                        <div className="flex gap-4">
-                            <input value={newFolderTitle} onChange={(e) => setNewFolderTitle(e.target.value)} placeholder="Nome da Pasta" className="flex-1 bg-gray-50 dark:bg-black/20 border-2 border-gray-200 dark:border-gray-800 rounded-2xl px-6 py-4 text-sm outline-none focus:border-[#C5A059]" />
-                            <button onClick={onAddFolder} className="bg-[#C5A059] text-white px-6 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-[#b08d4a] transition-all"><FolderPlus className="w-4 h-4" /></button>
-                        </div>
-                    </div>
-                    <div className="bg-white dark:bg-dark-card p-8 rounded-[2.5rem] border-4 border-dashed border-[#C5A059]/30">
-                        <h4 className="font-cinzel font-black text-[#8B0000] mb-6 uppercase tracking-widest text-xs">Nova Aula (Raiz)</h4>
-                        <div className="flex gap-4">
-                            <input value={newLessonTitle} onChange={(e) => setNewLessonTitle(e.target.value)} placeholder="Título da Aula" className="flex-1 bg-gray-50 dark:bg-black/20 border-2 border-gray-200 dark:border-gray-800 rounded-2xl px-6 py-4 text-sm outline-none focus:border-[#C5A059]" />
-                            <button onClick={() => onAddLesson()} className="bg-[#8B0000] text-white px-6 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-[#a00000] transition-all"><Plus className="w-4 h-4" /></button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            <div className="space-y-12">
-                {/* Pastas e suas Aulas */}
-                {folders.map(folder => {
-                    const isExpanded = expandedFolders[folder.id!];
-                    return (
-                    <div key={folder.id} className="space-y-6">
-                        <div 
-                            className="flex items-center justify-between border-b-4 border-[#C5A059]/30 pb-4 cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 p-2 rounded-xl transition-colors -mx-2"
-                            onClick={() => toggleFolder(folder.id!)}
-                        >
-                            <div className="flex items-center gap-4">
-                                <div className="w-10 h-10 bg-[#C5A059]/10 rounded-xl flex items-center justify-center border border-[#C5A059]/20">
-                                    <BookOpen className="w-5 h-5 text-[#C5A059]" />
-                                </div>
-                                <h3 className="font-cinzel font-black text-xl text-[#C5A059] uppercase tracking-widest">{folder.title}</h3>
-                                {isExpanded ? <ChevronUp className="w-5 h-5 text-[#C5A059] ml-2" /> : <ChevronDown className="w-5 h-5 text-[#C5A059] ml-2" />}
-                            </div>
-                            {isAdmin && (
-                                <div className="flex gap-2">
-                                    <button onClick={(e) => {
-                                        e.stopPropagation();
-                                        const title = window.prompt("Título da Aula nesta pasta:", newLessonTitle);
-                                        if(title) {
-                                            setNewLessonTitle(title);
-                                            onAddLesson(folder.id);
-                                        }
-                                    }} className="p-3 bg-green-100 text-green-600 rounded-xl hover:bg-green-600 hover:text-white transition-all"><Plus className="w-4 h-4" /></button>
-                                    <button onClick={(e) => {
-                                        e.stopPropagation();
-                                        onDeleteFolder(folder.id!);
-                                    }} className="p-3 bg-red-100 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all"><Trash2 className="w-4 h-4" /></button>
-                                </div>
-                            )}
-                        </div>
-                        {isExpanded && (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in slide-in-from-top-2 fade-in duration-300">
-                                {lessons.filter(l => l.folder_id === folder.id).map(lesson => (
-                                    <LessonCard 
-                                        key={lesson.id} 
-                                        lesson={lesson} 
-                                        isAdmin={isAdmin} 
-                                        onNavigate={onNavigate} 
-                                        onDelete={onDeleteLesson} 
-                                        onRename={onRenameLesson} 
-                                        onMove={onMoveLesson}
-                                        isCompleted={userProgress?.thematic_read?.includes(lesson.id!)}
-                                    />
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )})}
-
-                {/* Aulas na Raiz */}
-                {lessons.filter(l => !l.folder_id).length > 0 && (
-                    <div className="space-y-6">
-                        <h3 className="font-cinzel font-black text-xl text-[#8B0000] uppercase tracking-widest border-b-4 border-[#8B0000]/30 pb-4">Aulas Avulsas</h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            {lessons.filter(l => !l.folder_id).map(lesson => (
-                                <LessonCard 
-                                    key={lesson.id} 
-                                    lesson={lesson} 
-                                    isAdmin={isAdmin} 
-                                    onNavigate={onNavigate} 
-                                    onDelete={onDeleteLesson} 
-                                    onRename={onRenameLesson} 
-                                    onMove={onMoveLesson}
-                                    isCompleted={userProgress?.thematic_read?.includes(lesson.id!)}
-                                />
-                            ))}
+                {isAdmin && (
+                    <div className={caixaAdmin}>
+                        <h3 className={tituloAdmin}>Nova série temática (só admin)</h3>
+                        <div className="flex gap-2">
+                            <input value={newThemeTitle} onChange={(e) => setNewThemeTitle(e.target.value)} placeholder="Título da série" aria-label="Título da série" className={campo} />
+                            <button onClick={onAddTheme} className={botaoOuro} style={ouro}>Criar</button>
                         </div>
                     </div>
                 )}
             </div>
+        );
+    }
+
+    const aulas = (lista: ThematicLesson[]) => lista.map(lesson => (
+        <LessonCard
+            key={lesson.id}
+            lesson={lesson}
+            isAdmin={isAdmin}
+            onNavigate={onNavigate}
+            onDelete={onDeleteLesson}
+            onRename={onRenameLesson}
+            onMove={onMoveLesson}
+            isCompleted={userProgress?.thematic_read?.includes(lesson.id!)}
+        />
+    ));
+
+    // Se tiver tema ativo, mostra lista de aulas e pastas
+    return (
+        <div className="space-y-3">
+            <div className="rounded-[18px] p-4 text-white" style={{ background: 'linear-gradient(135deg,#7F170F,#2A0805)' }}>
+                <h2 className="font-cinzel font-extrabold text-xl leading-snug text-[#F6E2AE]">{activeTheme.title}</h2>
+                <button onClick={() => onNavigate('themes_list')} className="mt-3 h-11 px-5 rounded-full border border-[#D9B66C] text-xs font-bold flex items-center gap-2"><ArrowLeft className="w-4 h-4" /> Voltar às séries</button>
+            </div>
+
+            {folders.map(folder => {
+                const isExpanded = expandedFolders[folder.id!];
+                return (
+                    <div key={folder.id} className="space-y-2">
+                        <div className="flex items-center gap-2 rounded-[18px] border border-[#C5A059]/50 bg-white dark:bg-[#1F1C1B] p-2">
+                            <button type="button" aria-expanded={!!isExpanded} onClick={() => toggleFolder(folder.id!)} className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2 px-2 text-left">
+                                <BookOpen className="w-5 h-5 shrink-0 text-[#C5A059]" />
+                                <strong className="flex-1 font-cinzel text-[15px] leading-snug text-gray-900 dark:text-[#EBD49A]">{folder.title}</strong>
+                                {isExpanded ? <ChevronUp className="w-5 h-5 text-[#C5A059]" /> : <ChevronDown className="w-5 h-5 text-[#C5A059]" />}
+                            </button>
+                            {isAdmin && (
+                                <>
+                                    <button aria-label="Nova aula nesta pasta" onClick={() => {
+                                        const title = window.prompt("Título da Aula nesta pasta:", newLessonTitle);
+                                        if (title) {
+                                            setNewLessonTitle(title);
+                                            onAddLesson(folder.id);
+                                        }
+                                    }} className="w-11 h-11 rounded-full flex items-center justify-center border border-green-700/50 text-green-600 dark:text-green-400"><Plus className="w-4 h-4" /></button>
+                                    <button aria-label="Excluir pasta" onClick={() => onDeleteFolder(folder.id!)} className="w-11 h-11 rounded-full flex items-center justify-center border border-red-700/50 text-red-600 dark:text-red-400"><Trash2 className="w-4 h-4" /></button>
+                                </>
+                            )}
+                        </div>
+                        {isExpanded && <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pl-3">{aulas(lessons.filter(l => l.folder_id === folder.id))}</div>}
+                    </div>
+                );
+            })}
+
+            {lessons.filter(l => !l.folder_id).length > 0 && (
+                <div className="space-y-2">
+                    <h3 className="font-cinzel font-bold text-sm mt-4 text-[#8B6A1F] dark:text-[#D9B66C]">Aulas Avulsas</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">{aulas(lessons.filter(l => !l.folder_id))}</div>
+                </div>
+            )}
+
+            {isAdmin && (
+                <>
+                    <div className={caixaAdmin}>
+                        <h4 className={tituloAdmin}>Nova pasta</h4>
+                        <div className="flex gap-2">
+                            <input value={newFolderTitle} onChange={(e) => setNewFolderTitle(e.target.value)} placeholder="Nome da pasta" aria-label="Nome da pasta" className={campo} />
+                            <button aria-label="Criar pasta" onClick={onAddFolder} className={botaoOuro} style={ouro}><FolderPlus className="w-5 h-5" /></button>
+                        </div>
+                    </div>
+                    <div className={caixaAdmin}>
+                        <h4 className={tituloAdmin}>Nova aula (fora de pasta)</h4>
+                        <div className="flex gap-2">
+                            <input value={newLessonTitle} onChange={(e) => setNewLessonTitle(e.target.value)} placeholder="Título da aula" aria-label="Título da aula" className={campo} />
+                            <button aria-label="Criar aula" onClick={() => onAddLesson()} className={botaoOuro} style={ouro}><Plus className="w-5 h-5" /></button>
+                        </div>
+                    </div>
+                </>
+            )}
         </div>
     );
 };
 
-const LessonCard = ({ lesson, isAdmin, onNavigate, onDelete, onRename, onMove, isCompleted }: any) => (
-    <div className="group bg-white dark:bg-dark-card p-8 rounded-[2.5rem] border-4 border-[#C5A059]/20 shadow-lg hover:shadow-xl transition-all hover:scale-[1.02] active:scale-95 cursor-pointer relative overflow-hidden">
-        <div onClick={() => onNavigate('lesson_content', undefined, lesson)}>
-            <div className="flex justify-between items-start mb-4">
-                <span className="text-[10px] font-black text-[#C5A059] uppercase tracking-[0.3em]">Aula {lesson.order_index}</span>
-                {isCompleted && <div className="bg-green-100 text-green-600 p-2 rounded-lg"><GraduationCap className="w-4 h-4" /></div>}
-            </div>
-            <h4 className="font-cinzel font-black text-lg text-[#8B0000] dark:text-[#ff6b6b] uppercase tracking-widest leading-tight">{lesson.title}</h4>
+const LessonCard = ({ lesson, isAdmin, onNavigate, onDelete, onRename, onMove, isCompleted }: any) => {
+    const acao = "flex-1 h-11 flex items-center justify-center";
+    return (
+        <div className="rounded-[18px] border border-gray-200 dark:border-[#33302F] bg-white dark:bg-[#1F1C1B] overflow-hidden">
+            <button type="button" onClick={() => onNavigate('lesson_content', undefined, lesson)} className="w-full min-h-[64px] px-4 py-3 flex items-center gap-3 text-left active:scale-[0.98] transition-transform">
+                <span className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-cinzel font-extrabold text-sm ${isCompleted ? 'bg-[#2C6A3D] text-white' : 'bg-[#7F170F] text-[#F6E2AE]'}`}>{lesson.order_index}</span>
+                <span className="flex-1">
+                    <strong className="block text-sm leading-snug text-gray-900 dark:text-[#F5F1EC]">{lesson.title}</strong>
+                    {isCompleted && <span className="text-[11px] font-bold text-green-600 dark:text-[#7FD99A]">Concluída</span>}
+                </span>
+            </button>
+            {isAdmin && (
+                <div className="flex border-t border-dashed border-[#6B5630] text-gray-600 dark:text-gray-300">
+                    <button aria-label="Subir" onClick={() => onMove(lesson, 'up')} className={acao}><ChevronUp className="w-4 h-4" /></button>
+                    <button aria-label="Descer" onClick={() => onMove(lesson, 'down')} className={acao}><ChevronDown className="w-4 h-4" /></button>
+                    <button aria-label="Renomear" onClick={() => onRename(lesson)} className={acao}><Edit className="w-4 h-4" /></button>
+                    <button aria-label="Excluir" onClick={() => onDelete(lesson.id!)} className={`${acao} text-red-600 dark:text-red-400`}><Trash2 className="w-4 h-4" /></button>
+                </div>
+            )}
         </div>
-        
-        {isAdmin && (
-            <div className="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button onClick={(e) => { e.stopPropagation(); onMove(lesson, 'up'); }} className="p-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-[#C5A059] hover:text-white transition-all"><ChevronUp className="w-3 h-3" /></button>
-                <button onClick={(e) => { e.stopPropagation(); onMove(lesson, 'down'); }} className="p-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-[#C5A059] hover:text-white transition-all"><ChevronDown className="w-3 h-3" /></button>
-                <button onClick={(e) => { e.stopPropagation(); onRename(lesson); }} className="p-2 bg-blue-100 text-blue-600 rounded-lg hover:bg-blue-600 hover:text-white transition-all"><Edit className="w-3 h-3" /></button>
-                <button onClick={(e) => { e.stopPropagation(); onDelete(lesson.id!); }} className="p-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-600 hover:text-white transition-all"><Trash2 className="w-3 h-3" /></button>
-            </div>
-        )}
-    </div>
-);
+    );
+};
