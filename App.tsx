@@ -18,6 +18,7 @@ const AdminPanel = React.lazy(() => import('./components/admin/AdminPanel'));
 const PanoramaView = React.lazy(() => import('./components/panorama/PanoramaView'));
 const DevotionalView = React.lazy(() => import('./components/devotional/DevotionalView'));
 const PlansView = React.lazy(() => import('./components/plans/PlansView'));
+const QuemSouView = React.lazy(() => import('./components/quemsou/QuemSouView'));
 const RankingView = React.lazy(() => import('./components/ranking/RankingView'));
 const MessagesView = React.lazy(() => import('./components/messages/MessagesView'));
 const DynamicModuleViewer = React.lazy(() => import('./components/dynamic/DynamicModuleViewer'));
@@ -660,6 +661,8 @@ export default function App() {
                 onProgressUpdate={setUserProgress} 
                 onShowToast={showToast}
             />;
+        case 'quem_sou_eu':
+            return <QuemSouView onBack={() => handleNavigate('dashboard')} onNavigate={handleNavigate} userId={userProgress?.id} />;
         case 'avatar':
         case 'ranking':
             return <RankingView 
