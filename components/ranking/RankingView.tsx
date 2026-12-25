@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Trophy, Medal, Crown, User, Loader2, BookOpen, GraduationCap, X, Flame, Star, Shield, RefreshCw, Brain, Swords, Users, Radio, Church, MapPin } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trophy, Crown, User, Loader2, BookOpen, GraduationCap, X, Flame, Star, Shield, RefreshCw, Brain, Swords, Users, Radio, MapPin } from 'lucide-react';
 import { db } from '../../services/database';
-import { AnimatePresence, motion } from 'framer-motion';
 import { challengeService } from '../../services/challengeService';
 import { presenceService } from '../../services/presenceService';
 import ArenaLobbyModal from '../modals/ArenaLobbyModal';
@@ -269,32 +268,6 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
     return rawName;
   };
 
-  const getPositionStyle = (index: number, isMe: boolean) => {
-    let baseStyle = 'cursor-pointer transition-all border ';
-    
-    if (isMe) {
-        baseStyle += 'ring-2 ring-[#C5A059] shadow-lg transform scale-[1.02] z-10 ';
-    } else {
-        baseStyle += 'hover:bg-gray-50 dark:hover:bg-gray-800 ';
-    }
-
-    switch (index) {
-        case 0: return baseStyle + 'bg-gradient-to-r from-yellow-300 to-yellow-500 text-yellow-900 border-yellow-400';
-        case 1: return baseStyle + 'bg-gradient-to-r from-gray-300 to-gray-400 text-gray-900 border-gray-400';
-        case 2: return baseStyle + 'bg-gradient-to-r from-orange-300 to-orange-400 text-orange-900 border-orange-400';
-        default: return baseStyle + (isMe ? 'bg-[#F5F5DC] dark:bg-[#2a2a2a] border-[#C5A059]' : 'bg-white dark:bg-dark-card border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200');
-    }
-  };
-
-  const getIcon = (index: number) => {
-    switch (index) {
-        case 0: return <Crown className="w-6 h-6 text-yellow-800" />;
-        case 1: return <Medal className="w-6 h-6 text-gray-800" />;
-        case 2: return <Medal className="w-6 h-6 text-orange-900" />;
-        default: return <span className="font-cinzel font-bold text-lg w-6 text-center">{index + 1}</span>;
-    }
-  };
-
   const getBadges = (u: any) => {
       const badges = [];
       const caps = u.total_chapters || 0;
@@ -328,74 +301,57 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / ITEMS_PER_PAGE));
   const paginatedUsers = filteredUsers.slice(page * ITEMS_PER_PAGE, (page + 1) * ITEMS_PER_PAGE);
 
+  const posicao = (u: any) => activeTab === 'chapters' ? `${u.total_chapters || 0} capítulos`
+      : activeTab === 'ebd' ? `${(u.total_ebd_read || 0) + (u.total_thematic_read || 0)} estudos · ${u.ebd_attendance ? (u.ebd_attendance.p * 1 + u.ebd_attendance.a * 0.5) : 0} freq`
+      : activeTab === 'quiz' ? `${u.quiz_points || 0} pontos`
+      : `${u.duel_wins || 0} vitórias · ${u.duel_points || 0} XP`;
+  const online = (u: any) => u.user_email && onlineEmails.has(u.user_email.toLowerCase().trim());
+  const souEu = (u: any) => userProgress?.user_email === u.user_email;
+  const ouro = { background: 'linear-gradient(135deg,#EBD49A,#C29B52)', color: '#2A1204' };
+  const inicial = (u: any) => formatUserName(u.user_name).charAt(0);
+
+  // Pódio com os três primeiros (só na primeira página)
+  const podio = page === 0 && paginatedUsers.length >= 3 ? paginatedUsers.slice(0, 3) : [];
+  const lista = podio.length ? paginatedUsers.slice(3) : paginatedUsers;
+  const METAIS = [
+      { borda: '#F1D48A', base: 'linear-gradient(180deg,#EBD49A,#A8842F)', alt: 92, av: 72 },
+      { borda: '#D5D9DE', base: 'linear-gradient(180deg,#D5D9DE,#8A929B)', alt: 68, av: 60 },
+      { borda: '#E0A274', base: 'linear-gradient(180deg,#E0A274,#9A5A2E)', alt: 52, av: 60 },
+  ];
+
   return (
-    <div className="min-h-screen bg-[#F5F5DC] dark:bg-dark-bg transition-colors duration-300 pb-20">
-        <AnimatePresence>
-            {selectedUser && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] md:p-6">
-                    <motion.div 
-                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="absolute inset-0 bg-black/90" 
-                        onClick={() => setSelectedUser(null)}
-                    />
-                    <motion.div 
-                        initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
-                        className="bg-white dark:bg-[#1E1E1E] w-full max-w-sm rounded-2xl p-6 relative z-10 shadow-2xl border-2 border-[#C5A059]"
-                    >
-                        <button onClick={() => setSelectedUser(null)} className="absolute top-4 right-4 text-gray-500"><X /></button>
-                        
-                        <div className="flex flex-col items-center mb-6">
-                            <div className="w-20 h-20 bg-gradient-to-br from-[#8B0000] to-[#600018] rounded-full flex items-center justify-center mb-3 shadow-lg">
-                                <span className="font-cinzel font-bold text-3xl text-white">
-                                    {formatUserName(selectedUser.user_name).charAt(0)}
+    <div className="min-h-screen bg-[#FDFBF7] dark:bg-[#121111] pb-24">
+        {selectedUser && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                <div className="absolute inset-0 bg-black/80" onClick={() => setSelectedUser(null)} />
+                <div role="dialog" aria-label="Perfil do membro" className="relative w-full max-w-sm max-h-full overflow-y-auto rounded-3xl border-2 border-[#D9B66C] bg-white dark:bg-[#1F1C1B]">
+                    <div className="h-24" style={{ background: 'linear-gradient(135deg,#3A1650,#6A2A7A)' }} />
+                    <button onClick={() => setSelectedUser(null)} aria-label="Fechar" className="absolute top-2 right-2 w-11 h-11 rounded-full bg-black/50 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
+                    <div className="px-4 pb-4 -mt-10 flex flex-col items-center">
+                        <span className="w-20 h-20 rounded-full border-[3px] border-[#EBD49A] flex items-center justify-center font-cinzel font-extrabold text-3xl text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>{inicial(selectedUser)}</span>
+                        <h2 className="mt-2 font-cinzel font-extrabold text-xl text-center text-gray-900 dark:text-white">{formatUserName(selectedUser.user_name)}</h2>
+                        <span className="mt-1.5 text-xs font-bold px-3 py-1 rounded-full border border-[#D9B66C]/60 text-[#8B6A1F] dark:text-[#EBD49A]">{selectedUser.church_unit === 'praca_gil' ? 'ADMA Praça Gil' : 'ADMA Sede (Vilar dos Teles)'}</span>
+                        <div className="grid grid-cols-3 gap-2 w-full mt-3">
+                            {[
+                                { Icone: BookOpen, valor: selectedUser.total_chapters || 0, nome: 'Capítulos' },
+                                { Icone: GraduationCap, valor: (selectedUser.total_ebd_read || 0) + (selectedUser.total_thematic_read || 0), nome: 'Estudos' },
+                                { Icone: Brain, valor: selectedUser.quiz_points || 0, nome: 'Pontos' },
+                            ].map(({ Icone, valor, nome }) => (
+                                <div key={nome} className="rounded-2xl bg-gray-100 dark:bg-[#141212] p-2.5 text-center">
+                                    <Icone className="w-5 h-5 mx-auto text-[#C5A059]" />
+                                    <strong className="block font-cinzel text-lg text-gray-900 dark:text-white">{valor}</strong>
+                                    <span className="text-[11px] text-gray-500">{nome}</span>
+                                </div>
+                            ))}
+                        </div>
+                        <h3 className="self-start mt-4 mb-2 font-cinzel font-bold text-sm text-[#8B6A1F] dark:text-[#D9B66C]">Medalhas e conquistas</h3>
+                        <div className="self-start flex flex-wrap gap-2">
+                            {getBadges(selectedUser).length > 0 ? getBadges(selectedUser).map((badge, i) => (
+                                <span key={i} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#D9B66C]/50 text-xs font-bold text-gray-800 dark:text-[#F5F1EC]">
+                                    <badge.icon className={`w-3.5 h-3.5 ${badge.color}`} /> {badge.label}
                                 </span>
-                            </div>
-                            <h2 className="font-cinzel font-bold text-xl text-[#1a0f0f] dark:text-white text-center">
-                                {formatUserName(selectedUser.user_name)}
-                            </h2>
-                            <div className="flex items-center gap-1.5 mt-1">
-                                <span className="text-xs px-2.5 py-0.5 rounded-full font-cinzel font-bold bg-[#C5A059]/15 text-[#C5A059] border border-[#C5A059]/30 flex items-center gap-1">
-                                    <Church className="w-3 h-3" />
-                                    {selectedUser.church_unit === 'praca_gil' ? 'ADMA Praça Gil' : 'ADMA Sede (Vilar dos Teles)'}
-                                </span>
-                            </div>
+                            )) : <p className="text-xs text-gray-400 italic">Nenhuma medalha ainda.</p>}
                         </div>
-
-                        <div className="grid grid-cols-3 gap-3 mb-6">
-                            <div className="bg-gray-100 dark:bg-black/30 p-2 rounded-lg text-center">
-                                <BookOpen className="w-4 h-4 mx-auto text-[#8B0000] mb-1" />
-                                <span className="block font-bold text-sm dark:text-white">{selectedUser.total_chapters || 0}</span>
-                                <span className="text-[10px] text-gray-500">Caps</span>
-                            </div>
-                            <div className="bg-gray-100 dark:bg-black/30 p-2 rounded-lg text-center">
-                                <GraduationCap className="w-4 h-4 mx-auto text-[#C5A059] mb-1" />
-                                <span className="block font-bold text-sm dark:text-white">{(selectedUser.total_ebd_read || 0) + (selectedUser.total_thematic_read || 0)}</span>
-                                <span className="text-[10px] text-gray-500">Estudos</span>
-                            </div>
-                            <div className="bg-gray-100 dark:bg-black/30 p-2 rounded-lg text-center">
-                                <Brain className="w-4 h-4 mx-auto text-pink-600 mb-1" />
-                                <span className="block font-bold text-sm dark:text-white">{selectedUser.quiz_points || 0}</span>
-                                <span className="text-[10px] text-gray-500">Pts</span>
-                            </div>
-                        </div>
-
-                        <h3 className="font-bold text-sm text-gray-500 uppercase mb-3 flex items-center gap-1">
-                            <Medal className="w-4 h-4" /> Medalhas & Conquistas
-                        </h3>
-                        <div className="flex flex-wrap gap-2 mb-6">
-                            {getBadges(selectedUser).length > 0 ? (
-                                getBadges(selectedUser).map((badge, i) => (
-                                    <div key={i} className="flex items-center gap-1 bg-gray-50 dark:bg-gray-800 px-2 py-1 rounded-full border border-gray-200 dark:border-gray-700">
-                                        <badge.icon className={`w-3 h-3 ${badge.color}`} />
-                                        <span className="text-xs font-bold text-gray-700 dark:text-gray-300">{badge.label}</span>
-                                    </div>
-                                ))
-                            ) : (
-                                <p className="text-xs text-gray-400 italic">Nenhuma medalha ainda.</p>
-                            )}
-                        </div>
-
-                        {/* BOTÃO DESAFIAR PARA DUELO */}
                         {userProgress && userProgress.user_email !== selectedUser.user_email && (
                             <button
                                 onClick={async () => {
@@ -413,266 +369,133 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                                         alert('Erro ao enviar convite de duelo.');
                                     }
                                 }}
-                                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#8B0000] to-[#500000] hover:from-[#a00000] hover:to-[#600000] text-white font-cinzel font-bold text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95"
+                                className="mt-4 w-full h-12 rounded-full text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-95"
+                                style={{ background: 'linear-gradient(135deg,#7F170F,#4A0C07)' }}
                             >
-                                <Swords className="w-4 h-4 text-[#C5A059]" /> Desafiar para Duelo (1v1)
+                                <Swords className="w-4 h-4 text-[#D9B66C]" /> Desafiar para duelo (1v1)
                             </button>
                         )}
-                    </motion.div>
+                    </div>
                 </div>
-            )}
-        </AnimatePresence>
+            </div>
+        )}
 
-        {/* MODAL LOBBY DA ARENA DE DUELOS (USUÁRIOS ONLINE) */}
         <ArenaLobbyModal
             isOpen={showArenaLobby}
             onClose={() => setShowArenaLobby(false)}
             currentUser={userProgress}
             onStartDuel={(invite) => {
                 setShowArenaLobby(false);
-                if (onStartDuel) {
-                    onStartDuel(invite);
-                }
+                if (onStartDuel) onStartDuel(invite);
             }}
             onShowToast={onShowToast || ((msg, type) => alert(msg))}
         />
 
-        {/* Header com Safe Area */}
-        <div className="bg-[#8B0000] text-white p-4 pt-[calc(env(safe-area-inset-top)+1rem)] flex items-center justify-between sticky top-0 shadow-lg z-10">
-            <div className="flex items-center gap-4">
-                <button onClick={onBack}><ChevronLeft /></button>
-                <h1 className="font-cinzel font-bold">Ranking Global</h1>
-            </div>
-            <button onClick={() => loadData(false)} disabled={loading} className="p-2 hover:bg-white/10 rounded-full transition-all active:scale-95">
-                <RefreshCw className={`w-5 h-5 ${loading ? "animate-spin" : ""}`} />
-            </button>
-        </div>
-
-        {/* BANNER ARENA DE DUELOS */}
-        <div className="p-3.5 bg-gradient-to-r from-[#2a0505] via-[#4a0808] to-[#1a0202] text-white flex items-center justify-between border-b border-[#C5A059]/30 shadow-md">
-            <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-[#8B0000] flex items-center justify-center text-white shadow-md relative">
-                    <Swords className="w-5 h-5" />
-                    {onlineEmails.size > 0 && (
-                        <span className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-[#2a0505] animate-pulse" />
-                    )}
-                </div>
-                <div>
-                    <div className="flex items-center gap-2">
-                        <h4 className="font-cinzel text-xs font-black text-amber-300">Arena de Duelos (1v1)</h4>
-                        {onlineEmails.size > 0 && (
-                            <span className="text-[9px] bg-green-950/80 border border-green-500/40 text-green-400 font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-ping" />
-                                {onlineEmails.size} {onlineEmails.size === 1 ? 'online' : 'online'}
-                            </span>
-                        )}
-                    </div>
-                    <p className="text-[10px] text-gray-300">
-                        {onlineEmails.size > 0 
-                            ? `${onlineEmails.size} irmão(s) com a Bíblia aberta agora` 
-                            : 'Desafie irmãos online em tempo real'}
-                    </p>
-                </div>
-            </div>
-            <button
-                onClick={() => setShowArenaLobby(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#C5A059] to-amber-600 text-black font-cinzel font-black text-[11px] shadow-md hover:scale-105 active:scale-95 transition-all flex items-center gap-1"
-            >
-                <Users className="w-3.5 h-3.5" /> Entrar na Arena
-            </button>
-        </div>
-
-        {/* SELETOR DE CONGREGAÇÃO: Sede (Vilar dos Teles) | Praça Gil | Geral */}
-        <div className="bg-[#180a0a] border-b border-[#C5A059]/30 px-3 py-2 flex items-center justify-between gap-2 overflow-x-auto">
-            <span className="text-[10px] font-cinzel font-bold text-white/60 uppercase tracking-widest flex items-center gap-1.5 shrink-0">
-                <Church className="w-3.5 h-3.5 text-[#C5A059]" /> Unidade:
-            </span>
-            <div className="inline-flex items-center gap-1 p-0.5 bg-black/50 rounded-xl border border-white/10 shrink-0">
-                <button
-                    onClick={() => setSelectedUnit('sede')}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-cinzel font-bold transition-all flex items-center gap-1.5 ${
-                        selectedUnit === 'sede'
-                            ? 'bg-[#8B0000] text-white shadow-md ring-1 ring-[#C5A059]'
-                            : 'text-gray-400 hover:text-white'
-                    }`}
-                >
-                    <span>Sede (Vilar dos Teles)</span>
-                </button>
-                <button
-                    onClick={() => setSelectedUnit('praca_gil')}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-cinzel font-bold transition-all flex items-center gap-1.5 ${
-                        selectedUnit === 'praca_gil'
-                            ? 'bg-[#8B0000] text-white shadow-md ring-1 ring-[#C5A059]'
-                            : 'text-gray-400 hover:text-white'
-                    }`}
-                >
-                    <span>Praça Gil</span>
-                </button>
-                <button
-                    onClick={() => setSelectedUnit('all')}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-cinzel font-bold transition-all flex items-center gap-1.5 ${
-                        selectedUnit === 'all'
-                            ? 'bg-[#C5A059] text-black font-black shadow-md'
-                            : 'text-gray-400 hover:text-white'
-                    }`}
-                >
-                    <span>Geral</span>
+        <div className="sticky top-0 z-20 rounded-b-3xl text-white pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 px-2 shadow-lg" style={{ background: 'linear-gradient(180deg,#7F170F,#4A0C07)' }}>
+            <div className="max-w-lg mx-auto flex items-center gap-1">
+                <button onClick={onBack} aria-label="Voltar" className="w-11 h-11 flex items-center justify-center rounded-full active:scale-90"><ChevronLeft /></button>
+                <h1 className="flex-1 font-cinzel font-extrabold text-xl text-[#EBD49A]">Ranking</h1>
+                <button onClick={() => loadData(false)} disabled={loading} aria-label="Atualizar" className="w-11 h-11 flex items-center justify-center rounded-full active:scale-90">
+                    <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
                 </button>
             </div>
         </div>
 
-        <div className="flex bg-white dark:bg-dark-card border-b border-[#C5A059]">
-            <button 
-                onClick={() => setActiveTab('chapters')}
-                className={`flex-1 py-3 font-cinzel font-bold text-xs sm:text-sm flex flex-col justify-center items-center gap-1 transition-all ${activeTab === 'chapters' ? 'bg-[#8B0000] text-white' : 'text-gray-600 dark:text-gray-400 hover:bg-[#8B0000]/10'}`}
-            >
-                <BookOpen className="w-5 h-5" /> Bíblia
-            </button>
-            <button 
-                onClick={() => setActiveTab('ebd')}
-                className={`flex-1 py-3 font-cinzel font-bold text-xs sm:text-sm flex flex-col justify-center items-center gap-1 transition-all ${activeTab === 'ebd' ? 'bg-[#C5A059] text-white' : 'text-gray-600 dark:text-gray-400 hover:bg-[#C5A059]/10'}`}
-            >
-                <GraduationCap className="w-5 h-5" /> EBD
-            </button>
-            <button 
-                onClick={() => setActiveTab('quiz')}
-                className={`flex-1 py-3 font-cinzel font-bold text-xs sm:text-sm flex flex-col justify-center items-center gap-1 transition-all ${activeTab === 'quiz' ? 'bg-pink-700 text-white' : 'text-gray-600 dark:text-gray-400 hover:bg-pink-700/10'}`}
-            >
-                <Brain className="w-5 h-5" /> Quiz
-            </button>
-            <button 
-                onClick={() => setActiveTab('duels')}
-                className={`flex-1 py-3 font-cinzel font-bold text-xs sm:text-sm flex flex-col justify-center items-center gap-1 transition-all ${activeTab === 'duels' ? 'bg-amber-600 text-white' : 'text-gray-600 dark:text-gray-400 hover:bg-amber-600/10'}`}
-            >
-                <Swords className="w-5 h-5" /> Duelos
-            </button>
-        </div>
-
-        <div className="p-4 max-w-lg mx-auto">
-            {/* Banner de Identificação da Congregação e Independência do Ranking */}
-            <div className="mb-4 p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[#C5A059]/30 flex items-center justify-between gap-2 shadow-sm">
-                <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-[#8B0000] text-[#C5A059] flex items-center justify-center font-bold shrink-0">
-                        <Church className="w-4 h-4" />
-                    </div>
-                    <div>
-                        <h3 className="font-cinzel font-bold text-xs text-[#1a0f0f] dark:text-white flex items-center gap-1.5">
-                            {selectedUnit === 'praca_gil' ? 'Ranking ADMA Praça Gil' : selectedUnit === 'sede' ? 'Ranking ADMA Sede' : 'Ranking Geral Ministério Ágape'}
-                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[#C5A059]/20 text-[#C5A059] font-bold">
-                                {filteredUsers.length} {filteredUsers.length === 1 ? 'membro' : 'membros'}
-                            </span>
-                        </h3>
-                        <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                            {selectedUnit === 'all'
-                                ? 'Visualizando todos os membros de todas as congregações'
-                                : 'Pontos de Bíblia, EBD e Quiz contam exclusivamente neste ranking'}
-                        </p>
-                    </div>
+        <div className="px-4 pt-3 max-w-lg mx-auto space-y-3">
+            <div className="rounded-[20px] p-3.5 flex items-center gap-3 text-white border border-[#8A6A38]" style={{ background: 'linear-gradient(120deg,#2A0805,#6E2A0C)' }}>
+                <Swords className="w-7 h-7 shrink-0 text-[#EBD49A]" />
+                <div className="flex-1 min-w-0">
+                    <strong className="block font-cinzel text-[15px] text-[#EBD49A]">Arena de Duelos 1v1</strong>
+                    <span className="text-[11px] text-[#EDE3D6]">
+                        {onlineEmails.size > 0 ? <><span className="inline-block w-2 h-2 rounded-full bg-green-400 mr-1" />{onlineEmails.size} irmão(s) com a Bíblia aberta</> : 'Desafie irmãos em tempo real'}
+                    </span>
                 </div>
+                <button onClick={() => setShowArenaLobby(true)} className="h-11 px-5 shrink-0 rounded-full font-bold text-[13px] active:scale-95" style={ouro}>Entrar</button>
             </div>
 
-            {/* Texto motivacional condicional */}
-            <div className="bg-[#8B0000]/10 dark:bg-white/5 p-4 rounded-lg mb-6 text-center">
-                <p className="font-cinzel font-bold text-[#8B0000] dark:text-[#ff6b6b] text-sm">
-                    {activeTab === 'chapters' && '"Lâmpada para os meus pés é a tua palavra..." (Sl 119:105)'}
-                    {activeTab === 'ebd' && '"Crescei na graça e no conhecimento..." (2 Pe 3:18)'}
-                    {activeTab === 'quiz' && '"Examinais as Escrituras..." (Jo 5:39)'}
-                    {activeTab === 'duels' && '"Combati o bom combate..." (2 Tm 4:7)'}
-                </p>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Toque em um usuário para ver suas medalhas.
-                </p>
+            <div className="flex gap-1.5">
+                {([['sede', 'Sede'], ['praca_gil', 'Praça Gil'], ['all', 'Geral']] as const).map(([id, nome]) => (
+                    <button key={id} aria-pressed={selectedUnit === id} onClick={() => setSelectedUnit(id)} className="flex-1 h-11 rounded-full border border-[#C5A059]/50 text-[13px] font-bold text-gray-700 dark:text-[#F5F1EC]" style={selectedUnit === id ? ouro : undefined}>{nome}</button>
+                ))}
             </div>
+
+            <div className="grid grid-cols-4 gap-1.5">
+                {([['chapters', 'Bíblia', BookOpen], ['ebd', 'EBD', GraduationCap], ['quiz', 'Quiz', Brain], ['duels', 'Duelos', Swords]] as const).map(([id, nome, Icone]) => (
+                    <button key={id} aria-pressed={activeTab === id} onClick={() => setActiveTab(id)} className={`h-[60px] rounded-[18px] flex flex-col items-center justify-center gap-1 text-xs font-bold ${activeTab === id ? 'bg-[#7F170F] text-white' : 'bg-white dark:bg-[#1F1C1B] border border-gray-200 dark:border-[#33302F] text-gray-600 dark:text-[#B9B2AC]'}`}>
+                        <Icone className="w-5 h-5" /> {nome}
+                    </button>
+                ))}
+            </div>
+
+            <p className="text-center font-cormorant italic text-[17px] text-[#7F170F] dark:text-[#EBD49A]">
+                {activeTab === 'chapters' && '"Lâmpada para os meus pés é a tua palavra..." (Sl 119:105)'}
+                {activeTab === 'ebd' && '"Crescei na graça e no conhecimento..." (2 Pe 3:18)'}
+                {activeTab === 'quiz' && '"Examinais as Escrituras..." (Jo 5:39)'}
+                {activeTab === 'duels' && '"Combati o bom combate..." (2 Tm 4:7)'}
+            </p>
+            <p className="text-center text-[11px] text-gray-500">
+                {filteredUsers.length} {filteredUsers.length === 1 ? 'membro' : 'membros'} · toque em um nome para ver as medalhas
+            </p>
 
             {loading ? (
-                <div className="flex flex-col items-center justify-center py-20 animate-in fade-in">
-                    <Loader2 className="w-10 h-10 animate-spin text-[#8B0000] dark:text-[#ff6b6b]" />
-                    <p className="mt-2 font-cinzel text-gray-500">Sincronizando Ranking...</p>
+                <div className="flex flex-col items-center justify-center py-16">
+                    <Loader2 className="w-10 h-10 animate-spin text-[#7F170F] dark:text-[#D9B66C]" />
+                    <p className="mt-2 text-sm text-gray-500">Sincronizando Ranking...</p>
                 </div>
             ) : (
                 <>
-                    <div className="space-y-3">
-                        {paginatedUsers.map((u, idx) => {
-                            const isMe = userProgress?.user_email === u.user_email;
-                            const isOnline = u.user_email && onlineEmails.has(u.user_email.toLowerCase().trim());
-                            const realPosition = (page * ITEMS_PER_PAGE) + idx;
-                            
-                            return (
-                                <div 
-                                    key={u.id || idx} 
-                                    onClick={() => setSelectedUser(u)}
-                                    className={`p-4 rounded-xl shadow-md flex items-center gap-4 ${getPositionStyle(realPosition, isMe)}`}
-                                >
-                                    <div className="flex-shrink-0 w-10 h-10 flex items-center justify-center relative">
-                                        {getIcon(realPosition)}
-                                        {isOnline && (
-                                            <span className="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-green-500 rounded-full border-2 border-white dark:border-black" title="Online Agora" />
-                                        )}
-                                    </div>
-                                    
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2">
-                                            <p className="font-cinzel font-bold truncate text-lg">
-                                                {formatUserName(u.user_name)}
-                                            </p>
-                                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border border-[#C5A059]/40 bg-[#C5A059]/10 text-[#C5A059] flex-shrink-0">
-                                                {u.church_unit === 'praca_gil' ? 'Praça Gil' : 'Sede'}
-                                            </span>
-                                            {isMe && <span className="text-[10px] font-bold bg-[#C5A059] text-black px-1.5 rounded flex-shrink-0">VOCÊ</span>}
-                                            {isOnline && !isMe && (
-                                                <span className="text-[9px] font-bold bg-green-500/20 text-green-700 dark:text-green-400 border border-green-500/30 px-1.5 py-0.2 rounded-full flex items-center gap-1">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" /> Online
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="flex items-center gap-2 text-xs opacity-80 font-bold uppercase tracking-wider">
-                                            {activeTab === 'chapters' && <><BookOpen className="w-3 h-3"/> {u.total_chapters || 0} Capítulos</>}
-                                            {activeTab === 'ebd' && <><GraduationCap className="w-3 h-3"/> {(u.total_ebd_read || 0) + (u.total_thematic_read || 0)} Estudos | {(u.ebd_attendance ? (u.ebd_attendance.p * 1 + u.ebd_attendance.a * 0.5) : 0)} Freq</>}
-                                            {activeTab === 'quiz' && <><Brain className="w-3 h-3"/> {u.quiz_points || 0} Pontos</>}
-                                            {activeTab === 'duels' && <><Swords className="w-3 h-3"/> {u.duel_wins || 0} Vitórias | {u.duel_points || 0} XP</>}
-                                        </div>
-                                    </div>
+                    {podio.length > 0 && (
+                        <div className="flex items-end gap-2 pt-2">
+                            {[1, 0, 2].map(pos => {
+                                const u = podio[pos], m = METAIS[pos];
+                                return (
+                                    <button key={u.user_email || pos} onClick={() => setSelectedUser(u)} className="flex-1 min-w-0 flex flex-col items-center active:scale-95 transition-transform">
+                                        {pos === 0 && <Crown className="w-6 h-6 text-[#D9B66C]" />}
+                                        <span className="relative rounded-full border-[3px] flex items-center justify-center font-cinzel font-extrabold text-2xl text-white" style={{ width: m.av, height: m.av, borderColor: m.borda, background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>
+                                            {inicial(u)}
+                                            {online(u) && <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-green-500 border-2 border-white dark:border-black" />}
+                                        </span>
+                                        <strong className="mt-1 w-full truncate text-xs text-gray-900 dark:text-white">{formatUserName(u.user_name)}</strong>
+                                        <span className="w-full truncate text-[10px] text-gray-500 dark:text-[#B9B2AC]">{souEu(u) ? 'VOCÊ · ' : ''}{posicao(u)}</span>
+                                        <span className="mt-1 w-full rounded-t-2xl flex items-center justify-center font-cinzel font-extrabold text-2xl text-[#2A1204]" style={{ height: m.alt, background: m.base }}>{pos + 1}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
 
-                                    {realPosition === 0 && (
-                                        <div className="text-xs font-bold bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full animate-pulse border border-yellow-200">
-                                            LÍDER
-                                        </div>
-                                    )}
-                                </div>
+                    <div className="space-y-2">
+                        {lista.map((u, idx) => {
+                            const lugar = page * ITEMS_PER_PAGE + idx + (podio.length ? 3 : 0) + 1;
+                            return (
+                                <button key={u.id || u.user_email || idx} onClick={() => setSelectedUser(u)} className={`w-full min-h-[60px] rounded-[18px] px-3 py-2 flex items-center gap-3 text-left bg-white dark:bg-[#1F1C1B] border active:scale-[0.98] transition-transform ${souEu(u) ? 'border-[#D9B66C] border-2' : 'border-gray-200 dark:border-[#33302F]'}`}>
+                                    <strong className="w-7 shrink-0 text-center font-cinzel text-base text-[#8B6A1F] dark:text-[#D9B66C]">{lugar}</strong>
+                                    <span className="relative w-11 h-11 shrink-0 rounded-full flex items-center justify-center font-cinzel font-extrabold text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>
+                                        {inicial(u)}
+                                        {online(u) && <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2 border-white dark:border-black" />}
+                                    </span>
+                                    <span className="flex-1 min-w-0">
+                                        <strong className="block truncate text-sm text-gray-900 dark:text-white">{formatUserName(u.user_name)}</strong>
+                                        <span className="block truncate text-[11px] text-gray-500 dark:text-[#B9B2AC]">{posicao(u)} · {u.church_unit === 'praca_gil' ? 'Praça Gil' : 'Sede'}</span>
+                                    </span>
+                                    {souEu(u) && <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full" style={ouro}>VOCÊ</span>}
+                                </button>
                             );
                         })}
-                        
-                        {users.length === 0 && (
-                            <div className="text-center py-10 opacity-50 dark:text-gray-400">
-                                <User className="w-16 h-16 mx-auto mb-2 text-gray-300" />
+                        {filteredUsers.length === 0 && (
+                            <div className="text-center py-10 text-gray-500">
+                                <User className="w-14 h-14 mx-auto mb-2 opacity-40" />
                                 <p>Nenhum dado registrado ainda.</p>
                                 <p className="text-xs">Seja o primeiro a pontuar!</p>
                             </div>
                         )}
                     </div>
 
-                    {/* CONTROLES DE PAGINAÇÃO */}
                     {totalPages > 1 && (
-                        <div className="flex justify-between items-center mt-8 pt-4 border-t border-[#C5A059]/20 px-2">
-                            <button 
-                                disabled={page === 0} 
-                                onClick={() => { setPage(p => Math.max(0, p - 1)); window.scrollTo({top: 0, behavior: 'smooth'}); }}
-                                className="flex items-center gap-1 text-sm font-bold text-[#8B0000] dark:text-[#ff6b6b] disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#8B0000]/10 px-3 py-2 rounded-lg transition-colors"
-                            >
-                                <ChevronLeft className="w-4 h-4" /> Anterior
-                            </button>
-                            
-                            <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">
-                                Pág {page + 1} de {totalPages}
-                            </span>
-
-                            <button 
-                                disabled={page >= totalPages - 1} 
-                                onClick={() => { setPage(p => Math.min(totalPages - 1, p + 1)); window.scrollTo({top: 0, behavior: 'smooth'}); }}
-                                className="flex items-center gap-1 text-sm font-bold text-[#8B0000] dark:text-[#ff6b6b] disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#8B0000]/10 px-3 py-2 rounded-lg transition-colors"
-                            >
-                                Próximo <ChevronRight className="w-4 h-4" />
-                            </button>
+                        <div className="flex justify-between items-center pt-2">
+                            <button disabled={page === 0} onClick={() => { setPage(p => Math.max(0, p - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="h-11 px-5 rounded-full border border-[#C5A059]/50 text-sm font-bold text-[#8B6A1F] dark:text-[#D9B66C] disabled:opacity-30 flex items-center gap-1"><ChevronLeft className="w-4 h-4" /> Anterior</button>
+                            <span className="text-xs font-bold text-gray-500">Página {page + 1} de {totalPages}</span>
+                            <button disabled={page >= totalPages - 1} onClick={() => { setPage(p => Math.min(totalPages - 1, p + 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="h-11 px-5 rounded-full border border-[#C5A059]/50 text-sm font-bold text-[#8B6A1F] dark:text-[#D9B66C] disabled:opacity-30 flex items-center gap-1">Próximo <ChevronRight className="w-4 h-4" /></button>
                         </div>
                     )}
                 </>
