@@ -51,6 +51,7 @@ const QuemSouView: React.FC<Props> = ({ onBack, onNavigate, userId = '' }) => {
             </header>
 
             <main className="max-w-xl mx-auto px-4 pt-4 space-y-3">
+                <p className="text-center text-sm font-bold text-gray-600 dark:text-[#B4B0AE]">Nível de hoje: <span className="text-[#8C7037] dark:text-[#D9B66C]">{{ facil: 'Fácil', medio: 'Médio', dificil: 'Difícil' }[alvo.nivel]}</span></p>
                 <div className="relative overflow-hidden rounded-3xl border border-[#C5A059]/50 h-48 flex items-center justify-center" style={{ background: 'radial-gradient(circle at 50% 40%,#6B4BA8 0,#2E1C55 45%,#120A26 90%)' }}>
                     {partida.fim ? (
                         <>

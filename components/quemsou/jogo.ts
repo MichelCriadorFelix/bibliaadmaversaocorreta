@@ -6,9 +6,35 @@ const dois = (n: number) => String(n).padStart(2, '0');
 export const hojeStr = (d = new Date()) => `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
 const diaNumero = (dia: string) => { const [a, m, d] = dia.split('-').map(Number); return Math.round(Date.UTC(a, m - 1, d) / 86400000); };
 const INICIO = diaNumero('2026-12-25');
+// Sorteio igual para todos os aparelhos: a cada dia entra um dos personagens que MENOS apareceram,
+// então ninguém repete antes de todos terem saído o mesmo número de vezes.
+const embaralho = (t: string) => {
+    let h = 2166136261;
+    for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return (h ^ (h >>> 16)) >>> 0;
+};
+const isoDoDia = (k: number) => new Date(k * 86400000).toISOString().slice(0, 10);
+const jaSorteado = new Map<string, number>();
 export const personagemDoDia = (dia: string): Personagem => {
-    const n = PERSONAGENS.length;
-    return PERSONAGENS[(((diaNumero(dia) - INICIO) % n) + n) % n];
+    let escolhido = jaSorteado.get(dia);
+    if (escolhido === undefined) {
+        const usos = PERSONAGENS.map(() => 0);
+        usos[0] = 1; // 25/12/2026, o primeiro dia
+        escolhido = 0;
+        for (let k = INICIO + 1; k <= diaNumero(dia); k++) {
+            const data = isoDoDia(k);
+            const ativos = PERSONAGENS.map((p, i) => i).filter(i => !PERSONAGENS[i].desde || PERSONAGENS[i].desde! <= data);
+            const menor = Math.min(...ativos.map(i => usos[i]));
+            let vez = ativos.filter(i => usos[i] === menor);
+            if (vez.length > 1) vez = vez.filter(i => i !== escolhido);
+            escolhido = vez[embaralho(data) % vez.length];
+            usos[escolhido]++;
+        }
+        jaSorteado.set(dia, escolhido);
+    }
+    return PERSONAGENS[escolhido];
 };
 
 const chave = (usuario: string) => `adma_quemsou_${usuario || 'visitante'}`;
