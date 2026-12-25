@@ -50,6 +50,31 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
     const [fontSize, setFontSize] = useState(20); 
     const [selectedVerse, setSelectedVerse] = useState<{text: string, number: number} | null>(null);
 
+    // Barra inferior some ao descer e volta ao subir
+    const [hideBar, setHideBar] = useState(false);
+    useEffect(() => {
+        let last = window.scrollY;
+        const onScroll = () => {
+            const y = window.scrollY;
+            const nearEnd = y + window.innerHeight >= document.documentElement.scrollHeight - 40;
+            if (nearEnd) setHideBar(false);
+            else if (Math.abs(y - last) > 6) setHideBar(y > last && y > 40);
+            last = y;
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+    }, []);
+
+    // Trocar de capítulo arrastando o dedo: opcional e desligado por padrão
+    const [swipeOn, setSwipeOn] = useState(() => { try { return localStorage.getItem('adma_swipe_chapter') === '1'; } catch { return false; } });
+    const touch = useRef<{ x: number; y: number } | null>(null);
+    const toggleSwipe = () => {
+        setSwipeOn(on => {
+            try { localStorage.setItem('adma_swipe_chapter', on ? '0' : '1'); } catch {}
+            return !on;
+        });
+    };
+
     const chapterKey = generateChapterKey(book, chapter);
     const { metadata, isGeneratingMeta, loadMetadata, generateMetadata } = useChapterMetadata(chapterKey, book, chapter, isAdmin, onShowToast);
 
@@ -192,74 +217,53 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
             const isReading = currentVerseIndex === idx && (isPlaying || !isPlaying); // Mostra marcador mesmo pausado se > 0
 
             return (
-                <span 
-                    key={idx} 
+                <p
+                    key={idx}
                     id={`verse-${idx}`}
                     onClick={() => setSelectedVerse(v)}
-                    className={`cursor-pointer transition-colors rounded px-1 relative inline-block mx-0.5 ${
-                        isReading ? 'border-b-2 border-[#C5A059] bg-yellow-100/30 dark:bg-yellow-900/20' : ''
-                    } ${
-                        isSelected ? 'bg-[#C5A059]/30' : ''
-                    } ${highlight ? highlight.color : 'hover:bg-[#C5A059]/20'}`}
+                    className={`cursor-pointer rounded-xl px-2.5 py-1.5 transition-colors ${
+                        isReading ? 'bg-[#F6EBCB] dark:bg-[#241B14] shadow-[inset_3px_0_0_#D9B66C]' : ''
+                    } ${isSelected ? 'bg-[#C5A059]/30' : ''}`}
                 >
-                    <sup className="text-[10px] font-bold text-[#C5A059] mr-1 select-none">{v.number}</sup>
-                    <span className="font-cormorant text-lg md:text-xl text-gray-800 dark:text-gray-200 leading-relaxed" style={{ fontSize: `${fontSize}px`, lineHeight: '1.8' }}>
+                    <sup className="font-montserrat text-[11px] font-bold text-[#A8842F] dark:text-[#D9B66C] mr-1.5 select-none">{v.number}</sup>
+                    <span className={`font-cormorant font-medium text-gray-900 dark:text-[#F5F1EC] rounded ${highlight ? highlight.color : ''}`} style={{ fontSize: `${fontSize + 2}px`, lineHeight: '1.6' }}>
                         {v.text}
                     </span>
-                </span>
+                </p>
             );
         });
     }, [verses, userProgress?.highlights, selectedVerse, fontSize, book, chapter, currentVerseIndex, isPlaying]);
 
     return (
-        <div className="min-h-screen bg-transparent flex flex-col transition-colors duration-300">
-            {/* Header OTIMIZADO: Removed backdrop-blur-xl -> bg opacity high */}
-            <div className="sticky top-0 z-30 bg-[#8B0000] dark:bg-black text-white pt-[calc(env(safe-area-inset-top)+1rem)] pb-3 px-3 md:py-4 shadow-lg flex justify-between items-center border-b border-white/10">
-                <div className="flex items-center gap-2">
-                    <button onClick={onBack} className="p-2 hover:bg-white/10 rounded-full transition-all active:scale-90"><ChevronLeft /></button>
-                    <div className="flex flex-col cursor-pointer active:opacity-70 transition-opacity p-1 px-2 rounded-lg hover:bg-white/5" onClick={() => setShowSelector(true)}>
-                        <h1 className="font-cinzel font-bold text-lg flex items-center gap-2 leading-none drop-shadow-sm tracking-wide">
-                            {book} {chapter} <ChevronDown className="w-4 h-4 text-[#C5A059]" />
-                        </h1>
-                        <span className="text-[9px] uppercase tracking-[0.2em] opacity-70 font-montserrat">Almeida Corrigida</span>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <button onClick={togglePlay} className="p-2 hover:bg-white/10 rounded-full transition-all active:scale-90">{isPlaying ? <Pause className="w-5 h-5 animate-pulse text-[#C5A059]" /> : <Play className="w-5 h-5" />}</button>
-                    
-                    <button 
-                        onClick={toggleRead} 
-                        disabled={isLocked || isSavingProgress}
-                        className={`p-2 rounded-full transition-all active:scale-90 relative ${
-                            isRead 
-                            ? 'text-green-400 bg-green-900/20' 
-                            : isLocked 
-                                ? 'text-gray-400 opacity-50 cursor-not-allowed' 
-                                : isSavingProgress 
-                                    ? 'text-yellow-400 animate-pulse'
-                                    : 'hover:bg-white/10 text-white/70'
-                        }`}
-                    >
-                        {isSavingProgress ? (
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : isLocked ? (
-                            <div className="relative">
-                                <Lock className="w-5 h-5" />
-                                <span className="absolute -top-2 -right-2 text-[8px] font-bold bg-[#C5A059] text-black px-1 rounded-full">{readingTimer}</span>
-                            </div>
-                        ) : (
-                            <CheckCircle className="w-5 h-5" />
-                        )}
-                    </button>
-                    
-                    <button onClick={() => setShowSettings(!showSettings)} className={`p-2 rounded-full transition-all active:scale-90 ${showSettings ? 'bg-white/20 text-[#C5A059]' : 'hover:bg-white/10'}`}><Settings className="w-5 h-5" /></button>
-                </div>
+        <div className="min-h-screen bg-[#FDFBF7] dark:bg-[#121111] flex flex-col">
+            <div className="sticky top-0 z-30 rounded-b-3xl text-white pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 px-2 flex items-center gap-1 shadow-lg" style={{ background: 'linear-gradient(180deg,#7F170F,#4A0C07)' }}>
+                <button onClick={onBack} aria-label="Voltar" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-full active:scale-90"><ChevronLeft /></button>
+                <button type="button" className="flex-1 min-w-0 text-left active:opacity-70" onClick={() => setShowSelector(true)}>
+                    <h1 className="font-cinzel font-extrabold text-lg flex items-center gap-1.5 leading-tight"><span className="truncate">{book} {chapter}</span> <ChevronDown className="w-4 h-4 shrink-0 text-[#D9B66C]" /></h1>
+                    <span className="block text-[10px] text-[#EBCFC9] font-montserrat">Almeida Corrigida · toque para trocar</span>
+                </button>
+                <button
+                    onClick={toggleRead}
+                    disabled={isLocked || isSavingProgress}
+                    aria-label={isRead ? 'Capítulo lido' : 'Marcar como lido'}
+                    className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center relative active:scale-90 ${isRead ? 'bg-[#1E3A24] text-[#7FD99A]' : isLocked ? 'text-white/50' : 'bg-white/10 text-white'}`}
+                >
+                    {isSavingProgress ? <Loader2 className="w-5 h-5 animate-spin" /> : isLocked ? (
+                        <><Lock className="w-5 h-5" /><span className="absolute top-0 right-0 text-[9px] font-bold bg-[#D9B66C] text-black px-1 rounded-full">{readingTimer}</span></>
+                    ) : <CheckCircle className="w-5 h-5" />}
+                </button>
+                <button onClick={() => setShowSettings(true)} aria-label="Texto e áudio" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#D9B66C] active:scale-90"><Type className="w-6 h-6" /></button>
             </div>
 
             {showSettings && (
-                // OTIMIZAÇÃO: Reduced transparency
-                <div className="bg-white/98 dark:bg-[#1E1E1E]/98 border-b border-[#C5A059] p-6 shadow-2xl animate-in slide-in-from-top-5 relative z-20">
-                    <div className="grid gap-6 max-w-lg mx-auto">
+                <div className="fixed inset-0 z-40 flex items-end justify-center">
+                <div className="absolute inset-0 bg-black/50" onClick={() => setShowSettings(false)} />
+                <div role="dialog" aria-label="Texto e áudio" className="relative w-full max-w-xl max-h-[80vh] overflow-y-auto rounded-t-[28px] border-t-2 border-[#D9B66C] bg-white dark:bg-[#161414] p-4 pb-safe-area">
+                    <div className="flex items-center justify-between mb-3">
+                        <strong className="font-cinzel text-xl text-[#7F170F] dark:text-[#EBD49A]">Texto e áudio</strong>
+                        <button type="button" onClick={() => setShowSettings(false)} aria-label="Fechar" className="w-11 h-11 rounded-full flex items-center justify-center bg-gray-100 dark:bg-[#1F1C1B] dark:text-white"><X className="w-5 h-5" /></button>
+                    </div>
+                    <div className="grid gap-4">
                         <div className="flex items-center justify-between">
                             <span className="font-bold text-sm text-gray-700 dark:text-gray-300 flex items-center gap-2 font-montserrat"><Type className="w-4 h-4 text-[#C5A059]"/> TAMANHO</span>
                             <div className="flex items-center gap-4 bg-gray-100 dark:bg-black/30 p-1 rounded-full">
@@ -321,7 +325,13 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                                 </div>
                             </div>
                         </div>
+
+                        <button type="button" role="switch" aria-checked={swipeOn} onClick={toggleSwipe} className="min-h-[52px] rounded-[18px] border border-gray-200 dark:border-[#33302F] bg-gray-50 dark:bg-[#1F1C1B] px-4 py-2 flex items-center gap-3 text-left">
+                            <span className="flex-1 text-sm dark:text-white"><strong className="block">Trocar capítulo arrastando o dedo</strong><span className="text-xs opacity-70">{swipeOn ? 'Ligado: pode trocar sem querer' : 'Desligado'}</span></span>
+                            <span className={`w-12 h-7 rounded-full p-1 shrink-0 ${swipeOn ? 'bg-[#7F170F]' : 'bg-gray-300 dark:bg-[#4A4544]'}`}><span className={`block w-5 h-5 rounded-full bg-white transition-transform ${swipeOn ? 'translate-x-5' : ''}`} /></span>
+                        </button>
                     </div>
+                </div>
                 </div>
             )}
 
@@ -333,8 +343,20 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                 userProgress={userProgress}
             />
 
-            <div className="flex-1 overflow-y-auto pb-24 scroll-smooth">
-                <div className="max-w-3xl mx-auto p-6 md:p-12">
+            <div
+                className="flex-1 pb-28"
+                onTouchStart={e => { touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }}
+                onTouchEnd={e => {
+                    if (!swipeOn || !touch.current || showSelector || showSettings || selectedVerse) return;
+                    const dx = e.changedTouches[0].clientX - touch.current.x;
+                    const dy = e.changedTouches[0].clientY - touch.current.y;
+                    touch.current = null;
+                    // ignora arrasto torto (rolagem em diagonal)
+                    if (Math.abs(dx) < 90 || Math.abs(dy) > Math.abs(dx) * 0.3) return;
+                    if (dx < 0) handleNext(); else handlePrev();
+                }}
+            >
+                <div className="max-w-3xl mx-auto px-3 py-5 md:p-10">
                     {loading ? (
                         <>
                             <div className="flex flex-col items-center mb-12 space-y-3">
@@ -344,9 +366,9 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                             <BibleSkeleton />
                         </>
                     ) : (
-                        <div className="text-center mb-12 mt-4 select-none">
-                            <h1 className="font-cinzel text-4xl md:text-5xl font-bold text-[#8B0000] dark:text-[#ff6b6b] mb-4 uppercase tracking-tighter drop-shadow-sm leading-none">
-                                {book} <span className="text-[#C5A059]">{chapter}</span>
+                        <div className="text-center mb-6 select-none">
+                            <h1 className="font-cinzel text-3xl md:text-4xl font-extrabold text-[#7F170F] dark:text-[#EBD49A] mb-2 leading-tight">
+                                {book} <span className="text-[#1a0f0f] dark:text-white">{chapter}</span>
                             </h1>
 
                             {isGeneratingMeta ? (
@@ -399,7 +421,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                             </div>
                         </div>
                     ) : !loading && (
-                        <div className="text-justify px-2 md:px-0 selection:bg-[#C5A059]/30 mb-20 animate-in fade-in duration-700">
+                        <div className="selection:bg-[#C5A059]/30 mb-6">
                             {/* RENDERIZAÇÃO OTIMIZADA DOS VERSÍCULOS */}
                             {renderedVerses}
                         </div>
@@ -408,39 +430,18 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                     {/* Botões de Navegação Rodapé */}
                     {!loading && !errorMsg && (
                         <>
-                            <div className="flex justify-between items-center mt-12 pt-8 border-t border-[#C5A059]/10">
-                                <button 
-                                    onClick={handlePrev} 
-                                    className="px-6 py-3 rounded-xl border border-[#C5A059]/30 text-[#C5A059] font-bold text-sm hover:bg-[#C5A059]/5 flex items-center gap-2 transition-all active:scale-95"
+                            {!isRead && (
+                                <button
+                                    onClick={toggleRead}
+                                    disabled={isLocked || isSavingProgress}
+                                    className={`w-full max-w-md mx-auto min-h-[52px] rounded-full font-cinzel font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition-transform ${isLocked ? 'bg-gray-200 dark:bg-[#1F1C1B] text-gray-500' : 'bg-[#7F170F] text-white'}`}
                                 >
-                                    <ChevronLeft className="w-4 h-4" /> Anterior
+                                    {isSavingProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                                    {isLocked ? `Aguarde ${readingTimer}s` : 'Concluir Leitura'}
                                 </button>
-                                
-                                {!isRead && (
-                                    <button 
-                                        onClick={toggleRead}
-                                        disabled={isLocked || isSavingProgress}
-                                        className={`px-8 py-3 rounded-full font-cinzel font-bold text-sm shadow-lg flex items-center gap-2 transition-all active:scale-95 ${
-                                            isLocked 
-                                            ? 'bg-gray-300 dark:bg-gray-800 text-gray-500 cursor-not-allowed' 
-                                            : 'bg-[#8B0000] text-white hover:bg-[#a00000]'
-                                        }`}
-                                    >
-                                        {isSavingProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-                                        {isLocked ? `Aguarde ${readingTimer}s` : 'Concluir Leitura'}
-                                    </button>
-                                )}
-
-                                <button 
-                                    onClick={handleNext} 
-                                    className="px-6 py-3 rounded-xl border border-[#C5A059]/30 text-[#C5A059] font-bold text-sm hover:bg-[#C5A059]/5 flex items-center gap-2 transition-all active:scale-95"
-                                >
-                                    Próximo <ChevronRight className="w-4 h-4" />
-                                </button>
-                            </div>
-                            
+                            )}
                             {/* Novo Botão de Estudo EBD Panorama */}
-                            <div className="mt-8 flex justify-center">
+                            <div className="mt-3 flex justify-center">
                                 <button 
                                     onClick={() => onNavigate && onNavigate('panorama', { book, chapter })}
                                     className="w-full max-w-md px-6 py-4 rounded-2xl bg-gradient-to-r from-[#1a0f0f] to-[#2a1f1f] dark:from-[#2a1f1f] dark:to-[#3a2f2f] border border-[#C5A059]/40 text-[#C5A059] font-cinzel font-bold text-sm hover:bg-[#C5A059]/10 flex items-center justify-center gap-3 transition-all active:scale-95 shadow-lg"
@@ -451,6 +452,16 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                             </div>
                         </>
                     )}
+                </div>
+            </div>
+
+            <div className={`fixed bottom-0 inset-x-0 z-20 border-t border-[#C5A059]/30 bg-white dark:bg-[#181616] pb-[env(safe-area-inset-bottom)] transition-transform duration-200 ${hideBar && !isPlaying ? 'translate-y-full' : ''}`}>
+                <div className="max-w-md mx-auto h-[60px] flex items-center justify-center gap-6">
+                    <button onClick={handlePrev} aria-label="Capítulo anterior" className="h-12 px-3 flex items-center gap-1 text-xs font-bold text-[#8B6A1F] dark:text-[#D9B66C] active:scale-95"><ChevronLeft className="w-5 h-5" /> Anterior</button>
+                    <button onClick={togglePlay} aria-label={isPlaying ? 'Pausar' : 'Ouvir'} className="w-12 h-12 rounded-full flex items-center justify-center text-[#2A1204] active:scale-95" style={{ background: 'linear-gradient(135deg,#EBD49A,#C29B52)' }}>
+                        {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+                    </button>
+                    <button onClick={handleNext} aria-label="Próximo capítulo" className="h-12 px-3 flex items-center gap-1 text-xs font-bold text-[#8B6A1F] dark:text-[#D9B66C] active:scale-95">Próximo <ChevronRight className="w-5 h-5" /></button>
                 </div>
             </div>
 

@@ -1,14 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Fundo: Quadrado Arredondado Vermelho Escuro (Cor da Marca) -->
-  <rect width="512" height="512" rx="120" ry="120" fill="#8B0000"/>
-  
-  <!-- Ícone do Livro: Traço Branco, Centralizado e Espesso -->
-  <g fill="none" stroke="#FFFFFF" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
-    <!-- Página Esquerda -->
-    <path d="M256 140c-50 0-110 20-130 40v200c20-20 80-40 130-40"/>
-    <!-- Página Direita -->
-    <path d="M256 140c50 0 110 20 130 40v200c-20-20-80-40-130-40"/>
-    <!-- Lombada Central -->
-    <path d="M256 140v200"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#7D170F"/>
+  <g transform="translate(112 112) scale(12)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 7v14"/>
+    <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
   </g>
 </svg>

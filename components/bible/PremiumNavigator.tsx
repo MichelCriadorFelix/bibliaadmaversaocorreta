@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Search, Book, ChevronRight, Play } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect } from 'react';
+import { X, ChevronLeft } from 'lucide-react';
 import { BIBLE_BOOKS, generateChapterKey } from '../../constants';
 
 // --- CATEGORIZAÇÃO DIDÁTICA DA BÍBLIA ---
@@ -49,176 +48,94 @@ const BIBLE_CATEGORIES = [
     }
 ];
 
+// Cor do "couro" de cada grupo de livros
+const COURO: Record<string, [string, string]> = {
+    ot_law: ['#27477A', '#132444'], ot_history: ['#2C5B3E', '#14301F'], ot_poetry: ['#7A5A1E', '#43300D'], ot_prophets: ['#7C3E1B', '#45200C'],
+    nt_gospels: ['#8A1F16', '#4A0C07'], nt_paul: ['#50306F', '#2A1740'], nt_general: ['#1D5A62', '#0C3036'],
+};
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ /g, '');
+const OURO = 'linear-gradient(135deg,#EBD49A,#C29B52)';
+
 export const PremiumNavigator = ({ isOpen, onClose, currentBook, onSelect, userProgress }: any) => {
-    const [selectedBook, setSelectedBook] = useState<string>(currentBook);
+    const [testament, setTestament] = useState<'old' | 'new'>('old');
+    const [chosen, setChosen] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
 
-    // Rola para o livro selecionado ao abrir
-    const bookListRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (isOpen) {
-            setSelectedBook(currentBook);
+            setTestament(BIBLE_BOOKS.find(b => b.name === currentBook)?.testament === 'new' ? 'new' : 'old');
+            setChosen(null);
             setSearchTerm('');
         }
     }, [isOpen, currentBook]);
 
-    const activeBookData = BIBLE_BOOKS.find(b => b.name === selectedBook);
-    
-    // Filtragem de busca
-    const filteredCategories = searchTerm.trim() === '' 
-        ? BIBLE_CATEGORIES 
-        : BIBLE_CATEGORIES.map(cat => ({
-            ...cat,
-            books: cat.books.filter(b => b.toLowerCase().includes(searchTerm.toLowerCase()))
-          })).filter(cat => cat.books.length > 0);
-
     if (!isOpen) return null;
 
+    const q = semAcento(searchTerm);
+    // Com busca, procura na Bíblia toda; sem busca, mostra o testamento escolhido
+    const groups = BIBLE_CATEGORIES
+        .filter(cat => q || (cat.id.startsWith('ot_') ? 'old' : 'new') === testament)
+        .map(cat => ({ ...cat, books: cat.books.filter(b => !q || semAcento(b).includes(q)) }))
+        .filter(cat => cat.books.length > 0);
+    const data = BIBLE_BOOKS.find(b => b.name === chosen);
+
     return (
-        <AnimatePresence>
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-0 md:p-6 bg-black/90 animate-in fade-in duration-300">
-                <motion.div 
-                    initial={{ scale: 0.95, opacity: 0, y: 20 }}
-                    animate={{ scale: 1, opacity: 1, y: 0 }}
-                    exit={{ scale: 0.95, opacity: 0, y: 20 }}
-                    className="bg-[#FDFBF7] dark:bg-[#121212] w-full md:w-[90%] md:max-w-5xl h-full md:h-[85vh] md:rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-[#C5A059]/30"
-                >
-                    {/* Header Luxuoso - CORREÇÃO iOS SAFE AREA */}
-                    <div className="bg-[#1a0f0f] text-white p-5 pt-[calc(env(safe-area-inset-top)+1.25rem)] md:pt-5 flex items-center justify-between shrink-0 border-b border-[#C5A059]/50 relative overflow-hidden">
-                        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
-                        <div className="relative z-10 flex flex-col">
-                            <h2 className="font-cinzel font-bold text-xl md:text-2xl tracking-widest text-[#C5A059]">NAVEGAÇÃO BÍBLICA</h2>
-                            <p className="font-montserrat text-[10px] text-gray-400 uppercase tracking-[0.3em]">Selecione Livro & Capítulo</p>
-                        </div>
-                        <button onClick={onClose} className="relative z-10 p-2 bg-white/10 hover:bg-white/20 rounded-full transition-all active:scale-95 border border-white/10">
-                            <X className="w-6 h-6" />
-                        </button>
-                    </div>
-
-                    <div className="flex flex-col md:flex-row h-full overflow-hidden">
-                        {/* COLUNA ESQUERDA: LISTA DE LIVROS (Com Busca e Categorias) */}
-                        <div className="w-full md:w-1/3 border-r border-[#C5A059]/20 bg-[#F5F5DC]/50 dark:bg-black/20 flex flex-col h-[50vh] md:h-full">
-                            {/* Barra de Busca */}
-                            <div className="p-4 border-b border-[#C5A059]/10 bg-white dark:bg-[#1E1E1E]">
-                                <div className="relative">
-                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                                    <input 
-                                        type="text" 
-                                        placeholder="Buscar livro..." 
-                                        value={searchTerm}
-                                        onChange={e => setSearchTerm(e.target.value)}
-                                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-montserrat focus:ring-2 focus:ring-[#C5A059] focus:bg-white dark:focus:bg-gray-900 transition-all outline-none dark:text-white"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Lista Categorizada */}
-                            <div className="flex-1 overflow-y-auto p-4 space-y-6 scrollbar-hide" ref={bookListRef}>
-                                {filteredCategories.map((cat) => (
-                                    <div key={cat.id} className="animate-in slide-in-from-left-5 duration-500">
-                                        <h3 className={`font-cinzel font-bold text-xs uppercase tracking-widest mb-3 pl-2 border-l-2 ${cat.color.replace('text', 'border')} ${cat.color} opacity-80`}>
-                                            {cat.name}
-                                        </h3>
-                                        <div className="space-y-1">
-                                            {cat.books.map(bookName => {
-                                                const isActive = selectedBook === bookName;
-                                                return (
-                                                    <button
-                                                        key={bookName}
-                                                        onClick={() => setSelectedBook(bookName)}
-                                                        className={`w-full text-left px-4 py-3 rounded-xl transition-all duration-300 flex items-center justify-between group ${
-                                                            isActive 
-                                                            ? 'bg-gradient-to-r from-[#C5A059] to-[#9e8045] text-white shadow-lg shadow-[#C5A059]/30 transform scale-[1.02]' 
-                                                            : 'hover:bg-white dark:hover:bg-white/5 text-gray-700 dark:text-gray-300'
-                                                        }`}
-                                                    >
-                                                        <span className={`font-montserrat font-bold text-sm ${isActive ? 'text-white' : ''}`}>
-                                                            {bookName}
-                                                        </span>
-                                                        {isActive && <ChevronRight className="w-4 h-4" />}
-                                                    </button>
-                                                )
-                                            })}
-                                        </div>
-                                    </div>
-                                ))}
-                                {filteredCategories.length === 0 && (
-                                    <div className="text-center py-10 text-gray-400">
-                                        <Book className="w-10 h-10 mx-auto mb-2 opacity-30"/>
-                                        <p>Livro não encontrado</p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* COLUNA DIREITA: CAPÍTULOS (Visual Premium) */}
-                        <div className="w-full md:w-2/3 bg-white dark:bg-[#1E1E1E] flex flex-col h-[50vh] md:h-full relative">
-                             {/* Título do Livro Selecionado */}
-                             <div className="p-6 md:p-8 text-center border-b border-[#C5A059]/10 bg-gradient-to-b from-[#FDFBF7] to-white dark:from-[#1E1E1E] dark:to-[#151515]">
-                                <motion.div 
-                                    key={selectedBook}
-                                    initial={{ opacity: 0, y: 10 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className="inline-block"
-                                >
-                                    <h2 className="font-cinzel text-3xl md:text-5xl font-bold text-[#8B0000] dark:text-[#ff6b6b] mb-1">
-                                        {selectedBook}
-                                    </h2>
-                                    <div className="flex items-center justify-center gap-2 opacity-60">
-                                        <div className="h-[1px] w-8 bg-[#C5A059]"></div>
-                                        <p className="font-montserrat text-xs uppercase tracking-[0.3em] text-[#C5A059]">
-                                            {activeBookData?.chapters} Capítulos
-                                        </p>
-                                        <div className="h-[1px] w-8 bg-[#C5A059]"></div>
-                                    </div>
-                                </motion.div>
-                             </div>
-
-                             {/* Grid de Capítulos */}
-                             <div className="flex-1 overflow-y-auto p-6 md:p-10 pb-32 md:pb-10 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] bg-fixed">
-                                <motion.div 
-                                    key={selectedBook + "_grid"}
-                                    initial={{ opacity: 0 }}
-                                    animate={{ opacity: 1 }}
-                                    transition={{ delay: 0.1 }}
-                                    className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-3 md:gap-4"
-                                >
-                                    {Array.from({ length: activeBookData?.chapters || 0 }, (_, i) => i + 1).map(chap => {
-                                        // Verifica se o capítulo já foi lido
-                                        const chapterKey = generateChapterKey(selectedBook, chap);
-                                        const isRead = userProgress?.chapters_read?.includes(chapterKey);
-
-                                        return (
-                                            <button 
-                                                key={chap} 
-                                                onClick={() => { onSelect(selectedBook, chap); onClose(); }}
-                                                className={`aspect-square rounded-2xl border shadow-sm flex items-center justify-center font-cinzel font-bold text-lg transition-all duration-300 group active:scale-90 relative overflow-hidden
-                                                ${isRead 
-                                                    ? 'bg-green-600 text-white border-green-500 shadow-green-500/30' 
-                                                    : 'bg-white dark:bg-[#2A2A2A] border-[#C5A059]/20 text-gray-700 dark:text-gray-200 hover:shadow-md hover:border-[#8B0000] hover:bg-[#8B0000] hover:text-white dark:hover:bg-[#ff6b6b] dark:hover:border-[#ff6b6b]'
-                                                }`}
-                                            >
-                                                <span className="relative z-10">{chap}</span>
-                                                {isRead && <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-20 transition-opacity"></div>}
-                                            </button>
-                                        );
-                                    })}
-                                </motion.div>
-                             </div>
-
-                             {/* Botão Flutuante 'Ler Capítulo 1' se não quiser escolher */}
-                             <div className="absolute bottom-6 right-6 md:hidden">
-                                <button 
-                                    onClick={() => { onSelect(selectedBook, 1); onClose(); }}
-                                    className="bg-[#8B0000] text-white p-4 rounded-full shadow-xl flex items-center gap-2 font-bold animate-bounce"
-                                >
-                                    <Play className="w-5 h-5 fill-current" />
-                                </button>
-                             </div>
+        <div role="dialog" aria-label="Escolher livro e capítulo" className="fixed inset-0 z-50 flex flex-col bg-[#FDFBF7] dark:bg-[#121111]">
+            <div className="shrink-0 rounded-b-3xl text-white px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3" style={{ background: 'linear-gradient(180deg,#7F170F,#4A0C07)' }}>
+                <div className="flex items-center gap-2 max-w-xl mx-auto">
+                    <strong className="flex-1 font-cinzel font-extrabold text-xl text-[#EBD49A]">{chosen || 'Escolha o livro'}</strong>
+                    <button type="button" onClick={onClose} aria-label="Fechar" className="w-11 h-11 flex items-center justify-center rounded-full bg-white/10"><X className="w-6 h-6" /></button>
+                </div>
+                {!chosen && (
+                    <div className="max-w-xl mx-auto">
+                        <input aria-label="Buscar livro" placeholder="Buscar livro pelo nome" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="w-full h-12 mt-2 rounded-full px-5 bg-[#3A0B07] border border-[#9C4A41] text-white placeholder-white/60 text-[15px] font-semibold" />
+                        <div className="flex gap-2 mt-2">
+                            {([['old', 'Antigo Testamento'], ['new', 'Novo Testamento']] as const).map(([id, nome]) => (
+                                <button key={id} type="button" aria-pressed={testament === id} onClick={() => { setTestament(id); setSearchTerm(''); }} className="flex-1 h-[52px] rounded-full border border-[#D9B66C] font-bold text-sm" style={testament === id && !q ? { background: OURO, color: '#2A1204' } : undefined}>{nome}</button>
+                            ))}
                         </div>
                     </div>
-                </motion.div>
+                )}
             </div>
-        </AnimatePresence>
+
+            <div key={chosen || 'livros'} className="flex-1 overflow-y-auto px-4 pb-10">
+                <div className="max-w-xl mx-auto">
+                    {!chosen ? (
+                        <>
+                            {groups.map(cat => (
+                                <section key={cat.id}>
+                                    <h3 className={`font-cinzel font-bold text-sm mt-5 mb-2.5 ${cat.color}`}>{cat.name}</h3>
+                                    <div className="grid grid-cols-3 gap-x-2.5 gap-y-3">
+                                        {cat.books.map(name => (
+                                            <button key={name} type="button" onClick={() => setChosen(name)} aria-label={name} className="relative h-[104px] rounded-r-xl rounded-l-[5px] overflow-hidden text-left shadow-lg active:scale-95 transition-transform" style={{ background: `linear-gradient(150deg,${COURO[cat.id][0]},${COURO[cat.id][1]})`, outline: name === currentBook ? '3px solid #D9B66C' : 'none' }}>
+                                                <span className="absolute left-0 inset-y-0 w-[11px]" style={{ background: 'linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.15) 65%,rgba(255,255,255,.12))' }} />
+                                                <span className="absolute left-4 right-1.5 inset-y-1.5 border border-[#C9A45C] rounded-r-lg rounded-l-[3px]" />
+                                                <span className="absolute left-4 right-1.5 top-4 font-cinzel font-extrabold text-2xl text-[#F1DCA4]" style={{ paddingLeft: 4 }}>{BIBLE_BOOKS.find(b => b.name === name)?.abbrev.replace(/^(\d?)(.)/, (_, n, l) => n + l.toUpperCase())}</span>
+                                                <span className="absolute left-[19px] right-2 bottom-3 text-[11px] leading-tight font-semibold text-[#FBF3E2] break-words">{name}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </section>
+                            ))}
+                            {groups.length === 0 && <p className="text-center py-10 text-gray-500">Livro não encontrado</p>}
+                        </>
+                    ) : (
+                        <>
+                            <button type="button" onClick={() => setChosen(null)} className="w-full h-[52px] mt-4 rounded-full border border-[#D9B66C] bg-white dark:bg-[#1F1C1B] font-bold text-[15px] text-[#7F170F] dark:text-[#EBD49A] flex items-center justify-center gap-1"><ChevronLeft className="w-5 h-5" /> Voltar aos livros</button>
+                            <p className="text-center my-3 font-semibold text-[15px] text-gray-800 dark:text-white">Toque no capítulo</p>
+                            <div className="grid grid-cols-4 gap-2.5">
+                                {Array.from({ length: data?.chapters || 0 }, (_, i) => i + 1).map(chap => {
+                                    const isRead = userProgress?.chapters_read?.includes(generateChapterKey(chosen, chap));
+                                    return (
+                                        <button key={chap} type="button" onClick={() => { onSelect(chosen, chap); onClose(); }} className={`h-[60px] rounded-[18px] border font-cinzel font-extrabold text-xl active:scale-95 transition-transform ${isRead ? 'bg-[#2C6A3D] border-[#3E8A53] text-white' : 'bg-white dark:bg-[#1F1C1B] border-gray-200 dark:border-[#33302F] text-gray-800 dark:text-[#F5F1EC]'}`}>{chap}</button>
+                                    );
+                                })}
+                            </div>
+                            <p className="text-center mt-4 text-xs text-gray-500">Em verde: capítulos que você já leu.</p>
+                        </>
+                    )}
+                </div>
+            </div>
+        </div>
     );
 };
