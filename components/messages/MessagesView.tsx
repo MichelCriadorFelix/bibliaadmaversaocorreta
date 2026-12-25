@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ChevronLeft, Bell, Flame, Plus, Trash2, Send, Megaphone, User, Heart, Edit, Church } from 'lucide-react';
 import { db } from '../../services/database';
 import { Announcement, PrayerRequest } from '../../types';
-import { ChurchUnit, CHURCH_UNITS } from '../../constants';
+import { PRACA_GIL_ATIVA, ChurchUnit, CHURCH_UNITS } from '../../constants';
 import { format } from 'date-fns';
 
 interface MessagesViewProps {
@@ -15,7 +15,7 @@ interface MessagesViewProps {
 export default function MessagesView({ onBack, isAdmin = false, user, userProgress }: MessagesViewProps) {
   const [activeTab, setActiveTab] = useState<'avisos' | 'oracao'>('avisos');
   const userChurchUnit: ChurchUnit = userProgress?.church_unit || user?.church_unit || 'sede';
-  const [selectedUnit, setSelectedUnit] = useState<ChurchUnit | 'all'>(userChurchUnit);
+  const [selectedUnit, setSelectedUnit] = useState<ChurchUnit | 'all'>(PRACA_GIL_ATIVA ? userChurchUnit : 'all');
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [prayers, setPrayers] = useState<PrayerRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -186,6 +186,7 @@ export default function MessagesView({ onBack, isAdmin = false, user, userProgre
         </div>
 
         {/* Filtro de Congregação: Sede | Praça Gil | Todas */}
+        {PRACA_GIL_ATIVA && (
         <div className="bg-[#180a0a] border-b border-[#C5A059]/30 px-3 py-2 flex items-center justify-between gap-2 overflow-x-auto">
             <span className="text-[10px] font-cinzel font-bold text-white/60 uppercase tracking-widest flex items-center gap-1.5 shrink-0">
                 <Church className="w-3.5 h-3.5 text-[#C5A059]" /> {activeTab === 'avisos' ? 'Avisos de:' : 'Orações de:'}
@@ -223,6 +224,7 @@ export default function MessagesView({ onBack, isAdmin = false, user, userProgre
                 </button>
             </div>
         </div>
+        )}
 
         {/* Form Modal Inline */}
         {showForm && (
@@ -243,7 +245,7 @@ export default function MessagesView({ onBack, isAdmin = false, user, userProgre
                                 onChange={e => setNewTitle(e.target.value)}
                                 required
                             />
-                            {isAdmin && (
+                            {isAdmin && PRACA_GIL_ATIVA && (
                                 <div className="flex items-center gap-2 pt-1">
                                     <label className="text-xs font-bold text-gray-600 dark:text-gray-300 flex items-center gap-1">
                                         <Church className="w-3.5 h-3.5 text-[#C5A059]" />
@@ -277,7 +279,7 @@ export default function MessagesView({ onBack, isAdmin = false, user, userProgre
                             </select>
                             <div className="p-2.5 rounded-lg border border-[#C5A059]/30 bg-[#C5A059]/10 text-[#C5A059] text-xs font-bold flex items-center gap-1.5">
                                 <Church className="w-4 h-4 shrink-0" />
-                                <span>Igreja: {userChurchUnit === 'praca_gil' ? 'Praça Gil' : 'Sede'}</span>
+                                <span>Igreja: {PRACA_GIL_ATIVA && userChurchUnit === 'praca_gil' ? 'Praça Gil' : 'Sede'}</span>
                             </div>
                          </div>
                     )}
@@ -325,7 +327,7 @@ export default function MessagesView({ onBack, isAdmin = false, user, userProgre
                                 <div className="flex items-center gap-2 flex-wrap">
                                     <h3 className="font-cinzel font-bold text-lg dark:text-white">{ann.title}</h3>
                                     <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded border border-[#C5A059]/40 bg-[#C5A059]/10 text-[#C5A059]">
-                                        {ann.church_unit === 'praca_gil' ? 'Praça Gil' : ann.church_unit === 'sede' ? 'Sede' : 'Geral'}
+                                        {PRACA_GIL_ATIVA && ann.church_unit === 'praca_gil' ? 'Praça Gil' : ann.church_unit === 'sede' ? 'Sede' : 'Geral'}
                                     </span>
                                 </div>
                                 {isAdmin && (
@@ -378,7 +380,7 @@ export default function MessagesView({ onBack, isAdmin = false, user, userProgre
                                         <div className="flex items-center gap-2">
                                             <p className="font-bold text-sm dark:text-white">{req.user_name}</p>
                                             <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border border-[#C5A059]/40 bg-[#C5A059]/10 text-[#C5A059]">
-                                                {req.church_unit === 'praca_gil' ? 'Praça Gil' : 'Sede'}
+                                                {PRACA_GIL_ATIVA && req.church_unit === 'praca_gil' ? 'Praça Gil' : 'Sede'}
                                             </span>
                                         </div>
                                         <p className="text-xs text-gray-500 capitalize">{req.category} • {format(new Date(req.date), "dd/MM")}</p>

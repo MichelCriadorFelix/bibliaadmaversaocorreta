@@ -1,3 +1,4 @@
+import { PRACA_GIL_ATIVA } from '../../constants';
 import React, { useState, useEffect } from 'react';
 import { X, ClipboardList, CheckCircle, Clock, XCircle, RefreshCw, Search, Users, ShieldAlert, Award, Calendar } from 'lucide-react';
 import { db } from '../../services/database';
@@ -195,6 +196,7 @@ export default function AttendanceManager({ onClose, isAdmin, onShowToast }: Pro
                         </div>
 
                         {/* Filtro por Unidade ADMA */}
+                        {PRACA_GIL_ATIVA && (
                         <div className="flex items-center gap-1 bg-white dark:bg-gray-800 p-1 rounded-xl border border-gray-300 dark:border-gray-700">
                             <button
                                 type="button"
@@ -224,6 +226,7 @@ export default function AttendanceManager({ onClose, isAdmin, onShowToast }: Pro
                                 Praça Gil
                             </button>
                         </div>
+                        )}
                     </div>
                     
                     <div className="flex items-center gap-4 text-xs font-bold text-gray-500 dark:text-gray-400">
@@ -266,7 +269,7 @@ export default function AttendanceManager({ onClose, isAdmin, onShowToast }: Pro
                                             <div className="flex items-center gap-2">
                                                 <h3 className="font-bold text-gray-800 dark:text-white truncate">{user.user_name || 'Usuário Sem Nome'}</h3>
                                                 <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border border-[#C5A059]/40 bg-[#C5A059]/10 text-[#C5A059] shrink-0">
-                                                    {user.church_unit === 'praca_gil' ? 'Praça Gil' : 'Sede'}
+                                                    {PRACA_GIL_ATIVA && user.church_unit === 'praca_gil' ? 'Praça Gil' : 'Sede'}
                                                 </span>
                                             </div>
                                             <div className="flex items-center gap-3 text-xs text-gray-500 mt-1">

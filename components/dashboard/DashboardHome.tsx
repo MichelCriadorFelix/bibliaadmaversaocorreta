@@ -17,7 +17,7 @@ if (typeof window !== 'undefined') {
     });
 }
 
-import { CHURCH_NAME, TOTAL_CHAPTERS, PASTOR_PRESIDENT, APP_VERSION, ChurchUnit, getChurchUnitInfo } from '../../constants';
+import { PRACA_GIL_ATIVA, CHURCH_NAME, TOTAL_CHAPTERS, PASTOR_PRESIDENT, APP_VERSION, ChurchUnit, getChurchUnitInfo } from '../../constants';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AppConfig, DynamicModule } from '../../types';
 import { db } from '../../services/database';
@@ -63,10 +63,10 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
 
   // Unidade da Igreja ADMA (Sede ou Praça Gil)
   const userChurchUnit: ChurchUnit = userProgress?.church_unit || user?.church_unit || 'sede';
-  const [activeUnitView, setActiveUnitView] = useState<ChurchUnit>(userChurchUnit);
+  const [activeUnitView, setActiveUnitView] = useState<ChurchUnit>(PRACA_GIL_ATIVA ? userChurchUnit : 'sede');
 
   useEffect(() => {
-    if (userProgress?.church_unit) {
+    if (PRACA_GIL_ATIVA && userProgress?.church_unit) {
       setActiveUnitView(userProgress.church_unit);
     }
   }, [userProgress?.church_unit]);
@@ -456,11 +456,16 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
             )}
 
             <div className="flex gap-2 text-xs font-bold">
+                {PRACA_GIL_ATIVA ? (<>
                 {([['sede', 'Sede (Vilar)'], ['praca_gil', 'Praça Gil']] as [ChurchUnit, string][]).map(([id, nome]) => (
                     <button key={id} type="button" aria-pressed={activeUnitView === id} onClick={() => setActiveUnitView(id)} className={`flex-1 h-11 rounded-[14px] border ${activeUnitView === id ? 'border-[#8A6A38] bg-[#7F170F] dark:bg-[#3A0E09] text-white' : 'border-gray-200 bg-white text-gray-600 dark:border-[#33302F] dark:bg-[#1C1B1B] dark:text-gray-200'}`}>{nome}</button>
                 ))}
                 <a href={activeUnit.instagramUrl} target="_blank" rel="noopener noreferrer" aria-label={`Instagram ${activeUnit.instagramHandle}`} className="w-11 h-11 shrink-0 rounded-[14px] border border-gray-200 bg-white dark:border-[#33302F] dark:bg-[#1C1B1B] flex items-center justify-center"><Instagram className="w-5 h-5 text-[#B8902F] dark:text-[#D9B66C]" /></a>
                 <a href={activeUnit.mapsUrl} target="_blank" rel="noopener noreferrer" aria-label="Localização" title={activeUnit.address} className="w-11 h-11 shrink-0 rounded-[14px] border border-gray-200 bg-white dark:border-[#33302F] dark:bg-[#1C1B1B] flex items-center justify-center"><MapPin className="w-5 h-5 text-[#B8902F] dark:text-[#D9B66C]" /></a>
+                </>) : (<>
+                <a href={activeUnit.instagramUrl} target="_blank" rel="noopener noreferrer" className="flex-1 h-11 rounded-[14px] border border-gray-200 bg-white text-gray-600 dark:border-[#33302F] dark:bg-[#1C1B1B] dark:text-gray-200 flex items-center justify-center gap-2"><Instagram className="w-5 h-5 text-[#B8902F] dark:text-[#D9B66C]" /> Instagram</a>
+                <a href={activeUnit.mapsUrl} target="_blank" title={activeUnit.address} rel="noopener noreferrer" className="flex-1 h-11 rounded-[14px] border border-gray-200 bg-white text-gray-600 dark:border-[#33302F] dark:bg-[#1C1B1B] dark:text-gray-200 flex items-center justify-center gap-2"><MapPin className="w-5 h-5 text-[#B8902F] dark:text-[#D9B66C]" /> Como chegar</a>
+                </>)}
             </div>
         </main>
 

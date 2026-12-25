@@ -7,7 +7,7 @@ import { challengeService } from '../../services/challengeService';
 import { presenceService } from '../../services/presenceService';
 import { AvatarImg } from '../avatar/AvatarImg';
 import ArenaLobbyModal from '../modals/ArenaLobbyModal';
-import { ChurchUnit, CHURCH_UNITS } from '../../constants';
+import { PRACA_GIL_ATIVA, ChurchUnit, CHURCH_UNITS } from '../../constants';
 
 export default function RankingView({ onBack, userProgress, onStartDuel, onShowToast, onProgressUpdate, abrirAvatar }: any) {
   const [showAvatar, setShowAvatar] = useState(!!abrirAvatar);
@@ -17,7 +17,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'chapters' | 'ebd' | 'quiz' | 'duels'>('chapters');
   const userUnit: ChurchUnit = userProgress?.church_unit || 'sede';
-  const [selectedUnit, setSelectedUnit] = useState<ChurchUnit | 'all'>(userUnit);
+  const [selectedUnit, setSelectedUnit] = useState<ChurchUnit | 'all'>(PRACA_GIL_ATIVA ? userUnit : 'all');
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [showArenaLobby, setShowArenaLobby] = useState(false);
   const [onlineEmails, setOnlineEmails] = useState<Set<string>>(new Set());
@@ -352,7 +352,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                     <div className="px-4 pb-4 -mt-10 flex flex-col items-center">
                         <span className="relative w-20 h-20 rounded-full border-[3px] border-[#EBD49A] flex items-center justify-center font-cinzel font-extrabold text-3xl text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>{inicial(selectedUser)}<AvatarImg config={avatarDe(selectedUser)} /></span>
                         <h2 className="mt-2 font-cinzel font-extrabold text-xl text-center text-gray-900 dark:text-white">{formatUserName(selectedUser.user_name)}</h2>
-                        <span className="mt-1.5 text-xs font-bold px-3 py-1 rounded-full border border-[#D9B66C]/60 text-[#8B6A1F] dark:text-[#EBD49A]">{selectedUser.church_unit === 'praca_gil' ? 'ADMA Praça Gil' : 'ADMA Sede (Vilar dos Teles)'}</span>
+                        <span className="mt-1.5 text-xs font-bold px-3 py-1 rounded-full border border-[#D9B66C]/60 text-[#8B6A1F] dark:text-[#EBD49A]">{PRACA_GIL_ATIVA && selectedUser.church_unit === 'praca_gil' ? 'ADMA Praça Gil' : 'ADMA Sede (Vilar dos Teles)'}</span>
                         <div className="grid grid-cols-3 gap-2 w-full mt-3">
                             {[
                                 { Icone: BookOpen, valor: selectedUser.total_chapters || 0, nome: 'Capítulos' },
@@ -449,11 +449,13 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                 </button>
             )}
 
+            {PRACA_GIL_ATIVA && (
             <div className="flex gap-1.5">
                 {([['sede', 'Sede'], ['praca_gil', 'Praça Gil'], ['all', 'Geral']] as const).map(([id, nome]) => (
                     <button key={id} aria-pressed={selectedUnit === id} onClick={() => setSelectedUnit(id)} className="flex-1 h-11 rounded-full border border-[#C5A059]/50 text-[13px] font-bold text-gray-700 dark:text-[#F5F1EC]" style={selectedUnit === id ? ouro : undefined}>{nome}</button>
                 ))}
             </div>
+            )}
 
             <div className="grid grid-cols-4 gap-1.5">
                 {([['chapters', 'Bíblia', BookOpen], ['ebd', 'EBD', GraduationCap], ['quiz', 'Quiz', Brain], ['duels', 'Duelos', Swords]] as const).map(([id, nome, Icone]) => (

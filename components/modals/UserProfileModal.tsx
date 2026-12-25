@@ -15,7 +15,7 @@ import {
     Achievement, 
     GamificationStats 
 } from '../../services/gamificationService';
-import { ChurchUnit, CHURCH_UNITS, getChurchUnitInfo } from '../../constants';
+import { PRACA_GIL_ATIVA, ChurchUnit, CHURCH_UNITS, getChurchUnitInfo } from '../../constants';
 import { db } from '../../services/database';
 
 interface UserProfileModalProps {
@@ -297,6 +297,7 @@ export default function UserProfileModal({
                             </div>
 
                             {/* Alternador de Congregação */}
+                            {PRACA_GIL_ATIVA && (
                             <div className="flex items-center gap-1 p-0.5 bg-white/5 rounded-lg border border-white/10 shrink-0">
                                 <button
                                     onClick={() => handleSwitchUnit('sede')}
@@ -321,6 +322,7 @@ export default function UserProfileModal({
                                     Praça Gil
                                 </button>
                             </div>
+                            )}
                         </div>
 
                         <p className="text-[10px] text-gray-300 leading-relaxed font-sans flex items-start gap-1">

@@ -47,8 +47,11 @@ export const CHURCH_UNITS: Record<ChurchUnit, ChurchUnitInfo> = {
   }
 };
 
+// A congregação da Praça Gil fechou: todos contam como Sede. Para reativar, mude para true.
+export const PRACA_GIL_ATIVA: boolean = false;
+
 export const getChurchUnitInfo = (unit?: string | null): ChurchUnitInfo => {
-  if (unit === 'praca_gil') return CHURCH_UNITS.praca_gil;
+  if (PRACA_GIL_ATIVA && unit === 'praca_gil') return CHURCH_UNITS.praca_gil;
   return CHURCH_UNITS.sede; // Contas antigas e padrão são Sede
 };
 
@@ -75,7 +78,7 @@ export const getQuizReleaseForUnit = (quiz: Quiz | null | undefined, unit?: stri
   if (!quiz) {
     return { is_visible: false, released_at: undefined, time_limit_minutes: undefined };
   }
-  const targetUnit = unit === 'praca_gil' ? 'praca_gil' : 'sede';
+  const targetUnit = PRACA_GIL_ATIVA && unit === 'praca_gil' ? 'praca_gil' : 'sede';
   
   if (quiz.unit_releases && quiz.unit_releases[targetUnit]) {
     return quiz.unit_releases[targetUnit]!;

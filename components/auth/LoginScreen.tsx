@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, Loader2, ShieldCheck, Sparkles, User, Lock, ArrowRight, UserPlus, LogIn, ExternalLink, Church, MapPin, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CHURCH_NAME, PASTOR_PRESIDENT, ChurchUnit, CHURCH_UNITS } from '../../constants';
+import { PRACA_GIL_ATIVA, CHURCH_NAME, PASTOR_PRESIDENT, ChurchUnit, CHURCH_UNITS } from '../../constants';
 import PrivacyPolicyModal from '../modals/PrivacyPolicyModal';
 
 interface LoginScreenProps {
@@ -14,7 +14,7 @@ export default function LoginScreen({ onLogin, loading }: LoginScreenProps) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [password, setPassword] = useState('');
-  const [churchUnit, setChurchUnit] = useState<ChurchUnit | null>(null);
+  const [churchUnit, setChurchUnit] = useState<ChurchUnit | null>(PRACA_GIL_ATIVA ? null : 'sede');
   const [errorMsg, setErrorMsg] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
@@ -141,6 +141,7 @@ export default function LoginScreen({ onLogin, loading }: LoginScreenProps) {
                     className="space-y-4 pt-1"
                   >
                     {/* Seletor de Igreja / Unidade ADMA (Obrigatório) */}
+                    {PRACA_GIL_ATIVA && (
                     <div className="space-y-2">
                         <label className="block text-[11px] font-bold font-montserrat uppercase tracking-wider text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
                             <Church className="w-3.5 h-3.5 text-[#C5A059]" />
@@ -201,6 +202,7 @@ export default function LoginScreen({ onLogin, loading }: LoginScreenProps) {
                             </button>
                         </div>
                     </div>
+                    )}
 
                     <div className="flex items-start gap-3 p-4 bg-gray-50 dark:bg-black/20 rounded-2xl border border-gray-100 dark:border-white/5">
                         <label className="relative flex items-center cursor-pointer">

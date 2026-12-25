@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ShieldCheck, RefreshCw, Loader2, Upload, Download, Server, HardDrive, Flag, CheckCircle, XCircle, MessageSquare, Languages, GraduationCap, Calendar, CloudUpload, Wand2, StopCircle, Trash2, AlertTriangle, Save, Lock, Unlock, KeyRound, Search, Cloud, Activity, Zap, Battery, UserX, Edit, Wifi, WifiOff, Brain, Eye, EyeOff, Wrench, LayoutGrid, Check, ClipboardList, UserCheck, Church } from 'lucide-react';
 import { generateContent } from '../../services/geminiService';
-import { BIBLE_BOOKS, generateChapterKey, generateVerseKey, TOTAL_CHAPTERS, isSedeQuizTeacherEmail } from '../../constants';
+import { PRACA_GIL_ATIVA, BIBLE_BOOKS, generateChapterKey, generateVerseKey, TOTAL_CHAPTERS, isSedeQuizTeacherEmail } from '../../constants';
 import { db, bibleStorage } from '../../services/database';
 import { Type as GenType } from "@google/genai";
 import { ContentReport, AppConfig, UserProgress, Quiz } from '../../types';
@@ -1820,7 +1820,7 @@ export default function AdminPanel({ onBack, onShowToast }: { onBack: () => void
                                             <button onClick={() => handleToggleVisibility(generatedQuiz, false)} className="text-xs bg-red-500 text-white px-3 py-1 rounded flex items-center gap-1 hover:bg-red-600"><EyeOff className="w-3 h-3"/> Ocultar</button>
                                         ) : (
                                             <button onClick={() => {
-                                                const unitChoice = prompt("Liberar quiz para qual congregação?\n1. Todas as Unidades\n2. Apenas Sede (Vilar dos Teles)\n3. Apenas Praça Gil\n\nDigite 1, 2 ou 3:", "1");
+                                                const unitChoice = !PRACA_GIL_ATIVA ? '2' : prompt("Liberar quiz para qual congregação?\n1. Todas as Unidades\n2. Apenas Sede (Vilar dos Teles)\n3. Apenas Praça Gil\n\nDigite 1, 2 ou 3:", "1");
                                                 if (!unitChoice) return;
                                                 const targetUnit = unitChoice === '2' ? 'sede' : unitChoice === '3' ? 'praca_gil' : 'both';
                                                 const time = prompt("Tempo limite em minutos (0 para sem limite / modo livre):", "0");
@@ -1851,9 +1851,11 @@ export default function AdminPanel({ onBack, onShowToast }: { onBack: () => void
                     <button onClick={handleFixLegacyQuizzes} disabled={isProcessing} className="text-xs text-blue-500 hover:text-blue-700 border border-blue-200 p-2.5 rounded-xl flex items-center justify-center gap-2 hover:bg-blue-50 dark:hover:bg-blue-950/20">
                         <Wrench className={`w-4 h-4 ${isProcessing ? 'animate-spin' : ''}`}/> Reparar Quizzes Sem Data
                     </button>
+                    {PRACA_GIL_ATIVA && (
                     <button onClick={handleReleaseAllQuizzesForPracaGil} disabled={isProcessing} className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 border border-emerald-300 dark:border-emerald-700 p-2.5 rounded-xl flex items-center justify-center gap-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 font-bold shadow-sm">
                         <Church className={`w-4 h-4 ${isProcessing ? 'animate-spin' : ''}`}/> Liberar Quizzes Existentes para Praça Gil
                     </button>
+                    )}
                 </div>
             </div>
         </div>

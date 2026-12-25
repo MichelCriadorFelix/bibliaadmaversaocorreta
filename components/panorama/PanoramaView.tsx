@@ -37,7 +37,7 @@ import {
   Brain, FolderOpen, List, File, ArrowLeft, Star, ArrowUp, ArrowDown,
   Folder, FolderPlus, Unlock, Wand2, Video, Church
 } from 'lucide-react';
-import { BIBLE_BOOKS, generateChapterKey, canUserReleaseSedeQuiz } from '../../constants';
+import { PRACA_GIL_ATIVA, BIBLE_BOOKS, generateChapterKey, canUserReleaseSedeQuiz } from '../../constants';
 import { UserProgress, ThematicTheme, ThematicLesson, BibleBook } from '../../types';
 import { db } from '../../services/database';
 import { lerAula, useAulaEbd } from './aulaEbd';
@@ -825,7 +825,7 @@ body.perf-mode .trocar-livro{animation:none}@media (prefers-reduced-motion:reduc
                                             <div className="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-[#C5A059]/40 flex flex-col gap-3">
                                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C5A059]/20 pb-2">
                                                     <span className="font-cinzel font-bold text-xs text-[#8B0000] dark:text-[#C5A059] flex items-center gap-1.5">
-                                                        <ShieldCheck className="w-4 h-4" /> {canReleaseSedeOnly ? 'Controle de Liberação — ADMA Sede' : 'Controle de Liberação por Congregação'}
+                                                        <ShieldCheck className="w-4 h-4" /> {canReleaseSedeOnly ? 'Controle de Liberação — ADMA Sede' : (PRACA_GIL_ATIVA ? 'Controle de Liberação por Congregação' : 'Controle de Liberação')}
                                                     </span>
                                                     <div className="flex items-center gap-2 text-xs">
                                                         <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
@@ -833,7 +833,7 @@ body.perf-mode .trocar-livro{animation:none}@media (prefers-reduced-motion:reduc
                                                         }`}>
                                                             Sede: {isReleasedForSede ? 'Liberado' : 'Aguardando'}
                                                         </span>
-                                                        {isAdmin && (
+                                                        {isAdmin && PRACA_GIL_ATIVA && (
                                                             <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
                                                                 isReleasedForPracaGil ? 'bg-green-600/20 text-green-700 dark:text-green-400 border border-green-500/30' : 'bg-yellow-500/20 text-yellow-700 dark:text-yellow-400 border border-yellow-500/30'
                                                             }`}>
@@ -848,10 +848,11 @@ body.perf-mode .trocar-livro{animation:none}@media (prefers-reduced-motion:reduc
                                                         onClick={() => handleReleaseQuiz('sede')}
                                                         className="flex-1 min-w-[140px] py-2.5 px-3 bg-blue-600 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 hover:bg-blue-700 transition-all shadow-sm"
                                                     >
-                                                        <Unlock className="w-3.5 h-3.5" /> Liberar para Sede
+                                                        <Unlock className="w-3.5 h-3.5" /> {PRACA_GIL_ATIVA ? 'Liberar para Sede' : 'Liberar Quiz'}
                                                     </button>
                                                     {isAdmin && (
                                                         <>
+                                                            {PRACA_GIL_ATIVA && (<>
                                                             <button
                                                                 onClick={() => handleReleaseQuiz('praca_gil')}
                                                                 className="flex-1 min-w-[140px] py-2.5 px-3 bg-emerald-600 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 hover:bg-emerald-700 transition-all shadow-sm"
@@ -864,6 +865,7 @@ body.perf-mode .trocar-livro{animation:none}@media (prefers-reduced-motion:reduc
                                                             >
                                                                 <Globe className="w-3.5 h-3.5" /> Liberar para Ambas
                                                             </button>
+                                                            </>)}
                                                             <button
                                                                 onClick={async () => {
                                                                     const confirm = window.confirm("Deseja re-gerar este quiz? Isso irá apagar o quiz atual e gerar um novo baseado no Panorama.");
