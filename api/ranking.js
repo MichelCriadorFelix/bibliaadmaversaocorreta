@@ -8,7 +8,7 @@ const FIELDS = [
   'quiz_points', 'duel_points', 'duel_wins',
   'updated_at', 'created_at',
   'chapters_read', 'ebd_read', 'thematic_read', 'quizzes_taken',
-  'ebd_attendance', 'active_plans',
+  'ebd_attendance', 'active_plans', 'avatar',
 ];
 const TEXT_FIELDS = new Set(['user_email', 'user_name', 'church_unit', 'role', 'updated_at', 'created_at']);
 

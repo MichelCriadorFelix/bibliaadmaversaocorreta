@@ -1,12 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
+
+const AvatarCreator = React.lazy(() => import('../avatar/AvatarCreator'));
 import { ChevronLeft, ChevronRight, Trophy, Crown, User, Loader2, BookOpen, GraduationCap, X, Flame, Star, Shield, RefreshCw, Brain, Swords, Users, Radio, MapPin } from 'lucide-react';
 import { db } from '../../services/database';
 import { challengeService } from '../../services/challengeService';
 import { presenceService } from '../../services/presenceService';
+import { AvatarImg } from '../avatar/AvatarImg';
 import ArenaLobbyModal from '../modals/ArenaLobbyModal';
 import { ChurchUnit, CHURCH_UNITS } from '../../constants';
 
-export default function RankingView({ onBack, userProgress, onStartDuel, onShowToast }: any) {
+export default function RankingView({ onBack, userProgress, onStartDuel, onShowToast, onProgressUpdate }: any) {
+  const [showAvatar, setShowAvatar] = useState(false);
+  const [meuAvatar, setMeuAvatar] = useState<any>(userProgress?.avatar);
+  useEffect(() => { if (userProgress?.avatar) setMeuAvatar(userProgress.avatar); }, [userProgress?.avatar]);
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'chapters' | 'ebd' | 'quiz' | 'duels'>('chapters');
@@ -143,6 +149,8 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                     ]);
                     merged.quizzes_taken = Array.from(takenSet);
                     
+                    merged.avatar = u.avatar || existing.avatar;
+
                     // Keep the most recent name
                     const dateExisting = new Date(existing.updated_at || existing.created_at || 0).getTime();
                     const dateNew = new Date(u.updated_at || u.created_at || 0).getTime();
@@ -211,6 +219,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                 ]);
                 merged.quizzes_taken = Array.from(takenSet);
                 
+                merged.avatar = userProgress.avatar || existing.avatar;
                 usersMap.set(myEmail, merged);
             }
         }
@@ -307,6 +316,19 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
       : `${u.duel_wins || 0} vitórias · ${u.duel_points || 0} XP`;
   const online = (u: any) => u.user_email && onlineEmails.has(u.user_email.toLowerCase().trim());
   const souEu = (u: any) => userProgress?.user_email === u.user_email;
+  const avatarDe = (u: any) => souEu(u) ? (meuAvatar || u.avatar) : u.avatar;
+  const salvarAvatar = async (config: any) => {
+      if (!userProgress?.id) return;
+      try {
+          await db.entities.ReadingProgress.update(userProgress.id, { avatar: config });
+          setMeuAvatar(config);
+          onProgressUpdate?.({ ...userProgress, avatar: config });
+          setShowAvatar(false);
+          onShowToast?.('Avatar salvo!', 'success');
+      } catch (e) {
+          onShowToast?.('Não foi possível salvar o avatar. Verifique a conexão.', 'error');
+      }
+  };
   const ouro = { background: 'linear-gradient(135deg,#EBD49A,#C29B52)', color: '#2A1204' };
   const inicial = (u: any) => formatUserName(u.user_name).charAt(0);
 
@@ -328,7 +350,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                     <div className="h-24" style={{ background: 'linear-gradient(135deg,#3A1650,#6A2A7A)' }} />
                     <button onClick={() => setSelectedUser(null)} aria-label="Fechar" className="absolute top-2 right-2 w-11 h-11 rounded-full bg-black/50 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
                     <div className="px-4 pb-4 -mt-10 flex flex-col items-center">
-                        <span className="w-20 h-20 rounded-full border-[3px] border-[#EBD49A] flex items-center justify-center font-cinzel font-extrabold text-3xl text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>{inicial(selectedUser)}</span>
+                        <span className="relative w-20 h-20 rounded-full border-[3px] border-[#EBD49A] flex items-center justify-center font-cinzel font-extrabold text-3xl text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>{inicial(selectedUser)}<AvatarImg config={avatarDe(selectedUser)} /></span>
                         <h2 className="mt-2 font-cinzel font-extrabold text-xl text-center text-gray-900 dark:text-white">{formatUserName(selectedUser.user_name)}</h2>
                         <span className="mt-1.5 text-xs font-bold px-3 py-1 rounded-full border border-[#D9B66C]/60 text-[#8B6A1F] dark:text-[#EBD49A]">{selectedUser.church_unit === 'praca_gil' ? 'ADMA Praça Gil' : 'ADMA Sede (Vilar dos Teles)'}</span>
                         <div className="grid grid-cols-3 gap-2 w-full mt-3">
@@ -380,6 +402,12 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
             </div>
         )}
 
+        {showAvatar && (
+            <Suspense fallback={<div className="fixed inset-0 z-[60] bg-[#121111] flex items-center justify-center"><Loader2 className="w-10 h-10 animate-spin text-[#D9B66C]" /></div>}>
+                <AvatarCreator atual={meuAvatar} nome={formatUserName(userProgress?.user_name)} onClose={() => setShowAvatar(false)} onSave={salvarAvatar} />
+            </Suspense>
+        )}
+
         <ArenaLobbyModal
             isOpen={showArenaLobby}
             onClose={() => setShowArenaLobby(false)}
@@ -412,6 +440,14 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                 </div>
                 <button onClick={() => setShowArenaLobby(true)} className="h-11 px-5 shrink-0 rounded-full font-bold text-[13px] active:scale-95" style={ouro}>Entrar</button>
             </div>
+
+            {userProgress?.id && (
+                <button onClick={() => setShowAvatar(true)} className="w-full min-h-[56px] rounded-[20px] px-3 flex items-center gap-3 text-left bg-white dark:bg-[#1F1C1B] border border-[#C5A059]/50 active:scale-[0.98] transition-transform">
+                    <span className="relative w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}><User className="w-5 h-5" /><AvatarImg config={meuAvatar} /></span>
+                    <span className="flex-1 font-bold text-sm text-gray-900 dark:text-white">{meuAvatar ? 'Meu avatar' : 'Criar meu avatar bíblico'}</span>
+                    <ChevronRight className="w-5 h-5 text-[#C5A059]" />
+                </button>
+            )}
 
             <div className="flex gap-1.5">
                 {([['sede', 'Sede'], ['praca_gil', 'Praça Gil'], ['all', 'Geral']] as const).map(([id, nome]) => (
@@ -453,6 +489,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                                         {pos === 0 && <Crown className="w-6 h-6 text-[#D9B66C]" />}
                                         <span className="relative rounded-full border-[3px] flex items-center justify-center font-cinzel font-extrabold text-2xl text-white" style={{ width: m.av, height: m.av, borderColor: m.borda, background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>
                                             {inicial(u)}
+                                            <AvatarImg config={avatarDe(u)} />
                                             {online(u) && <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-green-500 border-2 border-white dark:border-black" />}
                                         </span>
                                         <strong className="mt-1 w-full truncate text-xs text-gray-900 dark:text-white">{formatUserName(u.user_name)}</strong>
@@ -472,6 +509,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                                     <strong className="w-7 shrink-0 text-center font-cinzel text-base text-[#8B6A1F] dark:text-[#D9B66C]">{lugar}</strong>
                                     <span className="relative w-11 h-11 shrink-0 rounded-full flex items-center justify-center font-cinzel font-extrabold text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>
                                         {inicial(u)}
+                                        <AvatarImg config={avatarDe(u)} />
                                         {online(u) && <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2 border-white dark:border-black" />}
                                     </span>
                                     <span className="flex-1 min-w-0">

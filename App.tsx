@@ -666,6 +666,7 @@ export default function App() {
                 userProgress={userProgress} 
                 onStartDuel={(invite: any) => setActiveDuelInvite(invite)}
                 onShowToast={showToast}
+                onProgressUpdate={setUserProgress}
             />;
         case 'messages':
             return <MessagesView onBack={() => handleNavigate('dashboard')} isAdmin={isAdmin} user={user} userProgress={userProgress} />;
