@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { paragrafos } from '../../utils/paragrafos';
 import { X, BookOpen, Languages, Loader2, RefreshCw, AlertTriangle, Send, Lock, Save, Sparkles, Volume2, Pause, Play, FastForward, MessageCircle, User, Bot, Battery, Edit, Command, FileText, ShieldCheck, StopCircle, Highlighter } from 'lucide-react';
 import { db } from '../../services/database';
 import { generateContent } from '../../services/geminiService';
@@ -475,7 +476,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                   return (
                       <p 
                         key={idx} 
-                        className={`font-cormorant text-lg leading-relaxed ${isList ? 'pl-4 border-l-2 border-[#C5A059]/30 ml-1' : ''}`}
+                        className={`font-cormorant text-lg leading-relaxed ${isList ? 'pl-4 border-l-2 border-[#C5A059]/30 ml-1' : 'texto-justo'}`}
                       >
                           {parts.map((part, j) => {
                               if (part.startsWith('**') && part.endsWith('**')) {
@@ -686,13 +687,13 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
   const memoizedCommentary = useMemo(() => {
       if (!commentary) return null;
       const text = commentary.commentary_text;
-      const paragraphs = text.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+      const paragraphs = text.split(/\n\s*\n/).filter(p => p.trim().length > 0).flatMap(paragrafos);
       return (
-        <div className="space-y-6">
+        <div className="space-y-3">
             {paragraphs.map((para, i) => {
                 const parts = para.split(/(\*\*.*?\*\*|\*.*?\*)/g);
                 return (
-                    <p key={i} className="font-cormorant text-[21px] leading-[1.65] text-[#1a0f0f] dark:text-[#F1EBDD]">
+                    <p key={i} className="texto-justo font-cormorant text-[21px] leading-[1.65] text-[#1a0f0f] dark:text-[#F1EBDD]">
                         {parts.map((part, j) => {
                             if (part.startsWith('**') && part.endsWith('**')) {
                                 return <strong key={j} className="text-[#8B0000] dark:text-[#ff6b6b] font-bold">{part.slice(2, -2)}</strong>;
@@ -910,7 +911,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                                                         {/* LÉXICO BÁSICO */}
                                                         <div>
                                                             <p className="text-[10px] font-bold text-gray-600 dark:text-gray-400 uppercase font-montserrat mb-1">1. Significados Gerais (Léxico)</p>
-                                                            <p className="font-cormorant text-gray-900 dark:text-gray-300 leading-relaxed">{word.polysemy}</p>
+                                                            <p className="texto-justo font-cormorant text-gray-900 dark:text-gray-300 leading-relaxed">{word.polysemy}</p>
                                                         </div>
 
                                                         {/* EXEGESE CONTEXTUAL (ANÁLISE TEOLÓGICA) */}
@@ -920,14 +921,14 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                                                             {word.contextual_meaning && (
                                                                 <div className="mb-2">
                                                                     <span className="font-bold text-xs text-gray-700 dark:text-gray-200">Resolução de Polissemia:</span>
-                                                                    <p className="font-cormorant text-gray-900 dark:text-gray-300 leading-relaxed">{word.contextual_meaning}</p>
+                                                                    <p className="texto-justo font-cormorant text-gray-900 dark:text-gray-300 leading-relaxed">{word.contextual_meaning}</p>
                                                                 </div>
                                                             )}
                                                             
                                                             {word.exegetical_note && (
                                                                 <div>
                                                                     <span className="font-bold text-xs text-gray-700 dark:text-gray-200">Por que esta palavra?</span>
-                                                                    <p className="font-cormorant text-gray-900 dark:text-gray-300 italic">{word.exegetical_note}</p>
+                                                                    <p className="texto-justo font-cormorant text-gray-900 dark:text-gray-300 italic">{word.exegetical_note}</p>
                                                                 </div>
                                                             )}
                                                         </div>

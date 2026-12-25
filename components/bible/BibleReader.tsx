@@ -221,7 +221,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                     key={idx}
                     id={`verse-${idx}`}
                     onClick={() => setSelectedVerse(v)}
-                    className={`cursor-pointer rounded-xl px-2.5 py-1.5 transition-colors ${
+                    className={`texto-justo cursor-pointer rounded-xl px-2.5 py-1.5 transition-colors ${
                         isReading ? 'bg-[#F6EBCB] dark:bg-[#241B14] shadow-[inset_3px_0_0_#D9B66C]' : ''
                     } ${isSelected ? 'bg-[#C5A059]/30' : ''}`}
                 >

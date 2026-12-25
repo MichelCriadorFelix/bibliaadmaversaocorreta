@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import html2canvas from 'html2canvas';
+import { paragrafos } from '../../utils/paragrafos';
 import { cenaDoDevocional, arteDaCena, CENAS } from './cenas';
 import { generateContent } from '../../services/geminiService';
 import { db } from '../../services/database';
@@ -755,16 +756,16 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                         </div>
 
                         <div 
-                          className="font-cormorant leading-relaxed text-gray-800 dark:text-[#F1EBDD] space-y-4"
+                          className="font-cormorant leading-relaxed text-gray-800 dark:text-[#F1EBDD] space-y-3"
                           style={{ fontSize: `${fontSize}px` }}
                         >
                             {devotional.body.split('\n').filter(p => p.trim().length > 0).map((p, idx) => (
                                 <p 
                                   key={idx} 
                                   id={`dev-body-${idx}`} 
-                                  className={`transition-all duration-500 px-2 -mx-2 py-2 rounded-2xl ${idx === 0 ? 'first-letter:text-6xl first-letter:font-cinzel first-letter:text-primary-deep dark:first-letter:text-secondary first-letter:mr-4 first-letter:float-left first-letter:leading-none' : ''} ${isPlaying && audioChunks[currentChunkIndex]?.blockId === `dev-body-${idx}` ? 'bg-[#C5A059]/20 text-black dark:text-white font-bold border-l-4 border-secondary shadow-lg scale-[1.02] z-20' : 'opacity-100'}`}
+                                  className={`transition-all duration-500 px-2 -mx-2 py-2 rounded-2xl ${isPlaying && audioChunks[currentChunkIndex]?.blockId === `dev-body-${idx}` ? 'bg-[#C5A059]/20 text-black dark:text-white font-bold border-l-4 border-secondary shadow-lg scale-[1.02] z-20' : 'opacity-100'}`}
                                 >
-                                    {cleanTextDisplay(p)}
+                                    {paragrafos(cleanTextDisplay(p)).map((t, k) => <span key={k} className="texto-justo block mb-3 last:mb-0">{t}</span>)}
                                 </p>
                             ))}
                         </div>
@@ -775,7 +776,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                           <Flame className="w-4 h-4 text-secondary" />
                           <h3 className="font-cinzel font-black text-sm text-primary-deep dark:text-white tracking-widest uppercase">Oração</h3>
                         </div>
-                        <p className={`font-cormorant italic leading-relaxed text-gray-700 dark:text-gray-300 transition-all duration-500 ${isPlaying && audioChunks[currentChunkIndex]?.blockId === 'dev-prayer' ? 'bg-[#C5A059]/20 text-black dark:text-white font-bold p-4 -mx-4 rounded-xl scale-[1.01] origin-left border-l-4 border-secondary' : 'opacity-80'}`}>
+                        <p className={`texto-justo font-cormorant italic leading-relaxed text-gray-700 dark:text-gray-300 transition-all duration-500 ${isPlaying && audioChunks[currentChunkIndex]?.blockId === 'dev-prayer' ? 'bg-[#C5A059]/20 text-black dark:text-white font-bold p-4 -mx-4 rounded-xl scale-[1.01] origin-left border-l-4 border-secondary' : 'opacity-80'}`}>
                             "{cleanTextDisplay(devotional.prayer)}"
                         </p>
                     </div>
