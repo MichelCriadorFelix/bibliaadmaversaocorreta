@@ -214,7 +214,6 @@ const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () =
     const [escondido, setEscondido] = useState(false);
     const [digitado, setDigitado] = useState('');
     const [nota, setNota] = useState<number | null>(null);
-    const [tentativas, setTentativas] = useState(0);
     // escolha
     const [marcada, setMarcada] = useState<number | null>(null);
     const [texto, setTexto] = useState(resposta);
@@ -223,7 +222,7 @@ const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () =
     useEffect(() => { window.scrollTo(0, 0); }, [passo, fim]);
 
     const decorou = nota !== null && nota >= 80;
-    const podeSeguir = admin || [true, true, decorou || tentativas >= 3 || !!decorar.erro, marcada === d.certa, texto.trim().length >= 3, true][passo];
+    const podeSeguir = admin || [true, true, decorou || !!decorar.erro, marcada === d.certa, texto.trim().length >= 3, true][passo];
     const avancar = () => {
         if (passo === 4) salvar(texto.trim());
         if (passo < PASSOS.length - 1) return setPasso(passo + 1);
@@ -233,7 +232,7 @@ const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () =
     const conferirVerso = () => {
         const certo = (decorar.versos || []).map(v => v.texto).join(' ');
         setNota(conferir(certo, digitado));
-        setTentativas(t => t + 1);
+
     };
 
     if (fim) return (
@@ -307,8 +306,8 @@ const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () =
                             <textarea id="disc-verso" rows={6} value={digitado} onChange={e => { setDigitado(e.target.value); setNota(null); }} autoCorrect="off" spellCheck={false} className="w-full rounded-2xl border-2 border-[#C29B52]/60 bg-white dark:bg-[#120d0a] p-3 font-cormorant text-xl mb-3" />
                             {nota !== null && (
                                 <p role="status" className={`rounded-2xl p-3 mb-3 font-montserrat text-sm font-bold ${decorou ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200' : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'}`}>
-                                    {decorou ? `Muito bem! Você acertou ${nota}%.` : `Você acertou ${nota}%. Olhe de novo e tente outra vez.`}
-                                    {!decorou && tentativas >= 3 && ' Se quiser, pode seguir e rever depois.'}
+                                    {decorou ? `Muito bem! Você acertou ${nota}%.` : `Você acertou ${nota}%. Para passar precisa de 80% ou mais. Olhe de novo e tente outra vez.`}
+                                    {!decorou && admin && ' (Como administrador, o senhor pode seguir.)'}
                                 </p>
                             )}
                             <button type="button" disabled={!digitado.trim()} onClick={conferirVerso} className={botaoOuro}><Check className="w-5 h-5" /> Conferir</button>
