@@ -921,7 +921,7 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
               </span>
               <h1
                 id={`read-block-${idx}`}
-                className="font-cinzel font-black text-4xl md:text-6xl text-[#8B0000] dark:text-[#ff6b6b] uppercase tracking-widest leading-tight drop-shadow-xl outline-none"
+                className="font-cinzel font-extrabold text-2xl md:text-4xl text-[#7F170F] dark:text-[#EBD49A] uppercase tracking-wide leading-snug outline-none"
               >
                 {renderLineWithHighlights(idx, parseInline(cleanTitle))}
               </h1>
@@ -939,11 +939,11 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
           return (
             <div
               key={idx}
-              className={`mb-14 text-center border-b-8 border-[#8B0000] pb-8 pt-4 bg-gradient-to-b from-transparent to-[#8B0000]/5 rounded-b-[3rem] ${activeClass}`}
+              className={`mb-6 text-center pb-4 border-b-2 border-[#D9B66C]/60 ${activeClass}`}
             >
               <h1
                 id={`read-block-${idx}`}
-                className="font-cinzel font-black text-4xl md:text-6xl text-[#8B0000] dark:text-[#ff6b6b] uppercase tracking-widest leading-tight drop-shadow-xl outline-none"
+                className="font-cinzel font-extrabold text-2xl md:text-4xl text-[#7F170F] dark:text-[#EBD49A] uppercase tracking-wide leading-snug outline-none"
               >
                 {renderLineWithHighlights(idx, parseInline(cleanTitle))}
               </h1>

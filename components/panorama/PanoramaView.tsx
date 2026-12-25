@@ -1,3 +1,5 @@
+import { TileArt } from './TileArt';
+import { PremiumNavigator } from '../bible/PremiumNavigator';
 import React, { useEffect, useRef } from 'react';
 import { 
   ChevronLeft, ChevronDown, GraduationCap, Lock, BookOpen, ChevronRight, Volume2, 
@@ -195,6 +197,7 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
     const [scrolled, setScrolled] = React.useState(false);
     const [isMobile, setIsMobile] = React.useState(false);
     const [showSettings, setShowSettings] = React.useState(false);
+    const [showSelector, setShowSelector] = React.useState(false);
 
     const {
         book, setBook,
@@ -574,125 +577,79 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
 
     return (
         <div className="min-h-screen bg-[#FDFBF7] dark:bg-dark-bg transition-colors duration-500 pb-32">
-            {/* Header Fixo */}
-            <header className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 pt-[calc(env(safe-area-inset-top)+1rem)] ${scrolled ? 'bg-white/90 dark:bg-dark-bg/90 backdrop-blur-xl shadow-2xl pb-3' : 'bg-transparent pb-6'}`}>
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 flex justify-between items-center">
-                    <button onClick={handleHeaderBack} className="group flex items-center gap-3 px-5 py-3 bg-white dark:bg-dark-card rounded-2xl shadow-lg hover:shadow-xl transition-all active:scale-95 border border-gray-100 dark:border-gray-800">
-                        <ChevronLeft className="w-5 h-5 text-[#8B0000] group-hover:-translate-x-1 transition-transform" />
-                        <span className="font-cinzel font-black text-[10px] uppercase tracking-widest text-gray-600 dark:text-gray-300 hidden sm:inline">Voltar</span>
-                    </button>
-
-                    <div className="flex flex-col items-center">
-                        <h1 className="font-cinzel font-black text-xl md:text-3xl text-[#8B0000] dark:text-[#ff6b6b] tracking-[0.2em] uppercase drop-shadow-sm">Panorama</h1>
-                        <div className="h-1 w-12 bg-[#C5A059] rounded-full mt-1"></div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <button onClick={() => setShowSettings(!showSettings)} className="p-3 bg-white dark:bg-dark-card rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800 text-gray-500 hover:text-[#8B0000] transition-all">
-                            <Settings className="w-5 h-5" />
-                        </button>
-                    </div>
+            <header className="sticky top-0 z-30 rounded-b-3xl text-white pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 px-2 shadow-lg" style={{ background: 'linear-gradient(180deg,#7F170F,#4A0C07)' }}>
+                <div className="max-w-3xl mx-auto flex items-center gap-1">
+                    <button onClick={handleHeaderBack} aria-label="Voltar" className="w-11 h-11 flex items-center justify-center rounded-full active:scale-90"><ChevronLeft /></button>
+                    <h1 className="flex-1 font-cinzel font-extrabold text-xl text-[#EBD49A]">Panorama</h1>
+                    <button onClick={() => setShowSettings(true)} aria-label="Configurações" className="w-11 h-11 flex items-center justify-center rounded-full active:scale-90"><Settings className="w-6 h-6" /></button>
                 </div>
             </header>
 
-            {/* Configurações Flutuantes */}
-            <AnimatePresence>
-                {showSettings && (
-                    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} className="fixed bottom-32 right-6 z-50 w-80 bg-white dark:bg-dark-card rounded-[2.5rem] shadow-2xl border-4 border-[#C5A059]/30 p-8">
-                        <div className="flex justify-between items-center mb-8">
-                            <h3 className="font-cinzel font-black text-[#8B0000] uppercase tracking-widest text-sm">Configurações</h3>
-                            <button onClick={() => setShowSettings(false)} className="p-2 hover:bg-gray-100 dark:hover:bg-black/20 rounded-full"><X className="w-4 h-4" /></button>
+            {showSettings && (
+                <div className="fixed inset-0 z-50 flex items-end justify-center">
+                    <div className="absolute inset-0 bg-black/50" onClick={() => setShowSettings(false)} />
+                    <div role="dialog" aria-label="Configurações" className="relative w-full max-w-xl max-h-[80vh] overflow-y-auto rounded-t-[28px] border-t-2 border-[#D9B66C] bg-white dark:bg-[#161414] p-4 pb-safe-area space-y-4">
+                        <div className="flex items-center justify-between">
+                            <strong className="font-cinzel text-xl text-[#7F170F] dark:text-[#EBD49A]">Configurações</strong>
+                            <button onClick={() => setShowSettings(false)} aria-label="Fechar" className="w-11 h-11 rounded-full flex items-center justify-center bg-gray-100 dark:bg-[#1F1C1B] dark:text-white"><X className="w-5 h-5" /></button>
                         </div>
-                        
-                        <div className="space-y-8">
-                            <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-4">Tamanho da Fonte</label>
-                                <div className="flex items-center gap-4">
-                                    <button onClick={() => setFontSize(Math.max(14, fontSize - 2))} className="w-10 h-10 bg-gray-100 dark:bg-black/20 rounded-xl flex items-center justify-center font-bold">-</button>
-                                    <span className="flex-1 text-center font-black text-xl">{fontSize}px</span>
-                                    <button onClick={() => setFontSize(Math.min(40, fontSize + 2))} className="w-10 h-10 bg-gray-100 dark:bg-black/20 rounded-xl flex items-center justify-center font-bold">+</button>
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-4">Voz do Narrador</label>
-                                <select value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)} className="w-full bg-gray-50 dark:bg-black/20 border-2 border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm outline-none">
-                                    <option value="">Padrão do Sistema (Instantâneo/Offline)</option>
-                                    <option value={NEURAL_TTS_VOICE_VALUE}>Voz Neural Gratuita (Português BR)</option>
-                                    {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-4">Velocidade</label>
-                                <div className="flex gap-2">
-                                    {[0.8, 1, 1.2, 1.5].map(rate => (
-                                        <button key={rate} onClick={() => setPlaybackRate(rate)} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${playbackRate === rate ? 'bg-[#8B0000] text-white' : 'bg-gray-100 dark:bg-black/20 text-gray-500'}`}>{rate}x</button>
-                                    ))}
-                                </div>
+                        <div className="flex items-center gap-3 dark:text-white">
+                            <span className="flex-1 font-bold text-sm">Tamanho da fonte</span>
+                            <button aria-label="Diminuir" onClick={() => setFontSize(Math.max(14, fontSize - 2))} className="w-12 h-12 rounded-full bg-gray-100 dark:bg-[#2B2726] text-xl font-bold">-</button>
+                            <span className="w-14 text-center font-black">{fontSize}px</span>
+                            <button aria-label="Aumentar" onClick={() => setFontSize(Math.min(40, fontSize + 2))} className="w-12 h-12 rounded-full bg-gray-100 dark:bg-[#2B2726] text-xl font-bold">+</button>
+                        </div>
+                        <label className="block font-bold text-sm dark:text-white">Voz do narrador
+                            <select value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)} className="mt-2 w-full bg-gray-50 dark:bg-[#1F1C1B] border border-gray-200 dark:border-[#33302F] rounded-[18px] px-4 py-3 text-sm font-normal">
+                                <option value="">Padrão do Sistema (Instantâneo/Offline)</option>
+                                <option value={NEURAL_TTS_VOICE_VALUE}>Voz Neural Gratuita (Português BR)</option>
+                                {voices.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
+                            </select>
+                        </label>
+                        <div className="dark:text-white">
+                            <span className="font-bold text-sm">Velocidade</span>
+                            <div className="flex gap-2 mt-2">
+                                {[0.8, 1, 1.2, 1.5].map(rate => (
+                                    <button key={rate} onClick={() => setPlaybackRate(rate)} className={`flex-1 h-11 rounded-2xl text-xs font-bold ${playbackRate === rate ? 'bg-[#7F170F] text-white' : 'bg-gray-100 dark:bg-[#2B2726]'}`}>{rate}x</button>
+                                ))}
                             </div>
                         </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                    </div>
+                </div>
+            )}
 
-            <main className="max-w-7xl mx-auto px-3 sm:px-6 pt-32">
-                {/* Seletor de Livro e Capítulo (Apenas se não for Temático) */}
+            <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 space-y-3">
                 {activeTab !== 'thematic' && (
-                    <div className="mb-12 flex flex-col md:flex-row gap-6">
-                        <div className="flex-1 bg-white dark:bg-dark-card rounded-[2rem] p-4 shadow-xl border border-gray-100 dark:border-gray-800 flex items-center gap-4">
-                            <div className="w-12 h-12 bg-[#8B0000]/10 rounded-2xl flex items-center justify-center">
-                                <Book className="w-6 h-6 text-[#8B0000]" />
-                            </div>
-                            <select value={book} onChange={(e) => onNavigate('panorama', { book: e.target.value, chapter: 1 })} className="flex-1 bg-white dark:bg-dark-card font-cinzel font-black text-lg md:text-xl text-gray-800 dark:text-white outline-none cursor-pointer">
-                                {BIBLE_BOOKS.map(b => <option key={b.name} value={b.name} className="bg-white dark:bg-dark-card text-gray-800 dark:text-white">{b.name}</option>)}
-                            </select>
-                        </div>
-
-                        <div className="flex-1 bg-white dark:bg-dark-card rounded-[2rem] p-4 shadow-xl border border-gray-100 dark:border-gray-800 flex items-center gap-4">
-                            <div className="w-12 h-12 bg-[#C5A059]/10 rounded-2xl flex items-center justify-center">
-                                <ListIcon className="w-6 h-6 text-[#C5A059]" />
-                            </div>
-                            <select value={chapter} onChange={(e) => onNavigate('panorama', { book, chapter: Number(e.target.value) })} className="flex-1 bg-white dark:bg-dark-card font-cinzel font-black text-lg md:text-xl text-gray-800 dark:text-white outline-none cursor-pointer">
-                                {chaptersList.map(c => <option key={c} value={c} className="bg-white dark:bg-dark-card text-gray-800 dark:text-white">Capítulo {c}</option>)}
-                            </select>
-                        </div>
-                    </div>
+                    <button onClick={() => setShowSelector(true)} className="w-full min-h-[52px] rounded-[18px] px-4 flex items-center gap-2 text-left bg-white dark:bg-[#1F1C1B] border border-[#C5A059]/50 active:scale-[0.98] transition-transform">
+                        <strong className="flex-1 font-cinzel font-extrabold text-lg text-gray-900 dark:text-white">{book} {chapter}</strong>
+                        <span className="text-xs font-bold text-[#8B6A1F] dark:text-[#D9B66C]">Trocar livro ▾</span>
+                    </button>
                 )}
 
-                {/* Botão de Transmissão Ao Vivo (Exclusivo Admin) */}
-                {isAdmin && activeTab !== 'thematic' && (
-                    <div className="mb-8 flex justify-end">
-                        <button
-                            onClick={() => onNavigate('live_classroom', { book, chapter })}
-                            className="bg-gradient-to-r from-[#8B0000] via-[#500000] to-[#1a0f0f] border border-[#C5A059]/40 hover:border-[#C5A059] text-white px-6 py-3.5 rounded-2xl font-cinzel font-bold text-xs flex items-center gap-3 shadow-lg hover:shadow-xl hover:scale-102 transition-all active:scale-95 group"
-                        >
-                            <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse"></span>
-                            <Video className="w-4 h-4 text-[#C5A059] group-hover:text-white transition-colors" />
-                            <span>Abrir na Sala de Aula Ao Vivo</span>
-                            <span className="bg-[#C5A059] text-black font-black text-[9px] px-1.5 py-0.5 rounded font-mono uppercase">BETA</span>
-                        </button>
-                    </div>
-                )}
-
-                {/* Tabs de Navegação */}
-                <div className="mb-12 flex bg-white dark:bg-dark-card p-2 rounded-[2.5rem] shadow-xl border border-gray-100 dark:border-gray-800 overflow-x-auto no-scrollbar">
+                <nav className="grid grid-cols-2 gap-2">
                     {[
-                        { id: 'student', label: 'EBD PANORAMA', icon: GraduationCap },
-                        ...(isAdmin ? [{ id: 'teacher', label: 'Guia do Mestre', icon: ShieldCheck }] : []),
-                        { id: 'quiz', label: 'QUIZ', icon: ClipboardCheck },
-                        { id: 'thematic', label: 'ESTUDOS TEMÁTICOS', icon: Stars }
-                    ].map(tab => (
-                        <button 
-                            key={tab.id} 
-                            onClick={() => setActiveTab(tab.id as any)}
-                            className={`flex items-center gap-3 px-8 py-4 rounded-[2rem] font-cinzel font-black text-[10px] md:text-xs uppercase tracking-widest transition-all whitespace-nowrap ${activeTab === tab.id ? 'bg-[#8B0000] text-white shadow-lg scale-105' : 'text-gray-400 hover:text-[#8B0000]'}`}
-                        >
-                            <tab.icon className="w-4 h-4" />
-                            {tab.label}
+                        { id: 'student', label: 'EBD Panorama' },
+                        ...(isAdmin ? [{ id: 'teacher', label: 'Guia do Mestre' }] : []),
+                        { id: 'quiz', label: 'Quiz' },
+                        { id: 'thematic', label: 'Estudos Temáticos' }
+                    ].map((tab, i, all) => (
+                        <button key={tab.id} onClick={() => setActiveTab(tab.id as any)} aria-pressed={activeTab === tab.id}
+                            className={`relative h-[84px] rounded-[18px] overflow-hidden text-left active:scale-[0.97] transition-transform ${all.length % 2 && i === all.length - 1 ? 'col-span-2' : ''} ${activeTab === tab.id ? 'ring-[3px] ring-inset ring-[#F1D48A]' : ''}`}>
+                            <TileArt id={tab.id} />
+                            <span className="absolute left-3 right-2 bottom-2 font-cinzel font-extrabold text-[13px] text-white" style={{ textShadow: '0 1px 4px #000' }}>{tab.label}</span>
                         </button>
                     ))}
-                </div>
+                </nav>
+
+                {isAdmin && activeTab !== 'thematic' && (
+                    <button onClick={() => onNavigate('live_classroom', { book, chapter })} className="w-full h-12 rounded-2xl border border-[#9C4A41] text-white font-bold text-[13px] flex items-center justify-center gap-2.5 active:scale-[0.98]" style={{ background: 'linear-gradient(90deg,#7F170F,#2A0805)' }}>
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#FF5A4F]" /> Sala de Aula Ao Vivo
+                        <span className="bg-[#D9B66C] text-[#2A1204] text-[10px] px-1.5 py-0.5 rounded-md">BETA</span>
+                    </button>
+                )}
+
+                <div className="contents"><PremiumNavigator isOpen={showSelector} onClose={() => setShowSelector(false)} currentBook={book} userProgress={userProgress}
+                    onSelect={(b: string, c: number) => onNavigate('panorama', { book: b, chapter: c })} /></div>
 
                 {/* Painel Admin */}
                 {(activeTab !== 'thematic' && activeTab !== 'quiz' || (activeTab === 'thematic' && thematicViewMode === 'lesson_content')) && (
@@ -770,7 +727,7 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                             userProgress={userProgress}
                         />
                     ) : activeTab === 'quiz' ? (
-                        <div className="bg-white dark:bg-dark-card rounded-3xl md:rounded-[3rem] p-4 sm:p-8 md:p-16 shadow-2xl border border-gray-100 dark:border-gray-800 min-h-[400px]">
+                        <div className="bg-white dark:bg-[#1F1C1B] rounded-[18px] p-4 sm:p-8 border border-gray-100 dark:border-[#33302F] min-h-[400px]">
                             {quizLoading ? (
                                 <div className="flex flex-col items-center justify-center h-64">
                                     <Loader2 className="w-12 h-12 text-[#C5A059] animate-spin mb-4" />
@@ -955,7 +912,7 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                             )}
                         </div>
                     ) : (
-                        <div className="bg-white dark:bg-dark-card rounded-3xl md:rounded-[3rem] p-4 sm:p-8 md:p-16 shadow-2xl border border-gray-100 dark:border-gray-800 min-h-[600px] relative">
+                        <div className="bg-white dark:bg-[#1F1C1B] rounded-[18px] p-4 sm:p-8 border border-gray-100 dark:border-[#33302F] min-h-[600px] relative">
                             {!hasAccess ? (
                                 <div className="flex flex-col items-center justify-center h-full text-center py-32">
                                     <Lock className="w-24 h-24 text-[#8B0000] mb-8 opacity-20" />
@@ -964,12 +921,12 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                                 </div>
                             ) : (
                                 <>
-                                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+                                    <div className="flex justify-between items-center gap-3 mb-4">
                                         <div className="flex items-center gap-2">
                                             {activeTab === 'teacher' && (
-                                                <div className="bg-[#8B0000]/10 border border-[#8B0000]/20 px-4 py-2 rounded-xl flex items-center gap-2">
-                                                    <ShieldCheck className="w-4 h-4 text-[#8B0000]" />
-                                                    <span className="font-cinzel font-black text-[10px] text-[#8B0000] uppercase tracking-widest">Guia do Mestre</span>
+                                                <div className="bg-[#C5A059]/10 border border-[#C5A059]/20 px-4 py-2 rounded-xl flex items-center gap-2">
+                                                    <ShieldCheck className="w-4 h-4 text-[#C5A059]" />
+                                                    <span className="font-cinzel font-black text-[10px] text-[#C5A059] uppercase tracking-widest">Guia do Mestre</span>
                                                 </div>
                                             )}
                                             {activeTab === 'student' && (
@@ -986,42 +943,11 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                                             )}
                                         </div>
 
-                                        <div className="flex flex-col items-end gap-3">
-                                            <div className="flex gap-3">
-                                                <button onClick={togglePlay} className="w-12 h-12 bg-[#8B0000] text-white rounded-2xl flex items-center justify-center shadow-lg hover:scale-110 transition-all relative overflow-hidden">
-                                                    {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
-                                                    {isPlaying && globalSentences.length > 0 && (
-                                                        <div 
-                                                            className="absolute bottom-0 left-0 h-1 bg-white/40 transition-all duration-300" 
-                                                            style={{ width: `${(currentGlobalIndex / globalSentences.length) * 100}%` }}
-                                                        />
-                                                    )}
-                                                </button>
-                                                {activeTab === 'thematic' && (
-                                                    <button onClick={() => handleThematicNavigate('lessons_list')} className="px-4 h-12 bg-gray-100 dark:bg-black/20 rounded-2xl flex items-center gap-2 hover:bg-gray-200 transition-all">
-                                                        <ArrowLeft className="w-5 h-5" />
-                                                        <span className="font-cinzel font-black text-[10px] uppercase tracking-widest text-gray-600">Voltar</span>
-                                                    </button>
-                                                )}
-                                            </div>
-                                            {isPlaying && globalSentences.length > 0 && (
-                                                <div className="bg-white/90 dark:bg-dark-card/90 backdrop-blur-sm px-3 py-2 rounded-lg border border-gray-100 dark:border-gray-800 shadow-sm">
-                                                    <div 
-                                                        className="w-32 h-2 bg-gray-200 dark:bg-black/40 rounded-full overflow-hidden cursor-pointer relative"
-                                                        onClick={(e) => {
-                                                            const rect = e.currentTarget.getBoundingClientRect();
-                                                            const x = e.clientX - rect.left;
-                                                            seekAudio(x / rect.width);
-                                                        }}
-                                                    >
-                                                        <div 
-                                                            className="h-full bg-[#8B0000] transition-all duration-300 pointer-events-none"
-                                                            style={{ width: `${(currentGlobalIndex / globalSentences.length) * 100}%` }}
-                                                        />
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
+                                        {activeTab === 'thematic' && (
+                                            <button onClick={() => handleThematicNavigate('lessons_list')} className="px-4 h-11 rounded-full border border-[#C5A059]/60 flex items-center gap-2 text-xs font-bold dark:text-[#EBD49A]">
+                                                <ArrowLeft className="w-4 h-4" /> Voltar
+                                            </button>
+                                        )}
                                     </div>
 
                             {isEditing ? (
@@ -1071,55 +997,30 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
                     )}
                 </div>
 
-                {/* Paginação */}
-                {pages.length > 1 && (activeTab === 'student' || activeTab === 'teacher' || (activeTab === 'thematic' && thematicViewMode === 'lesson_content')) && (
-                    <div className="mt-12 flex justify-center items-center gap-8">
-                        <button 
-                            onClick={() => {
-                                setCurrentPage(Math.max(0, currentPage - 1));
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                            disabled={currentPage === 0}
-                            className="w-14 h-14 bg-white dark:bg-dark-card rounded-2xl shadow-lg flex items-center justify-center disabled:opacity-20 transition-all active:scale-90 border border-gray-100 dark:border-gray-800"
-                        >
-                            <ChevronLeft className="w-6 h-6 text-[#8B0000]" />
-                        </button>
-                        <div className="flex flex-col items-center">
-                            <span className="font-cinzel font-black text-2xl text-[#C5A059] tracking-widest">{currentPage + 1}</span>
-                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Página de {pages.length}</span>
-                        </div>
-                        <button 
-                            onClick={() => {
-                                setCurrentPage(Math.min(pages.length - 1, currentPage + 1));
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                            disabled={currentPage === pages.length - 1}
-                            className="w-14 h-14 bg-white dark:bg-dark-card rounded-2xl shadow-lg flex items-center justify-center disabled:opacity-20 transition-all active:scale-90 border border-gray-100 dark:border-gray-800"
-                        >
-                            <ChevronRight className="w-6 h-6 text-[#8B0000]" />
-                        </button>
-                    </div>
+                {pages.length > 0 && (activeTab === 'student' || activeTab === 'teacher' || (activeTab === 'thematic' && thematicViewMode === 'lesson_content')) && (
+                    <p className="text-center text-[11px] text-gray-500 dark:text-[#B9B2AC]">
+                        {stats.wordCount} palavras · {stats.estimatedPages} páginas est. · <span className={isRead ? 'text-green-600 dark:text-[#7FD99A]' : ''}>● {isRead ? 'Concluído' : 'Não concluído'}</span>
+                    </p>
                 )}
             </main>
 
-            {/* Footer de Status */}
-            {pages.length > 0 && (
-                <footer className="fixed bottom-0 left-0 right-0 z-40 bg-white/80 dark:bg-dark-bg/80 backdrop-blur-md border-t border-gray-100 dark:border-gray-800 py-4 px-8">
-                    <div className="max-w-7xl mx-auto flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-gray-400">
-                        <div className="flex items-center gap-6">
-                            <span className="flex items-center gap-2"><Clock className="w-3 h-3" /> {stats.wordCount} Palavras</span>
-                            <span className="flex items-center gap-2"><FileText className="w-3 h-3" /> {stats.estimatedPages} Páginas Est.</span>
+            {pages.length > 0 && (activeTab === 'student' || activeTab === 'teacher' || (activeTab === 'thematic' && thematicViewMode === 'lesson_content')) && (
+                <div className="fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#181616] border-t border-[#C5A059]/30 pb-[env(safe-area-inset-bottom)]">
+                    {isPlaying && globalSentences.length > 0 && (
+                        <div className="h-3 bg-gray-200 dark:bg-black/60 cursor-pointer" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seekAudio((e.clientX - r.left) / r.width); }}>
+                            <div className="h-full bg-[#D9B66C] pointer-events-none" style={{ width: `${(currentGlobalIndex / globalSentences.length) * 100}%` }} />
                         </div>
-                        <div className="flex items-center gap-2">
-                            <div className={`w-2 h-2 rounded-full ${isRead ? 'bg-green-500' : 'bg-gray-300'}`}></div>
-                            {activeTab === 'thematic' ? 'Aula Concluída' : 'Capítulo Concluído'}
-                        </div>
+                    )}
+                    <div className="max-w-md mx-auto h-[62px] flex items-center justify-between px-4">
+                        <button aria-label="Página anterior" onClick={() => { setCurrentPage(Math.max(0, currentPage - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }} disabled={currentPage === 0} className="w-12 h-12 rounded-full border border-[#C5A059]/50 flex items-center justify-center text-[#8B6A1F] dark:text-[#D9B66C] disabled:opacity-25"><ChevronLeft /></button>
+                        <button onClick={togglePlay} className="h-12 px-7 rounded-full flex items-center gap-2 font-bold text-[13px] text-[#2A1204] active:scale-95" style={{ background: 'linear-gradient(135deg,#EBD49A,#C29B52)' }}>
+                            {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />} {isPlaying ? 'Pausar' : 'Ouvir'}
+                            {pages.length > 1 && <span className="font-normal opacity-80">· {currentPage + 1}/{pages.length}</span>}
+                        </button>
+                        <button aria-label="Próxima página" onClick={() => { setCurrentPage(Math.min(pages.length - 1, currentPage + 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }} disabled={currentPage >= pages.length - 1} className="w-12 h-12 rounded-full border border-[#C5A059]/50 flex items-center justify-center text-[#8B6A1F] dark:text-[#D9B66C] disabled:opacity-25"><ChevronRight /></button>
                     </div>
-                </footer>
+                </div>
             )}
-
-            {/* Modal de Configurações (Overlay) */}
-            {showSettings && <div className="fixed inset-0 z-40 bg-black/20 backdrop-blur-sm" onClick={() => setShowSettings(false)}></div>}
         </div>
     );
 }

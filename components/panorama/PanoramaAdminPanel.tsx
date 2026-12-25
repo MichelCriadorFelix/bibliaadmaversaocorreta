@@ -103,24 +103,15 @@ export const PanoramaAdminPanel: React.FC<PanoramaAdminPanelProps> = ({
     if (!isAdmin) return null;
 
     return (
-        <div className="mb-12 bg-white dark:bg-dark-card rounded-[2.5rem] border-4 border-[#C5A059]/30 overflow-hidden shadow-2xl relative">
-            <div className="bg-gradient-to-r from-[#8B0000] to-[#600018] p-6 flex justify-between items-center">
-                <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center backdrop-blur-md border border-white/20">
-                        <Sparkles className="w-6 h-6 text-[#C5A059] animate-pulse" />
-                    </div>
-                    <div>
-                        <h3 className="font-cinzel font-black text-white text-lg tracking-widest">Painel de Controle Magnum Opus</h3>
-                        <p className="text-[10px] text-[#C5A059] font-bold uppercase tracking-[0.3em]">Protocolo de Geração v116.0</p>
-                    </div>
-                </div>
-                <button 
-                    onClick={() => setAdminPanelExpanded(!adminPanelExpanded)}
-                    className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center text-white hover:bg-white/20 transition-all"
-                >
-                    <Settings className={`w-5 h-5 transition-transform duration-500 ${adminPanelExpanded ? 'rotate-180' : ''}`} />
-                </button>
-            </div>
+        <div className="bg-white dark:bg-[#1F1C1B] rounded-[18px] border border-dashed border-[#D9B66C] overflow-hidden relative">
+            <button
+                onClick={() => setAdminPanelExpanded(!adminPanelExpanded)}
+                aria-expanded={adminPanelExpanded}
+                className="w-full min-h-[52px] px-4 flex items-center justify-center gap-2 font-bold text-[13px] text-[#8B6A1F] dark:text-[#EBD49A]"
+            >
+                <Settings className={`w-4 h-4 transition-transform duration-500 ${adminPanelExpanded ? 'rotate-180' : ''}`} />
+                Painel do professor (só admin)
+            </button>
 
             <AnimatePresence>
                 {adminPanelExpanded && (
