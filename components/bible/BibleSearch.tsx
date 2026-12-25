@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, X, BookOpen, Loader2, Sparkles, ChevronRight, History, Hash } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { generateContent } from '../../services/geminiService';
 import { BIBLE_BOOKS } from '../../constants';
 
 interface BibleSearchProps {
@@ -124,29 +123,10 @@ export default function BibleSearch({ isOpen, onClose, onNavigate }: BibleSearch
         setResults([]);
         
         // A IA só indica as referências (resposta curta = rápida); o texto vem da Bíblia do app
-        const prompt = `
-            Assunto pesquisado na Bíblia: "${searchQuery}"
-            Indique os 8 versículos mais relevantes. Não escreva o texto dos versículos.
-            Use nomes exatos de livros: ${BIBLE_BOOKS.map(b => b.name).join(', ')}.
-            "relevance": no máximo 6 palavras.
-        `;
-
         try {
-            const schema = {
-                type: 'array',
-                items: {
-                    type: 'object',
-                    properties: {
-                        book: { type: 'string' },
-                        chapter: { type: 'number' },
-                        verse: { type: 'number' },
-                        relevance: { type: 'string' }
-                    },
-                    required: ['book', 'chapter', 'verse', 'relevance']
-                }
-            };
-
-            const response = await generateContent(prompt, schema, false, 'assistente_chat');
+            const ia = await fetch(`/api/tema?q=${encodeURIComponent(cleanQuery)}`);
+            if (!ia.ok) throw new Error('ia');
+            const response = (await ia.json()).refs;
             if (meu !== pedido.current) return;
             if (!Array.isArray(response)) throw new Error('resposta inválida');
             const sugeridos = response
@@ -158,7 +138,7 @@ export default function BibleSearch({ isOpen, onClose, onNavigate }: BibleSearch
             if (meu !== pedido.current) return;
             const completos = itens.map((v: any) => {
                 const s = sugeridos.find((r: any) => r.sigla === v.sigla && r.chapter === v.capitulo && r.verse === v.versiculo);
-                return { book: s.book, chapter: v.capitulo, verse: v.versiculo, text: v.texto, relevance: s.relevance };
+                return { book: s.book, chapter: v.capitulo, verse: v.versiculo, text: v.texto };
             });
             setResults(completos);
             setTotal(completos.length);
