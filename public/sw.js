@@ -1,5 +1,5 @@
-// Service Worker v19.3: abre sem internet e não trava no Wi-Fi fraco
-const CACHE_NAME = 'adma-bible-v19.3';
+// Service Worker v19.4: abre sem internet e não trava no Wi-Fi fraco
+const CACHE_NAME = 'adma-bible-v19.4';
 const PAGE = '/index.html';
 const LIST = '/precache.json';
 const NAV_TIMEOUT = 3500;
@@ -114,6 +114,21 @@ self.addEventListener('fetch', (event) => {
 
   // 4. Arquivos com nome único por versão: usa o guardado primeiro
   if (url.pathname.startsWith('/assets/') && /\.(js|css)$/.test(url.pathname)) {
+    event.respondWith(
+      caches.match(url.pathname).then((cached) => cached || fetch(event.request).then((res) => {
+        if (isFile(res)) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, copy));
+        }
+        return res;
+      }))
+    );
+    return;
+  }
+
+  // Imagens do app: usa a guardada no celular, sem baixar de novo.
+  // Ao trocar o desenho de uma imagem sem mudar o nome, mude a versão no CACHE_NAME.
+  if (url.pathname.startsWith('/art/')) {
     event.respondWith(
       caches.match(url.pathname).then((cached) => cached || fetch(event.request).then((res) => {
         if (isFile(res)) {
