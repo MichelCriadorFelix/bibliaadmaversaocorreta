@@ -1,7 +1,6 @@
 import { HomeArtCss, Frame, ArtPanorama, ArtCaminho, ArtDevocional, ArtOuro, ArtBotao } from './HomeArt';
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, BookOpen, GraduationCap, ShieldCheck, Trophy, Calendar, ListChecks, Mail, Moon, Sun, X, Share, LogOut, Sparkles, Brain, FileText, Link as LinkIcon, Star, MapPin, Monitor, PlusSquare, Instagram, Zap, ZapOff, ClipboardList, ChevronRight, User, Video, RefreshCw, Settings , Plus } from 'lucide-react';
-import { Misterio } from '../quemsou/Misterio';
 import { lerPartida, hojeStr } from '../quemsou/jogo';
 
 // Variável global para capturar o evento de instalação fora do ciclo de vida do componente
@@ -27,6 +26,8 @@ import PrivacyPolicyModal from '../modals/PrivacyPolicyModal';
 import UserProfileModal from '../modals/UserProfileModal';
 import ArenaLobbyModal from '../modals/ArenaLobbyModal';
 import { calculateUserStats, calculateTotalXP, getUserRank } from '../../services/gamificationService';
+
+const ConviteAvatar = React.lazy(() => import('../avatar/ConviteAvatar'));
 
 interface DashboardProps {
     onNavigate: (view: string, params?: any) => void;
@@ -254,6 +255,9 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
           body.perf-mode .home-gold::after{display:none}
           @media (prefers-reduced-motion:reduce){.home-sobe>*{animation:none}.home-gold::after{display:none}}
         `}</style>
+        {features.enableRanking && userProgress?.id && !userProgress.avatar && (
+            <React.Suspense fallback={null}><ConviteAvatar onCriar={() => onNavigate('avatar')} /></React.Suspense>
+        )}
         <AnimatePresence>
             {showInstallModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -419,13 +423,10 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                 </div>
             )}
 
-            <button type="button" onClick={() => onNavigate('quem_sou_eu')} className="flex items-center gap-3.5 rounded-3xl border border-[#C5A059]/40 p-3 text-left text-white active:scale-[.98] transition-transform" style={{ background: 'linear-gradient(90deg,#33205F,#160E30)' }}>
-                <span className="w-12 h-12 shrink-0 rounded-full overflow-hidden border border-[#EBD49A]"><Misterio className="w-full h-full" /></span>
-                <span className="flex-1 min-w-0">
-                    <strong className="block font-cinzel font-extrabold text-base">Quem sou eu?</strong>
-                    <span className="block text-[11px] text-white/75">{lerPartida(userProgress?.id || '', hojeStr()).fim ? '✓ Feito hoje' : 'Desafio bíblico do dia'}</span>
-                </span>
-                <ChevronRight className="w-5 h-5 text-[#D9B66C]" />
+            <button type="button" onClick={() => onNavigate('quem_sou_eu')} className="relative overflow-hidden h-[100px] shrink-0 flex flex-col justify-center rounded-3xl border border-[#B8902F] dark:border-[#C29B52] bg-[#08041C] px-4 text-left text-white shadow-lg shadow-black/20 active:scale-[.98] transition-transform">
+                <img src="/art/quem.webp" alt="" className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none" />
+                <strong className="relative font-cinzel font-extrabold text-lg text-[#F6E3B0] drop-shadow">Quem sou eu?</strong>
+                <span className="relative text-[12px] text-white/80 drop-shadow">{lerPartida(userProgress?.id || '', hojeStr()).fim ? '✓ Feito hoje' : 'Desafio bíblico do dia'}</span>
             </button>
 
             {dynamicModules.map(mod => {
