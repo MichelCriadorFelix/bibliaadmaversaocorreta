@@ -109,23 +109,24 @@ export default function BibleSearch({ isOpen, onClose, onNavigate }: BibleSearch
         if (cleanQuery.length < 2) return;
         const meu = ++pedido.current;
         setPorIA(true);
+        setResults([]);
         setBuscado(searchQuery);
         guardarHistorico(searchQuery);
         if (searchCache.current[cleanQuery]) {
             setResults(searchCache.current[cleanQuery]);
+            setLoading(false);
             return;
         }
 
         setLoading(true);
         setResults([]);
         
+        // A IA só indica as referências (resposta curta = rápida); o texto vem da Bíblia do app
         const prompt = `
-            Busque na Bíblia: "${searchQuery}"
-            Retorne os 5 versículos mais relevantes.
-            Use nomes exatos: ${BIBLE_BOOKS.map(b => b.name).join(', ')}.
-            
-            Formato JSON:
-            [{"book": "Nome", "chapter": 1, "verse": 1, "text": "...", "relevance": "..."}]
+            Assunto pesquisado na Bíblia: "${searchQuery}"
+            Indique os 8 versículos mais relevantes. Não escreva o texto dos versículos.
+            Use nomes exatos de livros: ${BIBLE_BOOKS.map(b => b.name).join(', ')}.
+            "relevance": no máximo 6 palavras.
         `;
 
         try {
@@ -137,25 +138,36 @@ export default function BibleSearch({ isOpen, onClose, onNavigate }: BibleSearch
                         book: { type: 'string' },
                         chapter: { type: 'number' },
                         verse: { type: 'number' },
-                        text: { type: 'string' },
                         relevance: { type: 'string' }
                     },
-                    required: ['book', 'chapter', 'verse', 'text', 'relevance']
+                    required: ['book', 'chapter', 'verse', 'relevance']
                 }
             };
 
-            // Mudamos para 'assistente_chat' que usa o modelo Flash mais rápido e potente
-            const response = await generateContent(prompt, schema, false, 'assistente_chat');
+            // 'metadata' = caminho rápido: modelo Flash com limite curto por chave e reserva automática
+            const response = await generateContent(prompt, schema, false, 'metadata');
             if (meu !== pedido.current) return;
-            if (Array.isArray(response)) {
-                setTotal(response.length);
-                setResults(response);
-                // Salvar no Cache Persistente
-                searchCache.current[cleanQuery] = response;
+            if (!Array.isArray(response)) throw new Error('resposta inválida');
+            const sugeridos = response
+                .map((r: any) => ({ ...r, sigla: BIBLE_BOOKS.find(b => semAcento(b.name) === semAcento(String(r.book)) && b.name === r.book)?.abbrev || BIBLE_BOOKS.find(b => semAcento(b.name) === semAcento(String(r.book)))?.abbrev }))
+                .filter((r: any) => r.sigla);
+            const consulta = await fetch(`/api/busca?refs=${encodeURIComponent(sugeridos.map((r: any) => `${r.sigla}.${r.chapter}.${r.verse}`).join(','))}`);
+            if (!consulta.ok) throw new Error('busca');
+            const { itens } = await consulta.json();
+            if (meu !== pedido.current) return;
+            const completos = itens.map((v: any) => {
+                const s = sugeridos.find((r: any) => r.sigla === v.sigla && r.chapter === v.capitulo && r.verse === v.versiculo);
+                return { book: s.book, chapter: v.capitulo, verse: v.versiculo, text: v.texto, relevance: s.relevance };
+            });
+            setResults(completos);
+            setTotal(completos.length);
+            if (completos.length) {
+                searchCache.current[cleanQuery] = completos;
                 localStorage.setItem('adma_search_cache', JSON.stringify(searchCache.current));
             }
         } catch (error) {
             console.error("Search Error:", error);
+            if (meu === pedido.current) setPorIA(false); // deixa o botão para tentar de novo
         } finally {
             setLoading(false);
         }

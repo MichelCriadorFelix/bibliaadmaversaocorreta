@@ -46,6 +46,17 @@ export function procurar(indice, consulta, maximo = 40) {
     return { total: achados.length, itens: achados.slice(0, maximo).map(({ v: { limpo, ...v } }) => v) };
 }
 
+// Texto de referências específicas: "sl.23.1,jo.3.16"
+export function porReferencia(indice, lista) {
+    return String(lista).split(',').slice(0, 20).map(r => {
+        const [sigla, c, v] = r.split('.');
+        const achado = indice.find(x => x.sigla === sigla && x.capitulo === Number(c) && x.versiculo === Number(v));
+        if (!achado) return null;
+        const { limpo, ...resto } = achado;
+        return resto;
+    }).filter(Boolean);
+}
+
 let memoria = null;
 async function carregar() {
     const supabase = createClient(
@@ -68,6 +79,8 @@ export default async function handler(request, response) {
         if (!memoria) memoria = carregar().catch(e => { memoria = null; throw e; });
         const indice = await memoria;
         response.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+        const refs = String(request.query?.refs || '').slice(0, 400);
+        if (refs) return response.status(200).json({ itens: porReferencia(indice, refs) });
         return response.status(200).json(q ? procurar(indice, q) : { pronto: indice.length });
     } catch (error) {
         console.error('[Busca]', error);
