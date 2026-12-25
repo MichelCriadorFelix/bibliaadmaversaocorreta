@@ -11,4 +11,4 @@ description: Use ao criar ou mudar telas, botões, cores, ícones ou textos vis�
 - Função importante fica visível, não escondida em menu.
 - Animação leve; respeite o Modo leve e prefers-reduced-motion.
 - Confira no claro, no escuro, com letra grande e em tela estreita (360px).
-- Mudança visual grande: mostre uma prévia antes de publicar.
+- Qualquer mudança de aparência ou layout, mesmo pequena: mostre a prévia ao Michel e só publique depois que ele aprovar.
