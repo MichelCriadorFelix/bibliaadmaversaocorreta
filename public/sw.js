@@ -1,23 +1,49 @@
-// Service Worker Vercel Friendly - v16.0 (Voz Neural Gratuita Local)
-const CACHE_NAME = 'adma-bible-v17.0';
+// Service Worker v18.0: abre sem internet e não trava no Wi-Fi fraco
+const CACHE_NAME = 'adma-bible-v18.0';
+const PAGE = '/index.html';
+const LIST = '/precache.json';
+const NAV_TIMEOUT = 3500;
 
-// Assets estáticos seguros para fallback offline
-const PRECACHE_ASSETS = [
-  '/icon.svg',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/manifest.json'
-];
+const PRECACHE_ASSETS = ['/icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.json'];
+
+// Nunca guardar a página HTML no lugar de um arquivo (o Vercel devolve index.html para o que não existe)
+const isFile = (res) => res && res.status === 200 && !(res.headers.get('content-type') || '').includes('text/html');
+
+// Guarda os arquivos da versão publicada e só depois a página, para nunca ficar pela metade
+async function saveVersion(pageResponse) {
+  const cache = await caches.open(CACHE_NAME);
+  const listResponse = await fetch(LIST, { cache: 'no-store' });
+  if (!isFile(listResponse)) return;
+  const files = await listResponse.clone().json();
+  // Se saiu um deploy no meio do caminho, a página e a lista não combinam: não guardar
+  const main = (await pageResponse.clone().text()).match(/\/assets\/index-[^"]+\.js/);
+  if (!main || !files.includes(main[0])) return;
+  for (const file of files) {
+    if (await cache.match(file)) continue;
+    const res = await fetch(file);
+    if (!isFile(res)) return;
+    await cache.put(file, res);
+  }
+  const previousResponse = await cache.match(LIST);
+  const previous = previousResponse ? await previousResponse.json() : [];
+  await cache.put(PAGE, pageResponse);
+  await cache.put(LIST, listResponse);
+  // Apaga arquivos de versões antigas (mantém a anterior, que pode estar aberta)
+  const keep = new Set([...files, ...previous]);
+  for (const request of await cache.keys()) {
+    const path = new URL(request.url).pathname;
+    if (request.url.startsWith(self.location.origin) && path.startsWith('/assets/') && /\.(js|css)$/.test(path) && !keep.has(path)) {
+      await cache.delete(request);
+    }
+  }
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return Promise.allSettled(
-        PRECACHE_ASSETS.map(asset => cache.add(asset).catch(err => console.warn(`Failed to cache ${asset}:`, err)))
-      );
-    })
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.allSettled(PRECACHE_ASSETS.map((asset) => cache.add(asset)));
+  })());
 });
 
 self.addEventListener('message', (event) => {
@@ -28,15 +54,26 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keyList) => {
-      return Promise.all(keyList.map((key) => {
-        if (key !== CACHE_NAME) {
-          return caches.delete(key);
-        }
-      }));
-    }).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
   );
 });
+
+async function openPage(event) {
+  const cached = await caches.match(PAGE);
+  const network = fetch(new Request(event.request.url, { cache: 'no-store', credentials: 'same-origin' }))
+    .then((response) => {
+      if (response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
+        event.waitUntil(saveVersion(response.clone()).catch(() => {}));
+      }
+      return response;
+    });
+  if (!cached) return network;
+  event.waitUntil(network.catch(() => {}));
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(cached.clone()), NAV_TIMEOUT));
+  return Promise.race([network.then((res) => (res.ok ? res : cached.clone())).catch(() => cached.clone()), timeout]);
+}
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
@@ -44,54 +81,59 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
   // 1. APIs dinâmicas nunca passam pelo cache do SW
-  if (url.pathname.startsWith('/api/') || url.hostname.includes('googleapis')) {
+  if (url.pathname.startsWith('/api/') || url.hostname.includes('googleapis.com') && !url.hostname.startsWith('fonts.')) {
     return;
   }
 
-  // 2. Fontes e Scripts Externos (Stale-While-Revalidate)
+  // 2. Fontes e Scripts Externos (usa o guardado e atualiza por trás)
   if (url.hostname.includes('fonts') || url.hostname.includes('cdn.tailwindcss') || url.hostname.includes('esm.sh')) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
-        const cachedResponse = await cache.match(event.request);
-        const fetchPromise = fetch(event.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.ok) {
-            cache.put(event.request, networkResponse.clone());
-          }
-          return networkResponse;
-        }).catch(() => cachedResponse);
-
-        return cachedResponse || fetchPromise;
+        const cached = await cache.match(event.request);
+        const network = fetch(event.request).then((res) => {
+          // O Tailwind vem como resposta "opaca"; sem guardar, o app abre sem estilo offline
+          if (res && (res.ok || res.type === 'opaque')) cache.put(event.request, res.clone());
+          return res;
+        }).catch(() => cached);
+        if (cached) event.waitUntil(network);
+        return cached || network;
       })
     );
     return;
   }
 
-  // 3. Navegação (HTML) e Assets locais: ignora HTTP disk cache do iOS para sempre puxar versão nova
-  if (event.request.mode === 'navigate' || url.origin === self.location.origin) {
-    const isHtmlNavigation = event.request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html');
-    const networkRequest = isHtmlNavigation
-      ? new Request(event.request.url, { cache: 'no-store', credentials: 'same-origin' })
-      : event.request;
+  if (url.origin !== self.location.origin) return;
 
+  // 3. Página: tenta a internet; se demorar ou falhar, abre a guardada
+  if (event.request.mode === 'navigate') {
+    event.respondWith(openPage(event));
+    return;
+  }
+
+  // 4. Arquivos com nome único por versão: usa o guardado primeiro
+  if (url.pathname.startsWith('/assets/') && /\.(js|css)$/.test(url.pathname)) {
     event.respondWith(
-      fetch(networkRequest)
-        .then(response => {
-          if (response && response.status === 200 && response.type === 'basic' && !isHtmlNavigation) {
-            const responseToCache = response.clone();
-            caches.open(CACHE_NAME).then(cache => {
-              cache.put(event.request, responseToCache);
-            });
-          }
-          return response;
-        })
-        .catch(() => {
-          return caches.match(event.request, { ignoreSearch: true }).then(response => {
-            if (response) return response;
-            if (event.request.mode === 'navigate') return caches.match('/index.html');
-            return null;
-          });
-        })
+      caches.match(url.pathname).then((cached) => cached || fetch(event.request).then((res) => {
+        if (isFile(res)) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, copy));
+        }
+        return res;
+      }))
     );
     return;
   }
+
+  // 5. Demais arquivos do site: internet primeiro, guardado se falhar
+  event.respondWith(
+    fetch(event.request)
+      .then((res) => {
+        if (isFile(res) && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((res) => res || Response.error()))
+  );
 });

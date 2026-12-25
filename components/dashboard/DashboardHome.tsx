@@ -182,6 +182,18 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
   };
 
   const handleForceAppUpdate = async () => {
+    // Sem internet, limpar o cache deixaria o app sem abrir. Testa a rede de verdade
+    // (HEAD não passa pelo cache do sw.js; navigator.onLine engana no Wi-Fi sem sinal)
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const online = await fetch('/manifest.json', { method: 'HEAD', cache: 'no-store', signal: controller.signal })
+      .then((r) => r.ok)
+      .catch(() => false);
+    clearTimeout(timer);
+    if (!online) {
+      onShowToast('Sem internet. Tente atualizar quando voltar o sinal.', 'info');
+      return;
+    }
     onShowToast('Limpando cache e abrindo a versão atual...', 'info');
     try {
       if ('serviceWorker' in navigator) {

@@ -8,7 +8,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, path.resolve(), '');
   return {
-    plugins: [react()],
+    plugins: [react(), {
+      // Lista dos arquivos da versão, para o sw.js guardar e o app abrir sem internet
+      name: 'precache-list',
+      generateBundle(_: unknown, bundle: Record<string, unknown>) {
+        const files = Object.keys(bundle)
+          .filter((f) => /\.(js|css)$/.test(f) && !/(piper|ort\.|voices_)/.test(f))
+          .map((f) => '/' + f);
+        (this as any).emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify(files) });
+      }
+    }],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './'),
