@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { db } from '../services/database';
 import { ThematicTheme, ThematicFolder, ThematicLesson } from '../types';
 
@@ -7,18 +7,17 @@ export function useThematicData(onShowToast: (msg: string, type: 'success' | 'er
     const [themeFolders, setThemeFolders] = useState<ThematicFolder[]>([]);
     const [themeLessons, setThemeLessons] = useState<ThematicLesson[]>([]);
     const [loading, setLoading] = useState(false);
+    const temaPedido = useRef('');
 
     const loadThemes = useCallback(async () => {
         setLoading(true);
         try {
-            const themes = await db.entities.ThematicThemes.list();
-            const sorted = themes.sort((a: any, b: any) => {
+            await db.entities.ThematicThemes.cached(null, themes => setThematicThemes(themes.sort((a: any, b: any) => {
                 const starA = a.is_starred ? 1 : 0;
                 const starB = b.is_starred ? 1 : 0;
                 if (starA !== starB) return starB - starA;
                 return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-            });
-            setThematicThemes(sorted);
+            })));
         } catch (e) {
             console.error(e);
             onShowToast("Erro ao carregar temas.", "error");
@@ -30,12 +29,16 @@ export function useThematicData(onShowToast: (msg: string, type: 'success' | 'er
     const loadLessonsAndFolders = useCallback(async (themeId: string) => {
         setLoading(true);
         try {
-            const [lessons, folders] = await Promise.all([
-                db.entities.ThematicLessons.filter({ theme_id: themeId }),
-                db.entities.ThematicFolders.filter({ theme_id: themeId })
+            if (temaPedido.current !== themeId) {
+                temaPedido.current = themeId;
+                setThemeLessons([]);
+                setThemeFolders([]);
+            }
+            const ordem = (a: any, b: any) => a.order_index - b.order_index;
+            await Promise.all([
+                db.entities.ThematicLessons.cached({ theme_id: themeId }, l => { if (temaPedido.current === themeId) setThemeLessons(l.sort(ordem)); }),
+                db.entities.ThematicFolders.cached({ theme_id: themeId }, f => { if (temaPedido.current === themeId) setThemeFolders(f.sort(ordem)); })
             ]);
-            setThemeLessons(lessons.sort((a: any, b: any) => a.order_index - b.order_index));
-            setThemeFolders(folders.sort((a: any, b: any) => a.order_index - b.order_index));
         } catch (e) {
             console.error(e);
             onShowToast("Erro ao carregar conteúdo do tema.", "error");

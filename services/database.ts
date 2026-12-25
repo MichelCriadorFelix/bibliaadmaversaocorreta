@@ -203,6 +203,22 @@ const createHelpers = (col: string) => ({
         );
         return filteredLocal.length > 0 ? filteredLocal : [];
     },
+    // Mostra na hora o que já está salvo no aparelho e atualiza por trás com a nuvem.
+    cached: async (criteria: any, onData: (itens: any[]) => void) => {
+        const key = `q_${col}_${JSON.stringify(criteria)}`;
+        const salvo = await idbManager.get(CONTENT_STORE, key);
+        if (salvo) onData([...salvo.itens]);
+        const nuvem = await apiCall(criteria ? 'filter' : 'list', col, criteria ? { criteria } : {});
+        if (Array.isArray(nuvem)) {
+            if (!salvo || JSON.stringify(nuvem) !== JSON.stringify(salvo.itens)) {
+                idbManager.save(CONTENT_STORE, key, { itens: nuvem }).catch(() => {});
+                onData([...nuvem]);
+            }
+        } else if (!salvo) {
+            const local = await idbManager.list(CONTENT_STORE, col);
+            onData(local.filter((item: any) => Object.keys(criteria || {}).every(k => item[k] === criteria[k])));
+        }
+    },
     getCloud: async (id: string) => {
         return await apiCall('get', col, { id });
     },

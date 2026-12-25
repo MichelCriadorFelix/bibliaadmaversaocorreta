@@ -32,15 +32,12 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
         const key = generateChapterKey(book, chapter);
         const mySeq = ++loadSeqRef.current;
         try {
-            const res = await db.entities.PanoramaBiblico.filter({ study_key: key });
-            if (mySeq !== loadSeqRef.current) return res.length ? res[0] : null; // resposta velha: descarta
-            if (res.length) {
-                setContent(res[0]);
-                return res[0];
-            } else {
-                setContent(null);
-                return null;
-            }
+            let atual: any = null;
+            await db.entities.PanoramaBiblico.cached({ study_key: key }, res => {
+                atual = res[0] || null;
+                if (mySeq === loadSeqRef.current) setContent(atual); // resposta velha: descarta
+            });
+            return atual;
         } catch (err) {
             if (mySeq !== loadSeqRef.current) return null;
             onShowToast("Erro ao conectar com o acervo teológico.", "error");

@@ -289,7 +289,15 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
     setStatusMessage('Buscando palavra...');
 
     try {
-        const res = await db.entities.Devotional.filter({ date: displayDateStr });
+        let res: any[] = [];
+        await db.entities.Devotional.cached({ date: displayDateStr }, itens => {
+            res = itens;
+            if (itens.length && !isExpired && viewedDateRef.current === displayDateStr) {
+                setDevotional(itens[0]);
+                setLoading(false);
+            }
+        });
+        if (viewedDateRef.current !== displayDateStr) return; // já mudou de dia
         
         if (res.length > 0) {
             const foundDevotional = res[0];

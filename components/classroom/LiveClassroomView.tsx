@@ -482,10 +482,13 @@ export default function LiveClassroomView({
     if (theme.id) {
       setLoadingLessonsThemeId(theme.id);
       try {
-        const res = await db.entities.ThematicLessons.filter({ theme_id: theme.id });
-        const sorted = (res || []).sort((a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0));
-        setLessonsByTheme(prev => ({ ...prev, [theme.id!]: sorted }));
-        await loadLessonsAndFolders(theme.id);
+        const themeId = theme.id;
+        await db.entities.ThematicLessons.cached({ theme_id: themeId }, res => {
+          const sorted = res.sort((a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0));
+          setLessonsByTheme(prev => ({ ...prev, [themeId]: sorted }));
+          setLoadingLessonsThemeId(null);
+        });
+        loadLessonsAndFolders(themeId);
       } catch (e) {
         console.error("Erro ao carregar lições do tema", e);
         onShowToast("Erro ao carregar aulas da matéria", "error");
