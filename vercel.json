@@ -1,5 +1,53 @@
 {
   "functions": {
+    "api/storage.js": {
+      "maxDuration": 300,
+      "regions": [
+        "iad1"
+      ]
+    },
+    "api/ranking.js": {
+      "maxDuration": 300,
+      "regions": [
+        "iad1"
+      ]
+    },
+    "api/busca.js": {
+      "maxDuration": 300,
+      "regions": [
+        "iad1"
+      ]
+    },
+    "api/presence.js": {
+      "maxDuration": 300,
+      "regions": [
+        "iad1"
+      ]
+    },
+    "api/duel-invite.js": {
+      "maxDuration": 300,
+      "regions": [
+        "iad1"
+      ]
+    },
+    "api/duel-respond.js": {
+      "maxDuration": 300,
+      "regions": [
+        "iad1"
+      ]
+    },
+    "api/duel-score.js": {
+      "maxDuration": 300,
+      "regions": [
+        "iad1"
+      ]
+    },
+    "api/duel-status.js": {
+      "maxDuration": 300,
+      "regions": [
+        "iad1"
+      ]
+    },
     "api/*.js": {
       "maxDuration": 300
     }
