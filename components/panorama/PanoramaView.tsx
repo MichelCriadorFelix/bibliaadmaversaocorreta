@@ -625,9 +625,17 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
 
             <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 space-y-3">
                 {activeTab !== 'thematic' && (
-                    <button onClick={() => setShowSelector(true)} className="w-full min-h-[52px] rounded-[18px] px-4 flex items-center gap-2 text-left bg-white dark:bg-[#1F1C1B] border border-[#C5A059]/50 active:scale-[0.98] transition-transform">
-                        <strong className="flex-1 font-cinzel font-extrabold text-lg text-gray-900 dark:text-white">{book} {chapter}</strong>
-                        <span className="text-xs font-bold text-[#8B6A1F] dark:text-[#D9B66C]">Trocar livro ▾</span>
+                    <button onClick={() => setShowSelector(true)} className="w-full rounded-[22px] p-3 pl-4 flex items-center gap-3 text-left bg-white dark:bg-[#1F1C1B] border-2 border-[#D9B66C] active:scale-[0.98] transition-transform">
+                        <span className="flex-1 min-w-0">
+                            <span className="block text-xs font-semibold text-gray-500 dark:text-[#B4B0AE]">Você está em</span>
+                            <strong className="block font-cinzel font-extrabold text-xl text-gray-900 dark:text-white">{book} {chapter}</strong>
+                        </span>
+                        <span className="trocar-livro shrink-0 min-h-[52px] px-4 rounded-2xl flex items-center gap-2 font-extrabold text-sm text-[#2A1204]" style={{ background: 'linear-gradient(135deg,#F6E3A8,#C9A055)' }}>
+                            <BookOpen className="w-5 h-5" /> Trocar livro ▾
+                        </span>
+                        <style>{`.trocar-livro{animation:trocarPulso 2s ease-in-out infinite}
+@keyframes trocarPulso{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(233,196,106,.7)}50%{transform:scale(1.05);box-shadow:0 0 0 9px rgba(233,196,106,0)}}
+body.perf-mode .trocar-livro{animation:none}@media (prefers-reduced-motion:reduce){.trocar-livro{animation:none}}`}</style>
                     </button>
                 )}
 
