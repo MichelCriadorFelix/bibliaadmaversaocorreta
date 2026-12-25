@@ -122,7 +122,13 @@ export default function App() {
 
     // Processar fila de sincronização quando voltar a ficar online
     const handleOnline = () => {
-        syncManager.processQueue();
+        const u = localStorage.getItem('adma_user');
+        if (u) {
+            const p = JSON.parse(u);
+            loadProgress(p.user_email, p.user_name); // envia a fila e recarrega o perfil
+        } else {
+            syncManager.processQueue();
+        }
     };
     window.addEventListener('online', handleOnline);
 
@@ -299,6 +305,8 @@ export default function App() {
 
   const loadProgress = async (email: string, nameFallback?: string) => {
     try {
+        // Envia primeiro o que ficou guardado sem internet, para não ler o perfil desatualizado
+        await syncManager.processQueue();
         const profiles = await db.entities.ReadingProgress.filter({ user_email: email });
         
         if (profiles && profiles.length > 0) {

@@ -66,7 +66,9 @@ const idbManager = {
             const db = await openDB();
             return new Promise((resolve, reject) => {
                 const transaction = db.transaction([store], 'readwrite');
-                const request = transaction.objectStore(store).put(data, key);
+                const os = transaction.objectStore(store);
+                // A fila de envio já tem a chave dentro do item; passar a chave de novo dá erro
+                const request = os.keyPath ? os.put(data) : os.put(data, key);
                 request.onsuccess = () => resolve(true);
                 request.onerror = () => reject(request.error);
             });
@@ -393,19 +395,19 @@ const createBibleHelpers = () => ({
     }
 });
 
-let isProcessingQueue = false;
+let queueRun: Promise<void> | null = null;
 
 export const syncManager = {
-    processQueue: async () => {
-        if (typeof window === 'undefined' || !navigator.onLine || isProcessingQueue) return;
-        
-        isProcessingQueue = true;
+    // Quem chamar enquanto a fila já está sendo enviada espera o mesmo envio terminar
+    processQueue: (): Promise<void> => {
+        if (typeof window === 'undefined' || !navigator.onLine) return Promise.resolve();
+        if (!queueRun) queueRun = syncManager.sendQueue().finally(() => { queueRun = null; });
+        return queueRun;
+    },
+    sendQueue: async () => {
         try {
             const queue = await idbManager.getAll(SYNC_QUEUE_STORE);
-            if (!queue || queue.length === 0) {
-                isProcessingQueue = false;
-                return;
-            }
+            if (!queue || queue.length === 0) return;
 
             // Ordena por timestamp para processar na ordem correta
             queue.sort((a, b) => a.timestamp - b.timestamp);
@@ -413,7 +415,14 @@ export const syncManager = {
             for (const item of queue) {
                 try {
                     if (item.action === 'update' || item.action === 'save') {
-                        const response = await apiCall('save', item.collection, { item: item.payload });
+                        // Atualização: o servidor mescla os campos; se o registro não existir, grava inteiro
+                        let response: any = null;
+                        if (item.action === 'update') {
+                            try {
+                                response = await apiCall('patch', item.collection, { id: item.itemId, updates: item.payload });
+                            } catch (e) {}
+                        }
+                        if (!response?.success) response = await apiCall('save', item.collection, { item: item.payload });
                         if (response && response.success) {
                             await idbManager.delete(SYNC_QUEUE_STORE, item.id);
                             
@@ -433,8 +442,6 @@ export const syncManager = {
             }
         } catch (e) {
             console.error("Erro ao ler fila de sync:", e);
-        } finally {
-            isProcessingQueue = false;
         }
     },
     fullSync: async () => {
