@@ -51,8 +51,9 @@ export function useConta(email: string): ContaDisc {
     const [info, setInfo] = useState<{ batizado: boolean | null; turma: boolean; enviar: boolean }>(() => {
         try { return { batizado: null, turma: false, enviar: false, ...JSON.parse(lerLocal(kDados + '_info') || '{}') }; } catch { return { batizado: null, turma: false, enviar: false }; }
     });
-    const [precisaEntrar, setPrecisa] = useState(!lerLocal(kToken));
-    const [carregando, setCarregando] = useState(!!lerLocal(kToken));
+    const [precisaEntrar, setPrecisa] = useState(false);
+    const [carregando, setCarregando] = useState(true);
+    const [vez, setVez] = useState(0);
     const fila = useRef(Promise.resolve());
 
     const mandar = useCallback((campos: Record<string, unknown>) => {
@@ -87,10 +88,14 @@ export function useConta(email: string): ContaDisc {
 
     useEffect(() => {
         const token = lerLocal(kToken);
-        if (!token) return;
-        chamar({ acao: 'ler', token }).then(receber, (e) => { if (e.status === 401) { gravarLocal(kToken, ''); setPrecisa(true); } })
-            .finally(() => setCarregando(false));
-    }, [kToken, receber]);
+        const pedido = token ? chamar({ acao: 'ler', token })
+            : chamar({ acao: 'entrar', email }).then(r => { gravarLocal(kToken, r.token); return r; });
+        pedido.then(receber, (e) => {
+            if (e.status !== 401) return; // sem internet: segue com a cópia do aparelho
+            gravarLocal(kToken, '');
+            if (token) setVez(1); else setPrecisa(true);
+        }).finally(() => setCarregando(false));
+    }, [email, kToken, receber, vez]);
 
     const guardarInfo = (campos: Partial<typeof info>) => {
         setInfo(a => { const n = { ...a, ...campos }; gravarLocal(kDados + '_info', JSON.stringify(n)); return n; });
@@ -144,7 +149,7 @@ export const Entrada: React.FC<{ conta: ContaDisc; voltar: () => void }> = ({ co
         titulo = temSenha ? 'Confirme que é você' : 'Crie uma senha';
         corpo = (
             <form onSubmit={entrar} className="space-y-3">
-                <p className="font-cormorant text-xl">{temSenha ? 'Digite a senha que você já usa no app. É só desta vez.' : 'Ela protege o que você escrever no discipulado. Anote para não esquecer.'}</p>
+                <p className="font-cormorant text-xl">{temSenha ? 'Você já fez o discipulado em outro celular. Digite o seu PIN para trazer tudo para este.' : 'Ela protege o que você escrever no discipulado. Anote para não esquecer.'}</p>
                 <input type="password" value={senha} onChange={e => setSenha(e.target.value)} aria-label="Senha" autoComplete="current-password" className="w-full min-h-[56px] rounded-2xl border-2 border-[#C29B52]/60 bg-white dark:bg-[#120d0a] px-4 text-lg" />
                 {erro && <p role="alert" className="font-montserrat text-sm font-bold text-red-700 dark:text-red-300">{erro}</p>}
                 <button type="submit" disabled={indo || !senha} className={botao}>{indo ? 'Conferindo…' : 'Entrar'}</button>

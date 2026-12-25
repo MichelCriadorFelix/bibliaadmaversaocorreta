@@ -1,3 +1,4 @@
+import { ligarDiscipulado } from './components/discipulado/token';
 import React, { useState, useEffect, useCallback } from 'react';
 import { MotionConfig } from 'framer-motion';
 import LoginScreen from './components/auth/LoginScreen';
@@ -510,6 +511,7 @@ export default function App() {
             if (!passwordOk) {
                 return "Senha incorreta.";
             }
+            ligarDiscipulado(existingUser.user_email, password);
 
             // Garante que contas antigas que não tinham church_unit fiquem como sede
             if (!existingUser.church_unit) {

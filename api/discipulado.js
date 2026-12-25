@@ -48,6 +48,15 @@ export default async function handler(req, res) {
       const temSenha = !!(l?.senha_hash || c.data?.password_pin);
       if (b.acao === 'situacao') return res.status(200).json({ temSenha });
       const senha = String(b.senha || '');
+      const tokens = l?.tokens || [];
+      const usado = tokens.length || l?.dados?.feitos?.length || Object.keys(l?.dados?.respostas || {}).length;
+      // celular já logado e discipulado ainda não começado: entra direto
+      if (!senha) {
+        if (usado) return res.status(401).json({ erro: 'Confirme a sua senha.' });
+        const novo = randomBytes(32).toString('hex');
+        await gravar(c.id, { tokens: ['u:' + sha(novo)] });
+        return res.status(200).json({ token: `${c.id}.${novo}`, ...publico(l) });
+      }
       if (l?.travado_ate && new Date(l.travado_ate) > new Date()) return res.status(429).json({ erro: 'Muitas tentativas. Espere 15 minutos ou fale com o professor.' });
       const certa = l?.senha_hash ? confere(senha, l.senha_hash) : c.data?.password_pin ? igual(senha, c.data.password_pin) : senha.length >= 4;
       if (!certa) {
@@ -58,14 +67,14 @@ export default async function handler(req, res) {
         return res.status(401).json({ erro: 'Senha diferente. Se não lembrar, fale com o professor.' });
       }
       const token = randomBytes(32).toString('hex');
-      await gravar(c.id, { senha_hash: l?.senha_hash || gerarHash(senha), tokens: [...(l?.tokens || []), sha(token)].slice(-6), erros: 0, travado_ate: null });
+      await gravar(c.id, { senha_hash: l?.senha_hash || gerarHash(senha), tokens: [...tokens.filter((t) => !t.startsWith('u:')), sha(token)].slice(-6), erros: 0, travado_ate: null });
       return res.status(200).json({ token: `${c.id}.${token}`, ...publico(l) });
     }
 
     if (b.acao === 'ler' || b.acao === 'salvar') {
       const [id, segredo] = String(b.token || '').split('.');
       const l = id && segredo ? await linha(id) : null;
-      if (!l || !l.tokens.includes(sha(segredo))) return res.status(401).json({ erro: 'Confirme a sua senha de novo.' });
+      if (!l || ![sha(segredo), 'u:' + sha(segredo)].some((t) => l.tokens.includes(t))) return res.status(401).json({ erro: 'Confirme a sua senha de novo.' });
       if (b.acao === 'ler') return res.status(200).json(publico(l));
       const campos = {};
       if (b.dados) campos.dados = limpar(b.dados);
