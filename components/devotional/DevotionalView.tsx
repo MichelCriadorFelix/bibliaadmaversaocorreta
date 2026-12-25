@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import html2canvas from 'html2canvas';
+import { cenaDoDevocional, arteDaCena, CENAS } from './cenas';
 import { generateContent } from '../../services/geminiService';
 import { db } from '../../services/database';
 import { Devotional } from '../../types';
@@ -353,6 +354,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
           - Parágrafo 2 (A Aplicação): Aplicação cotidana.
           - Parágrafo 3 (A Prática): Conclusão reflexiva.
         - prayer: Contextualizada.
+        - cena: a imagem que mais combina com o tema central. Escolha uma: ${CENAS.join(', ')}.
         Retorne JSON válido.
     `;
 
@@ -364,7 +366,8 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
             verse_text: { type: GenType.STRING },
             summary: { type: GenType.STRING },
             body: { type: GenType.STRING },
-            prayer: { type: GenType.STRING }
+            prayer: { type: GenType.STRING },
+            cena: { type: GenType.STRING, enum: [...CENAS] }
         },
         required: ["title", "reference", "verse_text", "summary", "body", "prayer"]
     };
@@ -506,41 +509,33 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
 
   return (
     <div className="min-h-screen bg-surface dark:bg-dark-bg selection:bg-secondary/30 transition-colors duration-300">
-      {/* TopAppBar */}
-      <header className="fixed top-0 left-0 right-0 z-[60] bg-surface dark:bg-dark-bg/95 backdrop-blur-md border-b border-outline-variant/30 pt-[env(safe-area-inset-top,0px)]">
-        <div className="flex justify-between items-center w-full px-margin-mobile max-w-2xl mx-auto h-16">
-          <button onClick={onBack} className="p-2 -ml-2 text-primary dark:text-primary-fixed hover:bg-gray-100 dark:hover:bg-white/5 rounded-full transition-all">
-            <ChevronLeft className="w-6 h-6" />
-          </button>
-          <h1 className="font-cinzel text-lg font-black text-primary dark:text-primary-fixed tracking-tight uppercase">Bíblia ADMA</h1>
+      {/* Topo */}
+      <header className="fixed top-0 left-0 right-0 z-[60] text-white rounded-b-3xl shadow-lg pt-[env(safe-area-inset-top,0px)]" style={{ background: 'linear-gradient(180deg,#7F170F,#4A0C07)' }}>
+        <div className="flex justify-between items-center w-full px-2 max-w-2xl mx-auto h-16">
+          <button onClick={onBack} aria-label="Voltar" className="w-11 h-11 flex items-center justify-center rounded-full active:scale-90"><ChevronLeft className="w-6 h-6" /></button>
+          <h1 className="flex-1 pl-1 font-cinzel text-xl font-extrabold text-[#EBD49A]">Devocional</h1>
           <div className="flex items-center gap-1">
             {isAdmin && (
-              <button 
-                onClick={() => setShowAdminControls(!showAdminControls)} 
-                className={`p-2 rounded-full transition-all ${showAdminControls ? 'bg-primary text-white' : 'text-primary dark:text-primary-fixed hover:bg-gray-100 dark:hover:bg-white/5'}`}
-              >
+              <button aria-label="Painel do professor" onClick={() => setShowAdminControls(!showAdminControls)} className={`w-11 h-11 flex items-center justify-center rounded-full ${showAdminControls ? 'bg-white/20' : ''}`}>
                 <Edit3 className="w-5 h-5" />
               </button>
             )}
-            <button 
-              onClick={() => setShowSettings(!showSettings)} 
-              className={`p-2 rounded-full transition-all ${showSettings ? 'bg-primary text-white' : 'text-primary dark:text-primary-fixed hover:bg-gray-100 dark:hover:bg-white/5'}`}
-            >
+            <button aria-label="Ajustes" onClick={() => setShowSettings(!showSettings)} className={`w-11 h-11 flex items-center justify-center rounded-full ${showSettings ? 'bg-white/20' : ''}`}>
               <Settings className="w-5 h-5" />
             </button>
           </div>
         </div>
       </header>
 
-      {/* Date Selector */}
-      <div className="pt-[calc(env(safe-area-inset-top,0px)+4rem)]">
-        <div className="bg-[#1a0f0f] dark:bg-black text-[#C5A059] p-3 flex items-center justify-between shadow-md relative z-50">
-           <button onClick={handlePrevDay} className="p-2 hover:text-white transition active:scale-90"><ChevronLeft className="w-6 h-6" /></button>
-           <div className="flex items-center gap-2 font-montserrat font-bold uppercase tracking-wider text-[10px] md:text-xs">
+      {/* Data */}
+      <div className="pt-[calc(env(safe-area-inset-top,0px)+4.75rem)] px-4">
+        <div className="max-w-2xl mx-auto flex items-center justify-between rounded-full border border-[#C5A059]/50 bg-white dark:bg-[#1F1C1B] text-[#7F170F] dark:text-[#EBD49A] px-1">
+           <button aria-label="Dia anterior" onClick={handlePrevDay} className="w-12 h-12 flex items-center justify-center active:scale-90"><ChevronLeft className="w-6 h-6" /></button>
+           <div className="flex items-center gap-2 font-montserrat font-bold text-sm">
               <Calendar className="w-4 h-4" />
               {currentDate.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}
            </div>
-           <button onClick={handleNextDay} className="p-2 hover:text-white transition active:scale-90"><ChevronRight className="w-6 h-6" /></button>
+           <button aria-label="Próximo dia" onClick={handleNextDay} className="w-12 h-12 flex items-center justify-center active:scale-90"><ChevronRight className="w-6 h-6" /></button>
         </div>
       </div>
 
@@ -652,7 +647,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
         </div>
       )}
 
-      <main className="max-w-2xl mx-auto px-6 pb-32">
+      <main className="max-w-2xl mx-auto px-4 pb-32">
         {loading ? (
             <div className="text-center py-20 animate-in fade-in duration-700">
                 <div className="relative inline-block mb-6">
@@ -689,89 +684,44 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                 </button>
             </div>
         ) : devotional ? (
-            <div className="pt-8 animate-in slide-in-from-bottom-6 duration-700">
-                {/* Verse of the Day Hero Section - REDESIGNED */}
-                <section 
-                  ref={cardRef}
-                  className="relative w-full rounded-[40px] overflow-hidden bg-primary-deep shadow-2xl border border-outline-variant/30 mb-8 aspect-[4/5] md:aspect-[3/4]"
-                >
-                    <img 
-                      className="absolute inset-0 w-full h-full object-cover mix-blend-overlay opacity-30" 
-                      alt="Antique Bible Background"
-                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuDyqYVyFsyxwcn6fwQCjpFTs1SK1G9fL3aL4AqY0OgUnG6GwLp7oXSwuFSc6Yqedb7DtWlVWs9qK0YbH3jpZb0bBZc-KrM-m1JpBA-HXwG2ukf5_ZJns9mrlqG4FYGhbwHRsl-smKVJGHG9jK8PI6I4KUFl-QSQlfbPxTIwE2uJlQVUwjd701WwsnJUtezj8a0PH1XRaX_ToVzPjZEIv7wsgZWw0b5GRtcGylM9GEAOdYkZte2hQKBGZgfcx3s-yfIkn7Njye9XKQ" 
-                    />
-                    
-                    <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-primary-deep flex flex-col p-8 md:p-10">
-                        {/* Church Info Top */}
-                        <div className="flex flex-col items-center mb-8 text-center">
-                            <span className="text-[9px] text-white/40 font-montserrat font-black uppercase tracking-[0.3em] mb-2 px-4 py-1 border border-white/5 rounded-full bg-black/20">
-                                Devocional diário: {format(currentDate, "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
-                            </span>
-                            <span className="font-cinzel text-[10px] md:text-xs font-black text-[#C5A059] tracking-[0.3em] uppercase mb-1">
-                                {CHURCH_NAME}
-                            </span>
-                            <div className="flex items-center gap-2 text-white/50 font-montserrat text-[8px] font-black tracking-widest uppercase">
-                                <Instagram className="w-3 h-3 text-[#C5A059]" />
-                                {CHURCH_INSTAGRAM}
-                            </div>
+            <div className="pt-3 animate-in slide-in-from-bottom-6 duration-700">
+                {/* Capa com a arte do tema (é a imagem enviada no compartilhar) */}
+                <section ref={cardRef} className="relative w-full rounded-[28px] overflow-hidden mb-4 text-center bg-[#1a0f0f] border border-[#6B5530]">
+                    <div className="relative w-full aspect-[9/10]">
+                        <img className="absolute inset-0 w-full h-full object-cover" alt="" src={arteDaCena(cenaDoDevocional(devotional))} />
+                        <div className="absolute inset-x-0 top-0 pt-4 pb-10 px-4 bg-gradient-to-b from-black/70 to-transparent">
+                            <p className="font-cinzel text-[11px] font-black text-[#EBD49A] tracking-[0.15em] uppercase">{CHURCH_NAME}</p>
+                            <p className="font-montserrat text-[10px] font-bold text-white/80 mt-1">Devocional de {format(currentDate, "dd 'de' MMMM", { locale: ptBR })} · {CHURCH_INSTAGRAM}</p>
                         </div>
-
-                        {/* Verse at the Top Center */}
-                        <div className="flex-1 flex flex-col items-center justify-start pt-4">
-                            <motion.div 
-                              initial={{ opacity: 0, scale: 0.9 }}
-                              animate={{ opacity: 1, scale: 1 }}
-                              className="inline-flex items-center px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 mb-6"
-                            >
-                                <BookMarked className="w-3 h-3 text-[#C5A059] mr-2" />
-                                <span className="font-montserrat text-[8px] font-black tracking-widest text-[#C5A059] uppercase">VERSÍCULO CHAVE</span>
-                            </motion.div>
-                            
-                            <h2 id="dev-verse" className={`font-cinzel text-xl md:text-3xl text-white text-center italic mb-4 leading-tight transition-all duration-300 drop-shadow-xl ${isPlaying && audioChunks[currentChunkIndex]?.blockId === 'dev-verse' ? 'text-secondary scale-105 bg-black/40 rounded-xl px-4 py-2' : ''}`}>
-                                "{cleanTextDisplay(devotional.verse_text)}"
-                            </h2>
-                            
-                            <p id="dev-ref" className={`font-montserrat text-[10px] text-primary-fixed tracking-[0.3em] font-black uppercase transition-colors duration-300 ${isPlaying && audioChunks[currentChunkIndex]?.blockId === 'dev-ref' ? 'text-secondary' : ''}`}>
-                              {devotional.reference}
-                            </p>
-                        </div>
-
-                        {/* Summary at the Bottom */}
-                        <div className="mt-auto border-t border-white/10 pt-6">
-                            <p className="font-cormorant text-sm md:text-base text-gray-300 italic text-center leading-relaxed">
-                                {devotional.summary || "Reflexão diária para fortalecer sua fé no Senhor."}
-                            </p>
-                        </div>
+                        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#1a0f0f] to-transparent" />
+                    </div>
+                    <div className="relative -mt-10 px-5 pb-6">
+                        <p className="font-cinzel font-extrabold text-2xl leading-tight text-[#EBD49A] mb-3">{cleanTextDisplay(devotional.title)}</p>
+                        <h2 id="dev-verse" className={`font-cormorant italic text-2xl leading-snug text-[#F6F0E2] rounded-xl px-1 ${isPlaying && audioChunks[currentChunkIndex]?.blockId === 'dev-verse' ? 'bg-[#C5A059]/25' : ''}`}>
+                            "{cleanTextDisplay(devotional.verse_text)}"
+                        </h2>
+                        <p id="dev-ref" className="font-montserrat text-xs font-black tracking-[0.2em] uppercase text-[#D9B66C] mt-3">{devotional.reference}</p>
                     </div>
                 </section>
 
-                {/* Actions Cluster - Unified */}
-                <div className="flex flex-col gap-4 mb-12">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <button 
-                          onClick={() => handleShare('whatsapp')}
-                          disabled={sharingImage}
-                          className="flex items-center justify-center gap-4 bg-primary-deep py-5 rounded-[32px] text-white font-montserrat text-[11px] font-black tracking-[0.2em] shadow-2xl hover:bg-black transition-all active:scale-95 disabled:opacity-50"
-                        >
-                            {sharingImage ? <Loader2 className="w-5 h-5 animate-spin text-secondary" /> : <Share2 className="w-5 h-5 text-secondary" />}
-                            WHATSAPP
+                <div className="flex flex-col gap-3 mb-6">
+                    <button onClick={() => devotionalContentRef.current?.scrollIntoView({ behavior: 'smooth' })} className="h-14 rounded-full font-montserrat font-extrabold text-base text-[#2A1204] bg-gradient-to-br from-[#EBD49A] to-[#C29B52] active:scale-95">
+                        Ler o devocional
+                    </button>
+                    <div className="grid grid-cols-2 gap-3">
+                        <button onClick={() => handleShare('whatsapp')} disabled={sharingImage} className="h-14 rounded-full bg-[#1F8F4E] text-white font-montserrat font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50">
+                            {sharingImage ? <Loader2 className="w-5 h-5 animate-spin" /> : <Share2 className="w-5 h-5" />} WhatsApp
                         </button>
-                        <button 
-                          onClick={() => handleShare('instagram')}
-                          disabled={sharingImage}
-                          className="flex items-center justify-center gap-4 bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] py-5 rounded-[32px] text-white font-montserrat text-[11px] font-black tracking-[0.2em] shadow-2xl hover:opacity-90 transition-all active:scale-95 disabled:opacity-50"
-                        >
-                            {sharingImage ? <Loader2 className="w-5 h-5 animate-spin text-white" /> : <Instagram className="w-5 h-5 text-white" />}
-                            INSTAGRAM
+                        <button onClick={() => handleShare('instagram')} disabled={sharingImage} className="h-14 rounded-full bg-gradient-to-r from-[#D9782F] to-[#A62A86] text-white font-montserrat font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50">
+                            {sharingImage ? <Loader2 className="w-5 h-5 animate-spin" /> : <Instagram className="w-5 h-5" />} Instagram
                         </button>
                     </div>
-                    <p className="text-[9px] text-gray-400 text-center font-black uppercase tracking-widest opacity-60">Envia imagem e texto formatado</p>
                 </div>
 
                 {/* Devotional Content - NEW CAPTURE TARGET */}
                 <article 
                     ref={devotionalContentRef}
-                    className="space-y-10 bg-white dark:bg-[#1a0f0f] rounded-[40px] p-8 md:p-12 mb-12 shadow-2xl border border-outline-variant/20 relative overflow-hidden"
+                    className="scroll-mt-24 space-y-8 bg-white dark:bg-[#1F1C1B] rounded-[28px] p-5 md:p-10 mb-6 border border-[#E6DCC6] dark:border-[#33302F] relative overflow-hidden"
                 >
                     {/* Visual elements for when this is shared as an image */}
                     <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full -mr-32 -mt-32 blur-3xl pointer-events-none"></div>
@@ -797,14 +747,14 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                         </div>
 
                         <div 
-                          className="font-cormorant leading-relaxed text-gray-800 dark:text-gray-100 text-justify space-y-6"
+                          className="font-cormorant leading-relaxed text-gray-800 dark:text-[#F1EBDD] space-y-4"
                           style={{ fontSize: `${fontSize}px` }}
                         >
                             {devotional.body.split('\n').filter(p => p.trim().length > 0).map((p, idx) => (
                                 <p 
                                   key={idx} 
                                   id={`dev-body-${idx}`} 
-                                  className={`transition-all duration-500 px-6 -mx-6 py-4 rounded-3xl ${idx === 0 ? 'first-letter:text-6xl first-letter:font-cinzel first-letter:text-primary-deep dark:first-letter:text-secondary first-letter:mr-4 first-letter:float-left first-letter:leading-none' : ''} ${isPlaying && audioChunks[currentChunkIndex]?.blockId === `dev-body-${idx}` ? 'bg-[#C5A059]/20 text-black dark:text-white font-bold border-l-4 border-secondary shadow-lg scale-[1.02] z-20' : 'opacity-100'}`}
+                                  className={`transition-all duration-500 px-2 -mx-2 py-2 rounded-2xl ${idx === 0 ? 'first-letter:text-6xl first-letter:font-cinzel first-letter:text-primary-deep dark:first-letter:text-secondary first-letter:mr-4 first-letter:float-left first-letter:leading-none' : ''} ${isPlaying && audioChunks[currentChunkIndex]?.blockId === `dev-body-${idx}` ? 'bg-[#C5A059]/20 text-black dark:text-white font-bold border-l-4 border-secondary shadow-lg scale-[1.02] z-20' : 'opacity-100'}`}
                                 >
                                     {cleanTextDisplay(p)}
                                 </p>
@@ -812,7 +762,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                         </div>
                     </div>
 
-                    <div id="dev-prayer" className={`pt-10 space-y-4 border-t border-outline-variant/20 relative z-10 transition-all duration-500 ${isPlaying && audioChunks[currentChunkIndex]?.blockId === 'dev-prayer' ? 'scale-[1.02]' : ''}`}>
+                    <div id="dev-prayer" className={`pt-8 space-y-4 border-t border-outline-variant/20 dark:border-white/10 relative z-10 transition-all duration-500 ${isPlaying && audioChunks[currentChunkIndex]?.blockId === 'dev-prayer' ? 'scale-[1.02]' : ''}`}>
                         <div className="flex items-center gap-3">
                           <Flame className="w-4 h-4 text-secondary" />
                           <h3 className="font-cinzel font-black text-sm text-primary-deep dark:text-white tracking-widest uppercase">Oração</h3>
@@ -823,18 +773,16 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                     </div>
 
                     {/* Branding for Image Share */}
-                    <div className="pt-8 mt-8 border-t border-outline-variant/10 flex justify-between items-center opacity-40">
+                    <div className="pt-6 mt-6 border-t border-outline-variant/10 dark:border-white/10 flex justify-between items-center opacity-40">
                         <span className="font-cinzel text-[8px] font-black tracking-widest uppercase">Bíblia ADMA</span>
                         <span className="font-montserrat text-[8px] font-bold tracking-tighter">{CHURCH_INSTAGRAM}</span>
                     </div>
                 </article>
 
-                    {/* Suggested Reading Footer Card */}
-                    <section className="mt-16 p-10 bg-tertiary-container dark:bg-black/40 rounded-[40px] border border-on-tertiary-container/10 flex flex-col items-center text-center shadow-2xl relative overflow-hidden group">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full -mr-16 -mt-16 blur-3xl group-hover:scale-150 transition-transform duration-700"></div>
-                        <BookOpen className="w-12 h-12 text-on-tertiary-container mb-6 opacity-60" />
-                        <h4 className="font-cinzel font-black text-lg text-on-tertiary-container mb-3 tracking-widest uppercase">Leitura Sugerida</h4>
-                        <p className="font-cormorant text-lg text-on-tertiary-container opacity-80 mb-8 leading-relaxed max-w-xs">Aprofunde sua reflexão lendo o capítulo completo de <span className="font-bold underline decoration-dotted">{devotional.reference}</span>.</p>
+                    {/* Leitura sugerida */}
+                    <section className="p-5 rounded-[28px] border border-[#C5A059]/50 bg-white dark:bg-[#1F1C1B] flex flex-col items-center text-center">
+                        <BookOpen className="w-8 h-8 text-[#C5A059] mb-2" />
+                        <p className="font-cormorant text-lg text-gray-700 dark:text-[#F1EBDD] mb-4">Leia o capítulo completo de <span className="font-bold">{devotional.reference}</span></p>
                         <button 
                           onClick={() => {
                             if (!devotional) return;
@@ -851,9 +799,9 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                                 onShowToast('Não foi possível identificar o capítulo bíblico.', 'error');
                             }
                           }}
-                          className="w-full bg-on-tertiary-container text-tertiary-container font-montserrat text-[10px] font-black py-5 rounded-3xl tracking-[0.3em] uppercase hover:shadow-lg active:scale-95 transition-all shadow-md"
+                          className="w-full h-14 rounded-full border border-[#D9B66C] text-[#7F170F] dark:text-[#EBD49A] font-montserrat font-extrabold text-sm active:scale-95"
                         >
-                            ABRIR CAPÍTULO COMPLETO
+                            Abrir capítulo completo
                         </button>
                     </section>
                 </div>
@@ -878,17 +826,20 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
         )}
       </main>
 
-      {/* Floating Action Buttons */}
+      {/* Barra inferior */}
       {!isFuture && !isExpired && devotional && (
-          <div className="fixed bottom-24 right-6 flex flex-col gap-4 z-50">
-            <motion.button 
-              whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
-              onClick={togglePlay}
-              className={`w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center transition-all border-2 border-white dark:border-white/10 ${isPlaying ? 'bg-[#1a0f0f] text-[#C5A059]' : 'bg-[#C5A059] text-[#1a0f0f]'}`}
-            >
-              {isAudioLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : isPlaying ? <VolumeX className="w-6 h-6" /> : <Volume2 className="w-6 h-6 animate-pulse" />}
-            </motion.button>
+          <div className="fixed inset-x-0 bottom-0 z-50 bg-white dark:bg-[#1A1817] border-t border-[#E6DCC6] dark:border-[#33302F] px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">
+            <div className="max-w-2xl mx-auto grid grid-cols-[1fr_1.5fr_1fr] gap-3">
+                <div className="h-12 rounded-full border border-[#D9B66C] text-[#7F170F] dark:text-[#EBD49A] flex font-bold">
+                    <button aria-label="Diminuir letra" onClick={() => setFontSize(Math.max(14, fontSize - 2))} className="flex-1">A−</button>
+                    <button aria-label="Aumentar letra" onClick={() => setFontSize(Math.min(32, fontSize + 2))} className="flex-1 text-lg">A+</button>
+                </div>
+                <button onClick={togglePlay} className="h-12 rounded-full font-extrabold text-[#2A1204] bg-gradient-to-br from-[#EBD49A] to-[#C29B52] flex items-center justify-center gap-2 active:scale-95">
+                    {isAudioLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : isPlaying ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+                    {isPlaying ? 'Parar' : 'Ouvir'}
+                </button>
+                <button onClick={() => handleShare('whatsapp')} disabled={sharingImage} className="h-12 rounded-full border border-[#D9B66C] text-[#7F170F] dark:text-[#EBD49A] font-bold disabled:opacity-50">Enviar</button>
+            </div>
           </div>
       )}
     </div>

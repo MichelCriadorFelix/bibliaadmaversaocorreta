@@ -204,6 +204,7 @@ export interface EBDContent {
 }
 
 export interface Devotional {
+  cena?: string;
   id?: string;
   date: string;
   title: string;
