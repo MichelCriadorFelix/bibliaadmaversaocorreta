@@ -96,9 +96,18 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
     const checkStandalone = () => {
         const isStand = window.matchMedia('(display-mode: standalone)').matches || 
                         (window.navigator as any).standalone === true;
-        setIsStandalone(isStand);
+        let jaInstalou = false;
+        try { jaInstalou = localStorage.getItem('adma_app_instalado') === '1' && !(window as any).deferredPrompt; } catch {}
+        setIsStandalone(isStand || jaInstalou);
     };
     checkStandalone();
+
+    // Depois de instalar, o botão some também no navegador
+    const handleInstalled = () => {
+      try { localStorage.setItem('adma_app_instalado', '1'); } catch {}
+      setIsStandalone(true);
+    };
+    window.addEventListener('appinstalled', handleInstalled);
 
     // Sincroniza o estado local com o prompt global se ele já existir
     if ((window as any).deferredPrompt) {
@@ -110,6 +119,8 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
       setDeferredPrompt(e);
       (window as any).deferredPrompt = e; // Atualiza o global também
       setIsStandalone(false);
+      // O navegador só oferece instalar quando o app não está instalado
+      try { localStorage.removeItem('adma_app_instalado'); } catch {}
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
@@ -121,6 +132,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
 
     return () => {
         window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+        window.removeEventListener('appinstalled', handleInstalled);
     };
   }, []);
 
@@ -251,7 +263,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                                         <div className="w-10 h-10 bg-white dark:bg-gray-800 rounded-xl flex items-center justify-center shadow-sm">
                                             <Share className="w-5 h-5 text-blue-500" />
                                         </div>
-                                        <p className="text-sm font-medium dark:text-gray-200">1. Toque no botão <span className="font-bold">Compartilhar</span>.</p>
+                                        <p className="text-sm font-medium dark:text-gray-200">1. No <span className="font-bold">Safari</span>, toque em <span className="font-bold">Compartilhar</span>.</p>
                                     </div>
                                     <div className="flex items-center gap-4 bg-gray-50 dark:bg-black/20 p-4 rounded-2xl">
                                         <div className="w-10 h-10 bg-white dark:bg-gray-800 rounded-xl flex items-center justify-center shadow-sm">
@@ -263,7 +275,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                             ) : (
                                 <div className="text-center p-4 bg-gray-50 dark:bg-black/20 rounded-2xl">
                                     <Monitor className="w-8 h-8 mx-auto mb-3 text-[#C5A059]" />
-                                    <p className="text-sm font-medium dark:text-gray-200">Clique no ícone de instalar na barra de endereços do navegador.</p>
+                                    <p className="text-sm font-medium dark:text-gray-200">{platform === 'android' ? 'No Chrome, toque nos três pontinhos (⋮) e depois em "Instalar app" ou "Adicionar à tela inicial".' : 'Clique no ícone de instalar na barra de endereços do navegador.'}</p>
                                 </div>
                             )}
                         </div>
@@ -330,6 +342,11 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                 <h1 className="font-cinzel font-extrabold text-[2.1rem] leading-tight">{appName}</h1>
                 <p className="font-cormorant italic text-base text-[#D9B66C]">Prof. Michel Felix</p>
                 <p className="text-[9px] tracking-[2px] uppercase text-[#C9A39D]">Presidente: {PASTOR_PRESIDENT}</p>
+                {!isStandalone && (
+                    <button type="button" onClick={handleInstallClick} className="mt-2 min-h-[52px] w-full max-w-xs rounded-full bg-[#EBD49A] text-[#2A1204] flex items-center justify-center gap-2 text-base font-extrabold active:scale-95 transition-transform">
+                        <PlusSquare className="w-5 h-5" /> Instalar o aplicativo
+                    </button>
+                )}
             </div>
         </header>
 
