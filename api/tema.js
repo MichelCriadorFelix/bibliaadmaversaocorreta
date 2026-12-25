@@ -28,7 +28,7 @@ async function disponiveis(lista) {
     const livres = lista.filter((k) => !(descanso.get(k) > Date.now()) && !fora.has(crypto.createHash('sha256').update(k).digest('hex')));
     return livres.length ? livres : lista;
 }
-const MODELOS = ['gemini-helium', 'gemini-helium', 'gemini-3.8-flash'];
+const MODELOS = ['gemini-helium', 'gemini-helium', 'gemini-3.8-flash', 'gemini-helium'];
 
 function chaves() {
     const todas = Object.entries(process.env)
@@ -81,6 +81,7 @@ export default async function handler(request, response) {
                     const msg = String(e?.message || e);
                     falhas.push(`${MODELOS[i]}: ${msg.slice(0, 120)}`);
                     if (/429|RESOURCE_EXHAUSTED|quota/i.test(msg)) descanso.set(fila[i], Date.now() + 60000);
+                    if (/API key not valid|API_KEY_INVALID|401|403/i.test(msg)) descanso.set(fila[i], Date.now() + 86400000);
                     pendentes--;
                     if (proxima === i + 1) chamar();
                     if (!pendentes) rejeitar(new Error('nenhuma chave respondeu'));
