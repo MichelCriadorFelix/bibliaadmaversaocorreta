@@ -1,6 +1,7 @@
 // Busca de palavras na Bíblia, sem IA: procura direto nos capítulos já gravados no banco.
 // A Bíblia fica na memória da função; só a primeira busca depois de um tempo parado precisa carregá-la.
 import { createClient } from '@supabase/supabase-js';
+import { acharTema } from './_temas.js';
 
 const LIVROS = 'gn ex lv nm dt js jz rt 1sm 2sm 1rs 2rs 1cr 2cr ed ne et job sl pv ec ct is jr lm ez dn os jl am ob jn mq na hc sf ag zc ml mt mc lc jo at rm 1co 2co gl ef fp cl 1ts 2ts 1tm 2tm tt fm hb tg 1pe 2pe 1jo 2jo 3jo jd ap'.split(' ');
 const APELIDOS = { 'jó': 'job', atos: 'at' };
@@ -81,6 +82,11 @@ export default async function handler(request, response) {
         response.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
         const refs = String(request.query?.refs || '').slice(0, 400);
         if (refs) return response.status(200).json({ itens: porReferencia(indice, refs) });
+        const tema = q && acharTema(q);
+        if (tema) {
+            const itens = porReferencia(indice, tema.refs.join(','));
+            if (itens.length) return response.status(200).json({ tema: tema.nome, total: itens.length, itens });
+        }
         return response.status(200).json(q ? procurar(indice, q) : { pronto: indice.length });
     } catch (error) {
         console.error('[Busca]', error);

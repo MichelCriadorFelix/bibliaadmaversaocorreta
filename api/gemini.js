@@ -1751,7 +1751,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         : /TIMEOUT/i.test(m) ? 'tempo esgotado' : /404|NOT_FOUND|no longer available/i.test(m) ? 'modelo indisponível para a chave (404)'
         : /API key not valid|API_KEY_INVALID/i.test(m) ? 'chave inválida' : 'erro: ' + String(m).substring(0, 80);
     const useInteractions = isInteractionsModel(selectedModel);
-    const perKeyTimeoutMs = taskType === 'metadata' && !useInteractions ? 10000 : isInteractiveTask ? (hydrogen ? 35000 : 25000) : (isHeavyLessonTask ? 220000 : (hydrogen ? 65000 : 40000));
+    const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 35000 : 25000) : (isHeavyLessonTask ? 220000 : (hydrogen ? 65000 : 40000));
     const maxBatchTime = isInteractiveTask ? 50000 : taskType === 'devotional' ? 80000 : 210000; // margem segura para não atingir o corte de 300s da Vercel
 
     let stallDowngrades = 0; // quantas vezes uma requisição travou; cada uma baixa o raciocínio em um degrau
@@ -1842,7 +1842,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             });
             
             const TARGET_MODEL = selectedModel;
-            const callBudgetMs = Math.max(taskType === 'metadata' ? 10000 : 20000, Math.min(perKeyTimeoutMs, 265000 - (Date.now() - functionStartTime)));
+            const callBudgetMs = Math.max(20000, Math.min(perKeyTimeoutMs, 265000 - (Date.now() - functionStartTime)));
 
             let aiResponse;
             if (streamMode && useInteractions) {

@@ -124,7 +124,7 @@ export const generateContent = async (
     const isShortTask = isInteractive || taskType === 'devotional';
     const maxClientCycles = isShortTask ? 3 : 40;
     const heavyDeadline = Date.now() + 9 * 60 * 1000;
-    let modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_FAST_MODEL);
+    const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_FAST_MODEL);
     const cycleTimeoutMs = isInteractive ? 55000 : taskType === 'devotional' ? 100000 : 280000;
     let lastErrorMessage = "Falha na comunicação com o Professor Virtual.";
     let overloadCycles = 0; // ciclos seguidos em que TODAS as falhas foram "alta demanda" (503)
@@ -138,8 +138,6 @@ export const generateContent = async (
 
     for (let cycle = 1; cycle <= maxClientCycles; cycle++) {
         let progressTimer: any = null;
-        // Epígrafe é curtinha: começa no Flash (resposta rápida) e, se falhar duas vezes, volta ao modelo padrão
-        if (taskType === 'metadata') modelForRequest = cycle < 3 ? 'gemini-3.8-flash' : DEFAULT_FAST_MODEL;
         try {
             const attemptedCount = allRotationLogs.length;
             const startPct = Math.min(8 + Math.floor((attemptedCount / 43) * 72), 32);

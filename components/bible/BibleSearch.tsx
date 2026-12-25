@@ -57,6 +57,7 @@ export default function BibleSearch({ isOpen, onClose, onNavigate }: BibleSearch
     }, [isOpen]);
 
     const [total, setTotal] = useState(0);
+    const [tema, setTema] = useState('');
     const [porIA, setPorIA] = useState(false);
     const [buscado, setBuscado] = useState('');
     const pedido = useRef(0);
@@ -82,6 +83,7 @@ export default function BibleSearch({ isOpen, onClose, onNavigate }: BibleSearch
             if (meu !== pedido.current) return;
             setResults(dados.itens.map((v: any) => ({ book: BIBLE_BOOKS.find(b => b.abbrev === v.sigla)?.name || v.sigla, chapter: v.capitulo, verse: v.versiculo, text: v.texto })));
             setTotal(dados.total);
+            setTema(dados.tema || '');
             setBuscado(texto);
         } catch (error) {
             console.error("Search Error:", error);
@@ -144,8 +146,7 @@ export default function BibleSearch({ isOpen, onClose, onNavigate }: BibleSearch
                 }
             };
 
-            // 'metadata' = caminho rápido: modelo Flash com limite curto por chave e reserva automática
-            const response = await generateContent(prompt, schema, false, 'metadata');
+            const response = await generateContent(prompt, schema, false, 'assistente_chat');
             if (meu !== pedido.current) return;
             if (!Array.isArray(response)) throw new Error('resposta inválida');
             const sugeridos = response
@@ -252,7 +253,7 @@ export default function BibleSearch({ isOpen, onClose, onNavigate }: BibleSearch
                     ) : results.length > 0 ? (
                         <div className="space-y-3">
                             <p className="px-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 flex items-center gap-2">
-                                <Sparkles className="w-3 h-3 text-[#C5A059]" /> {porIA ? 'Sugestões da IA' : total > results.length ? `${total} versículos · mostrando ${results.length}` : `${total} ${total === 1 ? 'versículo' : 'versículos'}`}
+                                <Sparkles className="w-3 h-3 text-[#C5A059]" /> {porIA ? 'Sugestões da IA' : tema ? `Sobre ${tema.toLowerCase()}` : total > results.length ? `${total} versículos · mostrando ${results.length}` : `${total} ${total === 1 ? 'versículo' : 'versículos'}`}
                             </p>
                             {results.map((res, idx) => (
                                 <motion.button
