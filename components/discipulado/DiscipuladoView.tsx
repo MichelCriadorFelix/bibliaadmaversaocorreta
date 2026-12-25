@@ -185,8 +185,8 @@ const Caderno: React.FC<{ p: Progresso; conta: ContaDisc; voltar: () => void; ab
             <Cabecalho voltar={voltar} rotulo="Trilha" />
             <h1 className="font-cinzel font-extrabold text-2xl text-[#7F170F] dark:text-[#EBD49A]">Meu caderno</h1>
             <div className={cartao}>
-                <p className="font-montserrat text-sm font-bold mb-2 flex items-center gap-2"><Lock className="w-4 h-4 shrink-0 text-[#C29B52]" /> {conta.enviar ? 'O pastor pode ler as suas respostas.' : 'Só você vê as suas respostas.'}</p>
-                <button type="button" onClick={() => conta.enviarAoPastor(!conta.enviar)} className="w-full min-h-[48px] rounded-2xl border border-[#C29B52] font-montserrat text-sm font-bold">{conta.enviar ? 'Parar de enviar ao pastor' : 'Enviar ao pastor'}</button>
+                <p className="font-montserrat text-sm font-bold mb-2 flex items-center gap-2"><Lock className="w-4 h-4 shrink-0 text-[#C29B52]" /> {conta.enviar ? 'O professor pode ler as suas respostas.' : 'Só você vê as suas respostas.'}</p>
+                <button type="button" onClick={() => conta.enviarAoPastor(!conta.enviar)} className="w-full min-h-[48px] rounded-2xl border border-[#C29B52] font-montserrat text-sm font-bold">{conta.enviar ? 'Parar de enviar ao professor' : 'Enviar ao professor'}</button>
             </div>
             {!dias.length && <p className="font-cormorant italic text-xl">Suas respostas vão aparecer aqui, para você reler e se lembrar.</p>}
             {dias.map(d => (
@@ -341,7 +341,7 @@ const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () =
                         <Titulo icone={<PenLine className="w-5 h-5" />}>Pense e responda</Titulo>
                         <p className="font-cormorant font-bold text-xl mb-3">{d.pense}</p>
                         <textarea rows={7} value={texto} onChange={e => setTexto(e.target.value)} onBlur={() => salvar(texto.trim())} aria-label="Sua resposta" placeholder="Escreva com as suas palavras…" className="w-full rounded-2xl border-2 border-[#C29B52]/60 bg-white dark:bg-[#120d0a] p-3 font-cormorant text-xl" />
-                        <p className="mt-2 flex items-center gap-2 font-montserrat text-xs opacity-70"><Lock className="w-4 h-4 shrink-0" /> {enviando ? 'Sua resposta fica salva na sua conta e o pastor pode ler.' : 'Sua resposta fica salva na sua conta, só para você.'}</p>
+                        <p className="mt-2 flex items-center gap-2 font-montserrat text-xs opacity-70"><Lock className="w-4 h-4 shrink-0" /> {enviando ? 'Sua resposta fica salva na sua conta e o professor pode ler.' : 'Sua resposta fica salva na sua conta, só para você.'}</p>
                     </div>
                 )}
 

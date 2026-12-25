@@ -20,7 +20,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const chave = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
-  const PASTOR = process.env.PASTOR_SENHA || '';
+  const PASTOR = process.env.ADMIN_SENHA || process.env.PASTOR_SENHA || '';
   if (req.method === 'GET') return res.status(200).json({ servico: !!(url && chave), pastor: PASTOR.length >= 8 });
   if (!url || !chave) return res.status(503).json({ erro: 'O servidor ainda não está configurado.' });
   try {
@@ -48,14 +48,14 @@ export default async function handler(req, res) {
       const temSenha = !!(l?.senha_hash || c.data?.password_pin);
       if (b.acao === 'situacao') return res.status(200).json({ temSenha });
       const senha = String(b.senha || '');
-      if (l?.travado_ate && new Date(l.travado_ate) > new Date()) return res.status(429).json({ erro: 'Muitas tentativas. Espere 15 minutos ou fale com o pastor.' });
+      if (l?.travado_ate && new Date(l.travado_ate) > new Date()) return res.status(429).json({ erro: 'Muitas tentativas. Espere 15 minutos ou fale com o professor.' });
       const certa = l?.senha_hash ? confere(senha, l.senha_hash) : c.data?.password_pin ? igual(senha, c.data.password_pin) : senha.length >= 4;
       if (!certa) {
         if (!temSenha) return res.status(400).json({ erro: 'Crie uma senha com pelo menos 4 números ou letras.' });
         const erros = (l?.erros || 0) + 1;
         await gravar(c.id, { erros: erros >= 5 ? 0 : erros, travado_ate: erros >= 5 ? new Date(Date.now() + 15 * 60000).toISOString() : null });
         await esperar(800);
-        return res.status(401).json({ erro: 'Senha diferente. Se não lembrar, fale com o pastor.' });
+        return res.status(401).json({ erro: 'Senha diferente. Se não lembrar, fale com o professor.' });
       }
       const token = randomBytes(32).toString('hex');
       await gravar(c.id, { senha_hash: l?.senha_hash || gerarHash(senha), tokens: [...(l?.tokens || []), sha(token)].slice(-6), erros: 0, travado_ate: null });
@@ -77,8 +77,8 @@ export default async function handler(req, res) {
 
     // ───── pastor ─────
     if (String(b.acao || '').startsWith('pastor_')) {
-      if (PASTOR.length < 8) return res.status(503).json({ erro: 'A senha de pastor ainda não foi criada.' });
-      if (!igual(b.pastor || '', PASTOR)) { await esperar(1500); return res.status(401).json({ erro: 'Senha de pastor incorreta.' }); }
+      if (PASTOR.length < 8) return res.status(503).json({ erro: 'A senha de administrador ainda não foi criada.' });
+      if (!igual(b.pastor || '', PASTOR)) { await esperar(1500); return res.status(401).json({ erro: 'Senha de administrador incorreta.' }); }
       if (b.acao === 'pastor_lista') {
         const contas = [];
         for (let de = 0; ; de += 1000) {

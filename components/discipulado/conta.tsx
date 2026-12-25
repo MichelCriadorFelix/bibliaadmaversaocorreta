@@ -14,7 +14,7 @@ export async function chamar(corpo: Record<string, unknown>) {
 /** Ações do pastor. A senha é pedida uma vez e fica só enquanto o app estiver aberto. */
 export async function pastor(acao: string, extra: Record<string, unknown> = {}) {
     let senha = sessionStorage.getItem('adma_pastor') || '';
-    if (!senha) senha = window.prompt('Digite a sua senha de pastor:') || '';
+    if (!senha) senha = window.prompt('Digite a sua senha de administrador:') || '';
     if (!senha) return null;
     try {
         const r = await chamar({ acao, pastor: senha, ...extra });
@@ -164,7 +164,7 @@ export const Entrada: React.FC<{ conta: ContaDisc; voltar: () => void }> = ({ co
         titulo = 'Turma de batismo';
         corpo = (
             <div className="space-y-3">
-                <p className="font-cormorant text-xl">O pastor colocou você na turma. Nesta turma, <b>as suas respostas são enviadas para ele</b>, inclusive as que você já escreveu.</p>
+                <p className="font-cormorant text-xl">O professor colocou você na turma. Nesta turma, <b>as suas respostas são enviadas para ele</b>, inclusive as que você já escreveu.</p>
                 <button type="button" onClick={() => conta.enviarAoPastor(true)} className={botao}>Concordo e quero continuar</button>
                 <button type="button" onClick={voltar} className={botao2}>Agora não</button>
             </div>
