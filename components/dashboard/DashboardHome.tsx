@@ -1,3 +1,4 @@
+import { HomeArtCss, Frame, ArtPanorama, ArtCaminho, ArtDevocional, ArtOuro, ArtBotao } from './HomeArt';
 import { useState, useEffect } from 'react';
 import { Search, BookOpen, GraduationCap, ShieldCheck, Trophy, Calendar, ListChecks, Mail, Moon, Sun, X, Share, LogOut, Sparkles, Brain, FileText, Link as LinkIcon, Star, MapPin, Monitor, PlusSquare, Instagram, Zap, ZapOff, ClipboardList, ChevronRight, User, Video, RefreshCw, Settings , Plus } from 'lucide-react';
 import { Misterio } from '../quemsou/Misterio';
@@ -363,8 +364,8 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
         </header>
 
         <main className="home-sobe -mt-7 px-5 pb-32 flex flex-col gap-3 max-w-xl mx-auto">
-            <section className="home-gold relative overflow-hidden rounded-[28px] p-[18px] text-[#2A1204] flex flex-col gap-2" style={{ background: 'linear-gradient(135deg,#EBD49A,#C29B52)' }}>
-                <BookOpen className="absolute -right-5 -top-3 w-36 h-36 opacity-[.14]" strokeWidth={1} />
+            <section className="home-gold relative overflow-hidden rounded-[28px] border border-[#9C7426] dark:border-[#EBD49A]/70 shadow-lg shadow-[#6F4A10]/25 p-[18px] text-[#2A1204] flex flex-col gap-2" style={{ background: 'linear-gradient(135deg,#EBD49A,#C29B52)' }}>
+                <ArtOuro />
                 <span className="relative text-xs font-semibold">{userProgress?.last_book ? `Continue lendo, ${firstName}` : 'Comece sua leitura'}</span>
                 <strong className="relative font-cinzel font-extrabold text-[1.75rem] leading-tight">{userProgress?.last_book ? `${userProgress.last_book} ${userProgress.last_chapter}` : 'Bíblia Sagrada'}</strong>
                 <button type="button" onClick={openReader} className="relative self-start min-h-[44px] rounded-full bg-[#6F140C] text-white px-5 text-sm font-bold active:scale-95 transition-transform">
@@ -385,22 +386,24 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                 </button>
             )}
 
-            <div className={`grid grid-cols-2 gap-3 auto-rows-[126px] text-white`}>
-                <button type="button" onClick={openReader} className={`${features.enableDevotional ? 'row-span-2' : ''} relative overflow-hidden rounded-3xl border border-[#E7C877]/35 p-4 flex flex-col justify-end text-left active:scale-[.97] transition-transform`} style={{ background: 'radial-gradient(circle at 50% 36%,#B5392A 0%,#7F1D13 42%,#3E0A06 100%)' }}>
-                    {features.enableDevotional && <BookOpen className="absolute left-1/2 -translate-x-1/2 top-8 w-28 h-28 text-[#E7C877]" strokeWidth={0.9} />}
-                    <strong className="relative font-cinzel font-extrabold text-lg leading-tight">Bíblia<br />Sagrada</strong>
-                    <span className="relative text-[11px] opacity-85">Leitura e exegese</span>
+            <HomeArtCss />
+            <div className="grid grid-cols-2 gap-3 text-white" style={{ gridTemplateRows: features.enableDevotional ? '232px 132px' : '232px' }}>
+                <button type="button" onClick={() => onNavigate('panorama', {})} className={`${features.enableDevotional ? 'row-span-2' : ''} ha-sheen ha-d1 relative overflow-hidden rounded-3xl border border-[#B8902F] dark:border-[#C29B52] p-4 flex flex-col justify-end text-left shadow-lg shadow-[#142056]/30 active:scale-[.97] transition-transform`} style={{ background: 'linear-gradient(180deg,#0E1745 0%,#2C45B0 48%,#142056 100%)' }}>
+                    <ArtPanorama /><Frame />
+                    <strong className="relative font-cinzel font-extrabold text-lg leading-tight drop-shadow">EBD<br />Panorama</strong>
+                    <span className="relative text-[11px] text-[#F3DFA8]">Estudos profundos</span>
                 </button>
-                <button type="button" onClick={() => onNavigate('panorama', {})} className="relative overflow-hidden rounded-3xl border border-white/10 p-4 flex flex-col justify-end text-left active:scale-[.97] transition-transform" style={{ background: 'linear-gradient(160deg,#2C45B0,#142056)' }}>
-                    <GraduationCap className="absolute -right-4 -top-2 w-28 h-28 opacity-[.16]" strokeWidth={1.2} />
-                    <strong className="relative font-cinzel font-extrabold text-lg leading-tight">EBD<br />Panorama</strong>
-                    <span className="relative text-[11px] opacity-85">Estudos profundos</span>
-                </button>
+                <button type="button" onClick={() => onShowToast('Discipulado ADMA: em breve.', 'info')} className="ha-sheen ha-d2 relative overflow-hidden rounded-3xl border border-[#B8902F] dark:border-[#C29B52] p-3.5 flex flex-col justify-end text-left shadow-lg shadow-[#0B3327]/30 active:scale-[.97] transition-transform" style={{ background: '#0e0603' }}>
+                    <ArtCaminho /><Frame />
+                    <strong className="relative font-cinzel font-extrabold text-[15px] leading-tight drop-shadow">Discipulado<br />ADMA</strong>
+                    <span className="relative text-[11px] font-semibold leading-snug text-[#F3DFA8]">Os fundamentos da nossa fé</span>
+                    <span className="relative text-[11px] leading-snug mt-1 text-white/90">Para todos, em especial os novos convertidos</span>
+                    </button>
                 {features.enableDevotional && (
-                    <button type="button" onClick={() => onNavigate('devotional')} className="relative overflow-hidden rounded-3xl border border-white/10 p-4 flex flex-col justify-end text-left active:scale-[.97] transition-transform" style={{ background: 'linear-gradient(160deg,#6C2BAE,#2F1050)' }}>
-                        <Calendar className="absolute -right-4 -top-2 w-28 h-28 opacity-[.16]" strokeWidth={1.2} />
-                        <strong className="relative font-cinzel font-extrabold text-lg leading-tight">Devocional</strong>
-                        <span className="relative text-[11px] opacity-85">Palavra diária</span>
+                    <button type="button" onClick={() => onNavigate('devotional')} className="ha-sheen ha-d3 relative overflow-hidden rounded-3xl border border-[#B8902F] dark:border-[#C29B52] p-3.5 flex flex-col justify-end text-left shadow-lg shadow-[#2F1050]/30 active:scale-[.97] transition-transform" style={{ background: 'linear-gradient(160deg,#3B1668,#6C2BAE 55%,#2F1050)' }}>
+                        <ArtDevocional /><Frame />
+                        <strong className="relative font-cinzel font-extrabold text-lg leading-tight drop-shadow">Devocional</strong>
+                        <span className="relative text-[11px] text-[#F3DFA8]">Palavra diária</span>
                     </button>
                 )}
             </div>
@@ -408,9 +411,9 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
             {secondary.length > 0 && (
                 <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${secondary.length}, minmax(0, 1fr))` }}>
                     {secondary.map(item => (
-                        <button key={item.id} type="button" onClick={() => onNavigate(item.id)} className="h-[106px] rounded-t-[52px] rounded-b-[20px] border border-gray-200 bg-white dark:border-[#2F2B2A] dark:bg-[#1C1B1B] flex flex-col items-center justify-center gap-2 active:scale-95 transition-transform">
-                            <span className="w-[46px] h-[46px] rounded-full flex items-center justify-center text-white" style={{ background: item.bg }}><item.icon className="w-[22px] h-[22px]" /></span>
-                            <strong className="font-cinzel text-xs text-[#1a0f0f] dark:text-white">{item.label}</strong>
+                        <button key={item.id} type="button" onClick={() => onNavigate(item.id)} className="relative overflow-hidden h-[138px] rounded-[22px] border border-[#B8902F] dark:border-[#C29B52] shadow-lg shadow-black/20 bg-[#1a0c08] flex flex-col items-center justify-end pb-3 active:scale-95 transition-transform">
+                            <ArtBotao nome={item.id === 'plans' ? 'planos' : item.id === 'messages' ? 'mural' : 'ranking'} />
+                            <strong className="relative font-cinzel font-extrabold text-sm text-[#F6E3B0] drop-shadow">{item.label}</strong>
                         </button>
                     ))}
                 </div>

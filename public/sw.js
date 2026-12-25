@@ -1,10 +1,10 @@
-// Service Worker v18.0: abre sem internet e não trava no Wi-Fi fraco
-const CACHE_NAME = 'adma-bible-v18.0';
+// Service Worker v19.0: abre sem internet e não trava no Wi-Fi fraco
+const CACHE_NAME = 'adma-bible-v19.0';
 const PAGE = '/index.html';
 const LIST = '/precache.json';
 const NAV_TIMEOUT = 3500;
 
-const PRECACHE_ASSETS = ['/icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.json'];
+const PRECACHE_ASSETS = ['/icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.json', '/art/ouro.webp', '/art/ebd.webp', '/art/disc.webp', '/art/devo.webp', '/art/planos.webp', '/art/ranking.webp', '/art/mural.webp'];
 
 // Nunca guardar a página HTML no lugar de um arquivo (o Vercel devolve index.html para o que não existe)
 const isFile = (res) => res && res.status === 200 && !(res.headers.get('content-type') || '').includes('text/html');
