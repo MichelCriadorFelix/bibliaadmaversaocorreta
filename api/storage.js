@@ -9,6 +9,9 @@ const stripSecrets = (collection, obj) => {
   return obj;
 };
 
+// Avatar novo tem cerca de 500 bytes: o que não couber ou não for v2 é ignorado
+const avatar2Valido = (a) => !!a && typeof a === 'object' && a.v === 2 && Buffer.byteLength(JSON.stringify(a)) <= 2048;
+
 export default async function handler(request, response) {
   // --- HEADERS CORS PADRÃO ---
   response.setHeader('Access-Control-Allow-Credentials', true);
@@ -190,6 +193,7 @@ export default async function handler(request, response) {
         const safeUpdates = { ...updates };
         delete safeUpdates.id;
         if (collection === 'reading_progress') delete safeUpdates.password_pin; // senha só muda por fluxo próprio
+        if (collection === 'reading_progress' && 'avatar2' in safeUpdates && !avatar2Valido(safeUpdates.avatar2)) delete safeUpdates.avatar2;
         const merged = { ...(prev.data || {}), ...safeUpdates, id: prev.id };
         const { error: upErr } = await supabase
             .from('adma_content')
@@ -239,6 +243,7 @@ export default async function handler(request, response) {
         }
 
         item.id = finalId; // Atualiza o objeto item com o ID definitivo
+        if (collection === 'reading_progress' && 'avatar2' in item && !avatar2Valido(item.avatar2)) delete item.avatar2;
 
         // Senha já cadastrada nunca é trocada por aqui (só pelo painel do pastor, em /api/discipulado)
         if (collection === 'reading_progress') {

@@ -356,7 +356,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                     <div className="h-24" style={{ background: 'linear-gradient(135deg,#3A1650,#6A2A7A)' }} />
                     <button onClick={() => setSelectedUser(null)} aria-label="Fechar" className="absolute top-2 right-2 w-11 h-11 rounded-full bg-black/50 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
                     <div className="px-4 pb-4 -mt-10 flex flex-col items-center">
-                        <span className="relative w-20 h-20 rounded-full border-[3px] border-[#EBD49A] flex items-center justify-center font-cinzel font-extrabold text-3xl text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>{inicial(selectedUser)}<AvatarImg config={avatarDe(selectedUser)} /></span>
+                        <span className="relative w-20 h-20 rounded-full border-[3px] border-[#EBD49A] flex items-center justify-center font-cinzel font-extrabold text-3xl text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>{inicial(selectedUser)}<AvatarImg config={avatarDe(selectedUser)} antigo={selectedUser.avatar} /></span>
                         <h2 className="mt-2 font-cinzel font-extrabold text-xl text-center text-gray-900 dark:text-white">{formatUserName(selectedUser.user_name)}</h2>
                         <span className="mt-1.5 text-xs font-bold px-3 py-1 rounded-full border border-[#D9B66C]/60 text-[#8B6A1F] dark:text-[#EBD49A]">{PRACA_GIL_ATIVA && selectedUser.church_unit === 'praca_gil' ? 'ADMA Praça Gil' : 'ADMA Sede (Vilar dos Teles)'}</span>
                         <div className="grid grid-cols-3 gap-2 w-full mt-3">
@@ -449,7 +449,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
 
             {userProgress?.id && (
                 <button onClick={() => setShowAvatar(true)} className="w-full min-h-[56px] rounded-[20px] px-3 flex items-center gap-3 text-left bg-white dark:bg-[#1F1C1B] border border-[#C5A059]/50 active:scale-[0.98] transition-transform">
-                    <span className="relative w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}><User className="w-5 h-5" /><AvatarImg config={meuAvatar} /></span>
+                    <span className="relative w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}><User className="w-5 h-5" /><AvatarImg config={meuAvatar} antigo={userProgress?.avatar} /></span>
                     <span className="flex-1 font-bold text-sm text-gray-900 dark:text-white">{meuAvatar ? 'Meu avatar' : 'Criar meu avatar bíblico'}</span>
                     <ChevronRight className="w-5 h-5 text-[#C5A059]" />
                 </button>
@@ -501,7 +501,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                                             className="absolute w-[30%] -translate-x-1/2 flex items-end justify-center active:scale-95 transition-transform"
                                             style={{ left: `${d.x * 100}%`, top: `${(d.y - d.alt * .972) * 100}%`, height: `${d.alt * 100}%` }}>
                                             {temAvatar
-                                                ? <AvatarCorpo config={config} anim={d.anim} reserva={inicialNoPodio} className="h-full w-auto max-w-none" />
+                                                ? <AvatarCorpo config={config} antigo={u.avatar} anim={d.anim} reserva={inicialNoPodio} className="h-full w-auto max-w-none" />
                                                 : inicialNoPodio}
                                         </button>
                                     );
@@ -532,7 +532,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                                     <strong className="w-7 shrink-0 text-center font-cinzel text-base text-[#8B6A1F] dark:text-[#D9B66C]">{lugar}</strong>
                                     <span className="relative w-11 h-11 shrink-0 rounded-full flex items-center justify-center font-cinzel font-extrabold text-white" style={{ background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>
                                         {inicial(u)}
-                                        <AvatarImg config={avatarDe(u)} />
+                                        <AvatarImg config={avatarDe(u)} antigo={u.avatar} />
                                         {online(u) && <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2 border-white dark:border-black" />}
                                     </span>
                                     <span className="flex-1 min-w-0">

@@ -4,7 +4,7 @@
 export type Caixa = number[]; // [x, y, largura, altura] no sistema do boneco
 
 export const CORPO: Caixa = [-30, -90, 660, 1210];
-export const BUSTO: Caixa = [110, 100, 380, 380];
+export const BUSTO: Caixa = [80, 0, 440, 440];
 export const ROSTO: Caixa = [120, 40, 360, 420];
 export const LISO = '#F3E8CC';
 
@@ -35,6 +35,12 @@ export const cabelosDe = (s: string) => (s === 'f' ? pronto.motor.CABELOS_F : pr
 
 // Mulher: sem barba, sem calça e sem "musculoso". `guarda` lembra o cabelo e a roupa de cada sexo.
 export function validar(c: any, guarda: any = PADRAO_SEXO) {
+    // Dado salvo que o motor não entende é descartado (volta ao padrão do desenho).
+    // "punho" é a única cor em #rrggbb; as demais são o nome de uma cor da paleta.
+    if (c.punho != null && !/^#[0-9a-f]{6}$/i.test(c.punho)) delete c.punho;
+    for (const k of ['corSob', 'corBar']) if (c[k] != null && !Object.prototype.hasOwnProperty.call(pronto.motor.CAB, c[k])) delete c[k];
+    for (const k of ['corCabeca', 'corGravata']) if (c[k] && !Object.prototype.hasOwnProperty.call(pronto.motor.PANO, c[k])) delete c[k];
+    if (c.fase != null && !(typeof c.fase === 'number' && c.fase >= 0 && c.fase <= 1)) delete c.fase;
     const s = c.sexo === 'f' ? 'f' : 'm';
     c.sexo = s;
     if (!(c.cabelo in cabelosDe(s))) c.cabelo = guarda[s].cabelo;
@@ -82,15 +88,25 @@ export function desenho(c: any, vb: Caixa) {
     return uri(svg(vb, liso + figura(c)));
 }
 
+// Pódio: 4 quadros do movimento num SVG só, trocados por CSS (sem piscar os olhos)
+const FASES = [0, 0.25, 0.44, 0.75];
+function figuraAnimada(c: any, vb: Caixa) {
+    pronto.motor._n = 0;
+    const quadros = FASES.map((fase, i) => `<g class="q" style="animation-delay:${(i - FASES.length) * 0.3}s">${pronto.motor.figura({ ...c, fase, fundo: 'creme' })}</g>`).join('');
+    const css = '.q{opacity:0;animation:q 1.2s steps(1,end) infinite}@keyframes q{0%{opacity:1}25%,100%{opacity:0}}' +
+        '@media (prefers-reduced-motion:reduce){.q{animation:none}.q:first-of-type{opacity:1}}';
+    return uri(svg(vb, `<style>${css}</style>${quadros}`));
+}
+
 // ---------- avatar salvo (ranking, perfil): guarda o que já desenhou ----------
 const guardados = new Map<string, string>();
-export function desenhoSalvo(config: any, tipo: 'busto' | 'corpo', movimento?: string) {
-    const chave = tipo + (movimento || '') + JSON.stringify(config);
+export function desenhoSalvo(config: any, tipo: 'busto' | 'corpo', movimento?: string, animado?: boolean) {
+    const chave = tipo + (movimento || '') + (animado ? 'a' : '') + JSON.stringify(config);
     let r = guardados.get(chave);
     if (!r) {
         const c = validar({ ...config, ...(movimento ? { movimento } : {}) });
         const dy = ajuste(c);
-        r = tipo === 'busto' ? desenho(c, [BUSTO[0], BUSTO[1] + dy, BUSTO[2], BUSTO[3]]) : desenhoFigura(c, [0, -60, 600, 1180]);
+        r = tipo === 'busto' ? desenho(c, [BUSTO[0], BUSTO[1] + dy, BUSTO[2], BUSTO[3]]) : (animado ? figuraAnimada : desenhoFigura)(c, [0, -110, 600, 1230]);
         if (guardados.size > 80) guardados.clear();
         guardados.set(chave, r);
     }

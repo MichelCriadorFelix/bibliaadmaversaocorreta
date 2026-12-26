@@ -195,7 +195,10 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
     const guarda = useRef<any>({ m: { ...PADRAO_SEXO.m }, f: { ...PADRAO_SEXO.f } });
     const inteiro = (c: any) => validar(c, guarda.current);
     const [cfg, setCfg] = useState<any>(() => {
-        if (ehV2(atual)) { const { v, ...salvo } = atual; return inteiro({ ...salvo }); }
+        if (ehV2(atual)) {
+            const { v, ...salvo } = atual;
+            try { const c = inteiro({ ...salvo }); MT._n = 0; MT.avatar(c); return c; } catch { /* salvo ilegível: começa do padrão */ }
+        }
         const sexo = antigo?.sexo === 'f' ? 'f' : 'm';
         return inteiro({ ...INICIAL, ...PADRAO_SEXO[sexo], sexo });
     });

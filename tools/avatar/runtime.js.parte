@@ -1,0 +1,64 @@
+(function(){'use strict';
+const $m={};
+$m.math={sin:Math.sin,cos:Math.cos,pi:Math.PI,hypot:Math.hypot,radians:d=>d*Math.PI/180,atan2:Math.atan2,sqrt:Math.sqrt,floor:Math.floor,ceil:Math.ceil,degrees:r=>r*180/Math.PI,atan:Math.atan,acos:Math.acos};
+const isObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&!(x instanceof Set);
+const B={};
+B.t=x=>{if(x===null||x===undefined||x===false||x===0||x==='')return false;if(x===true)return true;if(typeof x==='object'){if(Array.isArray(x))return x.length>0;if(x instanceof Set)return x.size>0;for(const k in x)return true;return false;}return true;};
+B.and=(a,b)=>B.t(a)?b():a; B.or=(a,b)=>B.t(a)?a:b();
+B.eq=(a,b)=>{if(a===b)return true;if(Array.isArray(a)&&Array.isArray(b))return a.length===b.length&&a.every((v,i)=>B.eq(v,b[i]));if(a==null&&b==null)return true;return false;};
+B.in_=(a,c)=>{if(typeof c==='string')return c.includes(a);if(Array.isArray(c))return c.some(v=>B.eq(v,a));if(c instanceof Set)return c.has(a);return Object.prototype.hasOwnProperty.call(c,a);};
+B.add=(a,b)=>Array.isArray(a)?a.concat(b):a+b;
+B.mul=(a,b)=>{if(typeof a==='number'&&typeof b==='number')return a*b;if(typeof b!=='number'){const t=a;a=b;b=t;}if(typeof a==='string')return a.repeat(Math.max(0,b));if(Array.isArray(a)){let r=[];for(let i=0;i<b;i++)r=r.concat(a);return r;}return a*b;};
+B.mod=(a,b)=>{if(typeof a==='string'){const v=Array.isArray(b)?b:[b];let i=0;return a.replace(/%(0?)(\d*)(?:\.(\d+))?([sdXxf%])/g,(m,z,w,p,t)=>{if(t==='%')return'%';let x=v[i++];if(t==='s')return B.s(x);let r=t==='d'?String(Math.trunc(x)):t==='f'?x.toFixed(p===undefined?6:+p):x.toString(16);if(t==='X')r=r.toUpperCase();return r.padStart(+w||0,z?'0':' ');});}return((a%b)+b)%b;};
+B.s=x=>x===null?'None':x===true?'True':x===false?'False':Array.isArray(x)?'('+x.join(', ')+')':String(x);
+// desempate para o par, como o Python
+B.fixo=(x,n)=>{const t=x*Math.pow(2,n+1);if(Number.isInteger(t)&&t%2!==0){const k=Math.pow(10,n);let q=Math.floor(x*k);if(q%2!==0)q++;return(q/k).toFixed(n);}return x.toFixed(n);};
+B.f=(x,spec)=>{const m=/^(0?)(\d*)(?:\.(\d+))?([dfXx]?)$/.exec(spec);let r=m[3]!==undefined?B.fixo(x,+m[3]):String(x);if(m[4]==='X')r=x.toString(16).toUpperCase();if(m[4]==='x')r=x.toString(16);return r.padStart(+m[2]||0,m[1]?'0':' ');};
+B.it=x=>(Array.isArray(x)||typeof x==='string'||x instanceof Set)?x:(x&&x[Symbol.iterator])?x:Object.keys(x);
+B.at=(x,i)=>(typeof i==='number'&&i<0)?x[x.length+i]:x[i];
+B.sl=(x,a,b,c)=>{if(c===null||c===1)return x.slice(a===null?0:a,b===null?x.length:b);const L=x.length,n=v=>v<0?v+L:v;const r=[];if(c>0){for(let i=a===null?0:n(a);i<(b===null?L:Math.min(n(b),L));i+=c)r.push(x[i]);}else{for(let i=a===null?L-1:n(a);i>(b===null?-1:n(b));i+=c)r.push(x[i]);}return typeof x==='string'?r.join(''):r;};
+B.def=(f,p)=>{f.__p=p;return f;};
+B.kw=(f,a,k)=>{const p=f.__p;if(!p)return f(...a,k);const v=a.slice();for(const n in k){const i=p.indexOf(n);if(i<0)throw new Error('kw '+n);while(v.length<i)v.push(undefined);v[i]=k[n];}return f(...v);};
+const unico=x=>Array.from(x);
+B.len=x=>typeof x==='string'||Array.isArray(x)?x.length:x instanceof Set?x.size:Object.keys(x).length;
+B.range=(a,b,c=1)=>{if(b===undefined){b=a;a=0;}const r=[];if(c>0)for(let i=a;i<b;i+=c)r.push(i);else for(let i=a;i>b;i+=c)r.push(i);return r;};
+B.enumerate=(x,s=0)=>unico(B.it(x)).map((v,i)=>[i+s,v]);
+B.zip=(...a)=>{const l=a.map(x=>unico(B.it(x)));const n=Math.min(...l.map(x=>x.length));return B.range(n).map(i=>l.map(x=>x[i]));};
+B.list=x=>x===undefined?[]:unico(B.it(x)).slice(); B.tuple=B.list;
+B.set=x=>new Set(x===undefined?[]:B.it(x));
+B.max=(...a)=>{const l=a.length===1?unico(B.it(a[0])):a;return l.reduce((m,v)=>v>m?v:m);};
+B.min=(...a)=>{const l=a.length===1?unico(B.it(a[0])):a;return l.reduce((m,v)=>v<m?v:m);};
+B.sum=x=>unico(B.it(x)).reduce((s,v)=>s+v,0);
+B.abs=Math.abs;
+B.round=(x,n)=>{const k=n?Math.pow(10,n):1,y=x*k,f=Math.floor(y),d=y-f;return(d>0.5?f+1:d<0.5?f:(f%2===0?f:f+1))/k;};
+B.int=(x,b)=>typeof x==='string'?parseInt(x,b||10):Math.trunc(x);
+B.float=x=>Number(x); B.str=x=>x===undefined?'':B.s(x);
+B.reversed=x=>unico(B.it(x)).slice().reverse();
+B.sorted=x=>unico(B.it(x)).slice().sort((a,b)=>a<b?-1:a>b?1:0);
+B.isinstance=(x,t)=>t===B.str?typeof x==='string':Array.isArray(x);
+const M=B.M={
+ get:(o,k,d=null)=>Object.prototype.hasOwnProperty.call(o,k)?o[k]:d,
+ items:o=>Object.entries(o), keys:o=>Object.keys(o), values:o=>Object.values(o),
+ update:(o,...a)=>{if(o instanceof Set){a.forEach(x=>B.it(x).forEach(v=>o.add(v)));}else Object.assign(o,...a);return null;},
+ replace:(s,a,b)=>s.split(a).join(b),
+ join:(s,l)=>unico(B.it(l)).join(s),
+ append:(l,v)=>{l.push(v);return null;}, extend:(l,v)=>{l.push(...B.it(v));return null;},
+ index:(s,v)=>{const i=s.indexOf(v);if(i<0)throw new Error('index');return i;},
+ find:(s,v)=>s.indexOf(v), count:(s,v)=>s.split(v).length-1,
+ split:(s,c)=>c===undefined?s.trim().split(/\s+/):s.split(c),
+ strip:(s,c)=>c===undefined?s.trim():s.replace(new RegExp('^['+c+']+|['+c+']+$','g'),''),
+ startswith:(s,p)=>Array.isArray(p)?p.some(x=>s.startsWith(x)):s.startsWith(p), endswith:(s,p)=>Array.isArray(p)?p.some(x=>s.endsWith(x)):s.endsWith(p),
+ upper:s=>s.toUpperCase(), lower:s=>s.toLowerCase(),
+ isalpha:s=>/^\p{L}+$/u.test(s), islower:s=>s.toLowerCase()===s&&s.toUpperCase()!==s,
+ add:(s,v)=>{s.add(v);return null;}, remove:(s,v)=>{if(s instanceof Set)s.delete(v);else s.splice(s.indexOf(v),1);return null;},
+ group:(m,i=0)=>m[i],
+ findall:(r,a,b)=>typeof r==='string'?findall(r,a):r===$m.re?findall(a,b):findall(r,a),
+ sub:(r,a,b,c)=>r===$m.re?sub(a,b,c):sub(r,a,b),
+ search:(r,a,b)=>r===$m.re?search(a,b):search(r,a)
+};
+const RX=new Map();
+const rx=(p,g)=>{if(p instanceof RegExp)p=p.source;const k=(g?'g':'')+p;let r=RX.get(k);if(!r){r=new RegExp(p,g?'g':'');RX.set(k,r);}r.lastIndex=0;return r;};
+const findall=(p,s)=>Array.from(s.matchAll(rx(p,true)),m=>m.length===1?m[0]:m.length===2?m[1]:m.slice(1));
+const sub=(p,rep,s)=>s.replace(rx(p,true),typeof rep==='string'?rep.replace(/\\(\d)/g,'$$$1'):(...a)=>{let n=a.length-2;if(typeof a[a.length-1]==='object')n--;return rep(a.slice(0,n));});
+const search=(p,s)=>rx(p,false).exec(s);
+$m.re={compile:p=>rx(p,true)};
