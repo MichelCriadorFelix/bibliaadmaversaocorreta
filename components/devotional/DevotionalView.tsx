@@ -11,6 +11,7 @@ import { paragrafos } from '../../utils/paragrafos';
 import { cenaDoDevocional, arteDaCena, CENAS } from './cenas';
 import { generateContent } from '../../services/geminiService';
 import { db } from '../../services/database';
+import { iniciar, useTarefa, segundoPlano, salvarNoApp, usePedido, atenderPedido, tarefaDe, Alvo } from '../../services/geracao';
 import { Devotional } from '../../types';
 import { BIBLE_BOOKS, CHURCH_NAME, CHURCH_INSTAGRAM } from '../../constants';
 import { Type as GenType } from "@google/genai";
@@ -35,8 +36,9 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
   const cardRef = useRef<HTMLElement>(null);
   const devotionalContentRef = useRef<HTMLDivElement>(null);
   const [sharingImage, setSharingImage] = useState(false);
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [loading, setLoading] = useState(false);
+  const pedido = usePedido();
+  const [currentDate, setCurrentDate] = useState(() => pedido?.tipo === 'devotional' ? new Date(`${pedido.date}T12:00:00`) : new Date());
+  const [carregando, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState('Carregando...');
   
   // Audio State
@@ -108,11 +110,38 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
   today.setHours(0,0,0,0); 
   
   const displayDateStr = format(currentDate, 'yyyy-MM-dd');
-  // Data que está na tela agora e datas com geração em andamento (evita pedido repetido e texto no dia errado).
+  // Data que está na tela agora (evita texto no dia errado). A geração vive fora da tela (services/geracao).
   const viewedDateRef = useRef(displayDateStr);
   viewedDateRef.current = displayDateStr;
-  const generatingRef = useRef<Set<string>>(new Set());
-  const [generationError, setGenerationError] = useState('');
+  const tarefa = useTarefa(`devotional:${displayDateStr}`);
+  const gerando = tarefa?.status === 'gerando';
+  const loading = carregando || gerando;
+  const generationError = tarefa?.status === 'erro' ? tarefa.erro || '' : '';
+  const comandoRef = useRef<string | null>(null); // regeneração pedida nesta tela
+
+  useEffect(() => {
+    if (pedido?.tipo !== 'devotional') return;
+    if (pedido.date !== displayDateStr) setCurrentDate(new Date(`${pedido.date}T12:00:00`));
+    atenderPedido();
+  }, [pedido]);
+
+  const statusAntes = useRef(tarefa?.status);
+  useEffect(() => {
+    const terminouAgora = statusAntes.current === 'gerando';
+    statusAntes.current = tarefa?.status;
+    if (tarefa?.status === 'pronto' && tarefa.item?.date === displayDateStr) {
+        setDevotional(tarefa.item);
+        setLoading(false);
+        if (comandoRef.current === tarefa.genId) {
+            comandoRef.current = null;
+            onShowToast('Devocional regenerado com nova formatação!', 'success');
+            setShowAdminControls(false);
+            setCustomCommand('');
+        }
+    } else if (tarefa?.status === 'erro' && terminouAgora) {
+        onShowToast('Erro ao gerar devocional', 'error');
+    }
+  }, [tarefa?.status]);
   const daysDiff = differenceInDays(currentDate, today);
   
   // Regras de Data
@@ -274,7 +303,6 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
 
   const loadDevotional = async () => {
     setDevotional(null);
-    setGenerationError('');
     isPlayingRef.current = false;
     setIsPlaying(false);
     currentChunkIndexRef.current = 0;
@@ -300,7 +328,10 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
         });
         if (viewedDateRef.current !== displayDateStr) return; // já mudou de dia
         
-        if (res.length > 0) {
+        const recente = tarefaDe(`devotional:${displayDateStr}`);
+        if (recente?.status === 'pronto' && recente.item?.date === displayDateStr) {
+            setDevotional(recente.item); // recém-gerado vale mais que a cópia do aparelho
+        } else if (res.length > 0) {
             const foundDevotional = res[0];
             if (isExpired) {
                 setStatusMessage('Limpando registros antigos...');
@@ -311,8 +342,9 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
             }
         } else {
             // Automático só para hoje; passar por dias antigos não dispara geração.
-            if (displayDateStr === format(new Date(), 'yyyy-MM-dd')) {
-                await generateDevotional(); 
+            // Se a última tentativa falhou, espera o toque em "Tentar de novo" (não gasta cota sozinho).
+            if (displayDateStr === format(new Date(), 'yyyy-MM-dd') && !tarefaDe(`devotional:${displayDateStr}`)) {
+                generateDevotional();
             } else {
                 setDevotional(null);
             }
@@ -320,20 +352,17 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
     } catch (e) {
         console.error("Error loading devotional", e);
     } finally {
-        // Se a geração desta data ainda está em andamento, o indicador continua na tela.
-        if (viewedDateRef.current === displayDateStr && !generatingRef.current.has(displayDateStr)) setLoading(false);
+        if (viewedDateRef.current === displayDateStr) setLoading(false);
     }
   };
 
-  const generateDevotional = async (customInstruction?: string) => {
+  const generateDevotional = (customInstruction?: string) => {
     if (customInstruction && !isAdmin) return;
 
     const targetDate = displayDateStr;
     setStatusMessage('Explorando as Escrituras...');
-    setLoading(true);
-    if (generatingRef.current.has(targetDate)) return;
-    generatingRef.current.add(targetDate);
-    setGenerationError('');
+    // Regenerar (admin com texto já na tela) substitui; o resto só cria o que falta
+    const substituir = !!isAdmin && (customInstruction !== undefined || !!devotional);
     
     let instruction = customInstruction;
     if (!instruction) {
@@ -381,37 +410,15 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
         required: ["title", "reference", "verse_text", "summary", "body", "prayer"]
     };
 
-    try {
-        const res = await generateContent(prompt, schema, false, 'devotional');
-        if (!res || !res.title) throw new Error("Falha na geração");
-
-        const data: Devotional = { ...res, date: targetDate, is_published: true };
-        const existingItems = await db.entities.Devotional.filter({ date: targetDate });
-        if (existingItems.length > 0) {
-            for (const item of existingItems) {
-                if (item.id) await db.entities.Devotional.delete(item.id);
-            }
-        }
-
-        await db.entities.Devotional.create(data);
-        if (viewedDateRef.current !== targetDate) return;
-        setDevotional(data);
-        
-        if (customInstruction) {
-            onShowToast('Devocional regenerado com nova formatação!', 'success');
-            setShowAdminControls(false);
-            setCustomCommand('');
-        }
-    } catch (e) {
-        console.error(e);
-        if (viewedDateRef.current === targetDate) {
-            setGenerationError(e instanceof Error ? e.message : 'Falha na geração');
-            onShowToast('Erro ao gerar devocional', 'error');
-        }
-    } finally {
-        generatingRef.current.delete(targetDate);
-        if (viewedDateRef.current === targetDate) setLoading(false);
-    }
+    const alvo: Alvo = { tipo: 'devotional', date: targetDate };
+    iniciar(alvo, async (genId) => {
+        if (substituir) comandoRef.current = genId;
+        const bg = segundoPlano(alvo, genId, substituir, !!isAdmin);
+        const res = await generateContent(prompt, schema, false, 'devotional', undefined, undefined, bg);
+        if (bg.salvo) return bg.salvo;
+        if (!res?.title || !res.body || !res.verse_text || !res.prayer) throw new Error('A resposta veio incompleta. Tente de novo.');
+        return salvarNoApp(alvo, { ...res, date: targetDate, is_published: true, gen_id: genId }, substituir);
+    });
   };
 
   const togglePlay = () => {
@@ -665,6 +672,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
                 </div>
                 <h2 className="font-cinzel text-xl font-black text-primary-deep dark:text-white tracking-widest">{statusMessage}</h2>
                 <p className="text-[10px] font-montserrat uppercase tracking-[0.3em] text-gray-400 mt-3 animate-pulse">Preparando o alimento diário...</p>
+                {gerando && <p className="font-montserrat text-sm text-gray-600 dark:text-gray-300 mt-5 px-6">Pode sair desta tela. Avisamos quando ficar pronto.</p>}
             </div>
         ) : isFuture ? (
             <div className="text-center py-20 pt-32">

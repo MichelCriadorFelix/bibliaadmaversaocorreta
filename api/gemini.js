@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { groundQuotes, getChapterTextACF, getReferencedPassagesACF } from "./_bibleGrounding.js";
 import { getLexiconBlock } from "./_lexicon.js";
 import { getJosephusPassage } from "./_primarySources.js";
+import { salvarGerado } from "./_salvarGerado.js";
 
 /**
  * CONFIGURAÇÃO PARA VERCEL SERVERLESS FUNCTIONS - LOAD BALANCER & TIMEOUT RESILIENT
@@ -1753,7 +1754,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         : /TIMEOUT/i.test(m) ? 'tempo esgotado' : /404|NOT_FOUND|no longer available/i.test(m) ? 'modelo indisponível para a chave (404)'
         : /API key not valid|API_KEY_INVALID/i.test(m) ? 'chave inválida' : 'erro: ' + String(m).substring(0, 80);
     const useInteractions = isInteractionsModel(selectedModel);
-    const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 35000 : 25000) : (isHeavyLessonTask ? 220000 : (hydrogen ? 65000 : 40000));
+    const perKeyTimeoutMs = isInteractiveTask ? (hydrogen ? 35000 : 25000) : (isHeavyLessonTask ? 220000 : taskType === 'devotional' ? 110000 : (hydrogen ? 65000 : 40000));
     const maxBatchTime = isInteractiveTask ? 50000 : taskType === 'devotional' ? 80000 : 210000; // margem segura para não atingir o corte de 300s da Vercel
 
     let stallDowngrades = 0; // quantas vezes uma requisição travou; cada uma baixa o raciocínio em um degrau
@@ -2431,6 +2432,14 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             rotationLog: triedKeysLog,
             poolTotal: uniqueKeys.length 
         };
+        // Devocional, comentário e dicionário: salva aqui mesmo, porque a pessoa pode ter saído do app.
+        // A função continua até o fim mesmo com o celular desconectado (supportsCancellation não está ligado).
+        if (body?.salvar) {
+            try {
+                const item = await withTimeout(salvarGerado(supabase, body.salvar, taskType, sanitizedText), 8000, 'SAVE_TIMEOUT');
+                if (item) okPayload.salvo = item;
+            } catch (e) { console.error('[Gemini Proxy] não salvou o conteúdo gerado:', e?.message); }
+        }
         if (streamStarted) { emit({ type: 'result', ...okPayload }); return response.end(); }
         return response.status(200).json(okPayload);
     } else {

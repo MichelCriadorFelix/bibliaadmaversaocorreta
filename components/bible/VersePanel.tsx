@@ -3,6 +3,7 @@ import { paragrafos } from '../../utils/paragrafos';
 import { X, BookOpen, Languages, Loader2, RefreshCw, AlertTriangle, Send, Lock, Save, Sparkles, Volume2, Pause, Play, FastForward, MessageCircle, User, Bot, Battery, Edit, Command, FileText, ShieldCheck, StopCircle, Highlighter } from 'lucide-react';
 import { db } from '../../services/database';
 import { generateContent } from '../../services/geminiService';
+import { iniciar, useTarefa, segundoPlano, salvarNoApp, tarefaDe, esquecer, Alvo } from '../../services/geracao';
 import { generateVerseKey } from '../../constants';
 import { DictionaryEntry, Commentary, ContentReport, Highlight } from '../../types';
 import { Type } from "@google/genai";
@@ -48,6 +49,7 @@ interface VersePanelProps {
   userName?: string;
   userProgress?: any;
   onProgressUpdate?: (u: any) => void;
+  abrirAba?: { aba: 'professor' | 'dicionario'; n: number } | null;
 }
 
 interface ChatMessage {
@@ -62,11 +64,11 @@ const BASE_DAILY_LIMIT = 3;
 const BONUS_CHAPTER_STEP = 10; 
 const MAX_DAILY_LIMIT = 15; 
 
-export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, chapter, isAdmin, onShowToast, userProgress, onProgressUpdate }: VersePanelProps) {
+export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, chapter, isAdmin, onShowToast, userProgress, onProgressUpdate, abrirAba }: VersePanelProps) {
   const [activeTab, setActiveTab] = useState<'professor' | 'dicionario' | 'chat'>('professor');
   const [commentary, setCommentary] = useState<Commentary | null>(null);
   const [dictionary, setDictionary] = useState<DictionaryEntry | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [carregando, setLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   
   // Highlight State (NOVO)
@@ -104,6 +106,39 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
   const verseKey = generateVerseKey(book, chapter, verseNumber);
   const isOT = OLD_TESTAMENT_BOOKS.includes(book);
   const lang = isOT ? 'hebraico' : 'grego';
+
+  // Geração em segundo plano do que está aberto (a aba visível não recebe o aviso global)
+  const chaveC = `commentary:${verseKey}`;
+  const chaveD = `dictionary:${verseKey}`;
+  const tarefaC = useTarefa(isOpen && activeTab === 'professor' ? chaveC : null) || tarefaDe(chaveC);
+  const tarefaD = useTarefa(isOpen && activeTab === 'dicionario' ? chaveD : null) || tarefaDe(chaveD);
+  const tarefaDaAba = activeTab === 'professor' ? tarefaC : activeTab === 'dicionario' ? tarefaD : undefined;
+  const gerando = tarefaDaAba?.status === 'gerando';
+  const loading = carregando || gerando;
+  const verseKeyRef = useRef(verseKey);
+  verseKeyRef.current = verseKey;
+
+  useEffect(() => { if (abrirAba) setActiveTab(abrirAba.aba); }, [abrirAba?.n]);
+
+  useEffect(() => {
+      if (tarefaC?.status === 'pronto' && tarefaC.item?.verse_key === verseKey) { setCommentary(tarefaC.item); setShowAiInput(false); }
+  }, [tarefaC?.status, verseKey]);
+  useEffect(() => {
+      if (tarefaD?.status === 'pronto' && tarefaD.item?.verse_key === verseKey) setDictionary(tarefaD.item);
+  }, [tarefaD?.status, verseKey]);
+
+  // Toast só quando termina com o painel aberto neste versículo
+  const anterior = useRef<Record<string, string | undefined>>({});
+  useEffect(() => {
+      for (const t of [tarefaC, tarefaD]) {
+          if (!t) continue;
+          if (isOpen && anterior.current[t.chave] === 'gerando') {
+              if (t.status === 'erro') onShowToast(`Erro: ${t.erro}`, 'error');
+              if (t.status === 'pronto') onShowToast(t.alvo.tipo === 'commentary' ? 'Comentário exegético gerado!' : 'Dicionário (Fonte Primária + Geografia) gerado!', 'success');
+          }
+          anterior.current[t.chave] = t.status;
+      }
+  }, [tarefaC?.status, tarefaD?.status, isOpen]);
 
   const isPlayingRef = useRef(false);
   const currentSpeechIdRef = useRef<string | null>(null);
@@ -233,12 +268,18 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
   };
 
   const loadContent = async () => {
+    const chaveCarregada = verseKey;
     setLoading(true);
     try {
         const [commRes, dictRes] = await Promise.all([
             db.entities.Commentary.filter({ verse_key: verseKey }),
             db.entities.Dictionary.filter({ verse_key: verseKey })
         ]);
+
+        if (verseKeyRef.current !== chaveCarregada) return; // já é outro versículo
+        const pronta = (c: string) => { const t = tarefaDe(c); return t?.status === 'pronto' ? t.item : null; };
+        if (pronta(chaveC)) commRes.splice(0, commRes.length, pronta(chaveC));
+        if (pronta(chaveD)) dictRes.splice(0, dictRes.length, pronta(chaveD));
 
         if (commRes && commRes.length > 0 && commRes[0].verse_key === verseKey) {
             setCommentary(commRes[0]);
@@ -491,8 +532,8 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
       );
   };
 
-  const generateDictionary = async () => {
-    setLoading(true);
+  const generateDictionary = () => {
+    const substituir = isAdmin && !!dictionary;
     onShowToast(`Analisando texto integral (${lang})...`, 'info');
 
     const prompt = `
@@ -556,34 +597,28 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
       required: ["hebrewGreekText", "phoneticText", "words"]
     };
 
-    try {
-      const response = await generateContent(prompt, schema, false, 'dictionary', { book, chapter, verse: verseNumber });
-      const data: DictionaryEntry = {
-        book, chapter, verse: verseNumber, verse_key: verseKey,
+    const alvo: Alvo = { tipo: 'dictionary', book, chapter, verse: verseNumber, verse_key: verseKey };
+    iniciar(alvo, async (genId) => {
+      const bg = segundoPlano(alvo, genId, substituir, isAdmin);
+      const response = await generateContent(prompt, schema, false, 'dictionary', { book: alvo.book, chapter: alvo.chapter, verse: alvo.verse }, undefined, bg);
+      if (bg.salvo) return bg.salvo;
+      if (!response?.hebrewGreekText || !response.words?.length) throw new Error('A resposta veio incompleta. Tente de novo.');
+      return salvarNoApp(alvo, {
+        book: alvo.book, chapter: alvo.chapter, verse: alvo.verse, verse_key: alvo.verse_key,
         original_text: response.hebrewGreekText,
         transliteration: response.phoneticText,
-        key_words: response.words || []
-      };
-
-      setIsSaving(true);
-      await db.entities.Dictionary.create(data);
-      setDictionary(data);
-      onShowToast('Dicionário (Fonte Primária + Geografia) gerado!', 'success');
-    } catch (e: any) {
-      onShowToast(`Erro: ${e.message}`, 'error');
-    } finally {
-      setLoading(false);
-      setIsSaving(false);
-    }
+        key_words: response.words,
+        gen_id: genId
+      }, substituir);
+    });
   };
 
-  const generateCommentary = async () => {
-    setLoading(true);
+  const generateCommentary = () => {
+    const substituir = isAdmin && !!commentary;
     const customPromptAddon = customAiInstruction 
         ? `\n\nATENÇÃO - INSTRUÇÃO ESPECIAL DO ADMIN: ${customAiInstruction}` 
         : "";
 
-    try {
         const verseText = verse;
         const prompt = `
             ATUE COMO: Professor Michel Felix.
@@ -639,23 +674,17 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
             --- ESTILO VISUAL ---
             Texto corrido, elegante, inspirador e fácil de ler.
         `;
-        const text = await generateContent(prompt, null, false, 'commentary', { book, chapter, verse: verseNumber });
-        const data = { 
-            ...(commentary || {}),
-            book, chapter, verse: verseNumber, verse_key: verseKey, commentary_text: text 
-        };
-        
-        setIsSaving(true);
-        await db.entities.Commentary.create(data);
-        setCommentary(data as Commentary);
-        onShowToast('Comentário exegético gerado!', 'success');
-        setShowAiInput(false); 
-    } catch (e: any) {
-        onShowToast(`Erro: ${e.message}`, 'error');
-    } finally {
-        setLoading(false);
-        setIsSaving(false);
-    }
+        const alvo: Alvo = { tipo: 'commentary', book, chapter, verse: verseNumber, verse_key: verseKey };
+        iniciar(alvo, async (genId) => {
+            const bg = segundoPlano(alvo, genId, substituir, isAdmin);
+            const text = await generateContent(prompt, null, false, 'commentary', { book: alvo.book, chapter: alvo.chapter, verse: alvo.verse }, undefined, bg);
+            if (bg.salvo) return bg.salvo;
+            if (typeof text !== 'string' || text.trim().length < 200) throw new Error('A resposta veio incompleta. Tente de novo.');
+            return salvarNoApp(alvo, {
+                book: alvo.book, chapter: alvo.chapter, verse: alvo.verse, verse_key: alvo.verse_key,
+                commentary_text: text, gen_id: genId
+            }, substituir);
+        });
   };
 
   const handleManualSave = async () => {
@@ -668,6 +697,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
               commentary_text: manualEditText
           };
           await db.entities.Commentary.create(data);
+          esquecer(chaveC); // a edição manual passa a valer
           setCommentary(data as Commentary);
           setIsEditingCommentary(false);
           onShowToast('Edição manual salva!', 'success');
@@ -793,6 +823,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                         <Loader2 className="w-10 h-10 animate-spin mb-2" />
                         <p className="font-cinzel">Consultando o Mestre...</p>
                         {isSaving && <p className="text-xs mt-2 font-bold animate-pulse">Salvando no Banco de Dados...</p>}
+                        {gerando && <p className="font-montserrat text-sm text-center mt-3 px-8 text-gray-600 dark:text-gray-300">Pode fechar ou sair. Avisamos quando ficar pronto.</p>}
                     </div>
                 ) : (
                     <>

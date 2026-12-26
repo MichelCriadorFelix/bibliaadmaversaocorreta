@@ -110,7 +110,9 @@ export const generateContent = async (
   isLongOutput: boolean = false,
   taskType: TaskType = 'general',
   context?: GenerationContext,
-  onProgress?: (progress: GenerationProgress) => void
+  onProgress?: (progress: GenerationProgress) => void,
+  // Segundo plano: o servidor salva sozinho; antes de repetir um pedido, confere se já foi salvo
+  bg?: { salvar: object; onSalvo: (item: any) => void; recuperar: (esperarAte: number) => Promise<boolean> }
 ) => {
     // 1. Carrega de antemão as chaves que bateram limite recentemente (em cooldown)
     const cachedExhausted = getCachedExhaustedHashes();
@@ -125,7 +127,7 @@ export const generateContent = async (
     const maxClientCycles = isShortTask ? 3 : 40;
     const heavyDeadline = Date.now() + 9 * 60 * 1000;
     const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_FAST_MODEL);
-    const cycleTimeoutMs = isInteractive ? 55000 : taskType === 'devotional' ? 100000 : 280000;
+    const cycleTimeoutMs = isInteractive ? 55000 : taskType === 'devotional' ? 135000 : 280000;
     let lastErrorMessage = "Falha na comunicação com o Professor Virtual.";
     let overloadCycles = 0; // ciclos seguidos em que TODAS as falhas foram "alta demanda" (503)
 
@@ -138,6 +140,7 @@ export const generateContent = async (
 
     for (let cycle = 1; cycle <= maxClientCycles; cycle++) {
         let progressTimer: any = null;
+        const pedidoEm = Date.now();
         try {
             const attemptedCount = allRotationLogs.length;
             const startPct = Math.min(8 + Math.floor((attemptedCount / 43) * 72), 32);
@@ -202,7 +205,8 @@ export const generateContent = async (
                     stream: isLessonStream,
                     model: modelForRequest,
                     excludedKeyHashes: Array.from(attemptedHashes),
-                    batchSize: 3
+                    batchSize: 3,
+                    salvar: bg?.salvar
                 })
             });
             // (o relógio de progresso só para depois de ler o stream inteiro)
@@ -305,6 +309,7 @@ export const generateContent = async (
                 });
                 console.groupEnd();
 
+                if (data.salvo) bg?.onSalvo(data.salvo);
                 const text = data.text;
                 if (jsonSchema) {
                     try {
@@ -348,7 +353,7 @@ export const generateContent = async (
 
             if (serverSaysOverloaded && isShortTask && overloadCycles >= 2) break;
             if (!isShortTask && Date.now() > heavyDeadline) break;
-            if (taskType === 'devotional' && Date.now() > heavyDeadline - 7 * 60 * 1000) break; // teto de ~2 min
+            if (taskType === 'devotional' && Date.now() > heavyDeadline - 9 * 60 * 1000 + 100 * 1000) break; // depois de ~100 s não começa outra volta
 
             if (serverSaysOverloaded && !isShortTask) {
                 // Espera crescente (10 s, 15 s, 22 s ... até 60 s) e tenta de novo o mesmo modelo, sem trocar sozinho
@@ -380,6 +385,11 @@ export const generateContent = async (
             if (error.name === 'AbortError') {
                 lastErrorMessage = "Tempo de resposta excedido para este lote de chaves.";
             }
+            // Sem resposta (app em segundo plano, rede caiu): o servidor pode ainda estar gerando. Espera antes de repetir.
+            const semResposta = error.name === 'AbortError' || error instanceof TypeError;
+            if (bg && semResposta && await bg.recuperar(Math.max(pedidoEm + 90000, Date.now() + 20000))) return null;
+            if (!isShortTask && Date.now() > heavyDeadline) break;
+            if (taskType === 'devotional' && Date.now() > heavyDeadline - 9 * 60 * 1000 + 100 * 1000) break;
             await new Promise(resolve => setTimeout(resolve, 300));
         }
     }

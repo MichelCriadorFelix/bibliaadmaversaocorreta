@@ -7,6 +7,8 @@ import BibleReader from './components/bible/BibleReader';
 import AdminPasswordModal from './components/modals/AdminPasswordModal';
 import ChallengeInviteToast from './components/modals/ChallengeInviteToast';
 import Toast from './components/ui/Toast';
+import AvisoGeracao from './components/ui/AvisoGeracao';
+import { esquecerTudo } from './services/geracao';
 import NetworkStatus from './components/ui/NetworkStatus';
 import { db, syncManager } from './services/database';
 import { AppConfig, DynamicModule } from './types';
@@ -560,6 +562,7 @@ export default function App() {
   const handleLogout = () => {
       if(window.confirm("Deseja realmente sair e trocar de usuário?")) {
           localStorage.removeItem('adma_user');
+          esquecerTudo();
           setUser(null);
           setUserProgress(null);
           setIsAuthenticated(false);
@@ -744,6 +747,7 @@ export default function App() {
           )}
 
           <NetworkStatus />
+          <AvisoGeracao onNavigate={handleNavigate} />
           {toast.msg && <Toast message={toast.msg} type={toast.type} onClose={() => setToast({ ...toast, msg: '' })} />}
       </div>
       </React.Suspense>

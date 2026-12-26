@@ -2,6 +2,7 @@ import { CHAVE_LEITURA } from '../dashboard/AvisoInicio';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ChevronLeft, Settings, Type, Play, Pause, CheckCircle, ChevronRight, List, Book, ChevronDown, RefreshCw, WifiOff, Zap, Volume2, X, FastForward, Search, Trash2, Sparkles, Loader2, Clock, Lock, Bookmark, CloudUpload, AlertTriangle, Highlighter, BookOpen } from 'lucide-react';
 import VersePanel from './VersePanel';
+import { usePedido, atenderPedido } from '../../services/geracao';
 import { PremiumNavigator } from './PremiumNavigator';
 import { db } from '../../services/database';
 import { BibleService } from '../../services/bibleService';
@@ -43,6 +44,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
         if (initialChapter && initialChapter !== chapter) setChapter(initialChapter);
     }, [initialBook, initialChapter]);
     const [verses, setVerses] = useState<{number: number, text: string}[]>([]);
+    const versesDe = useRef(''); // de qual capítulo são os versículos carregados
     
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState('');
@@ -157,6 +159,27 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
         }
     }, [loading, initialVerse, verses]);
 
+    // Veio do aviso "Pronto, toque para ver": abre o versículo na aba certa
+    const pedido = usePedido();
+    const [abrirAba, setAbrirAba] = useState<{ aba: 'professor' | 'dicionario'; n: number } | null>(null);
+    useEffect(() => {
+        if (!pedido || pedido.tipo === 'devotional') return;
+        if (pedido.book !== book || pedido.chapter !== chapter) {
+            setSelectedVerse(null);
+            setBook(pedido.book);
+            setChapter(pedido.chapter);
+            return;
+        }
+        if (errorMsg) { atenderPedido(); return; }
+        if (loading || versesDe.current !== `${book} ${chapter}`) return;
+        const v = verses.find(x => x.number === pedido.verse);
+        if (v) {
+            setAbrirAba({ aba: pedido.tipo === 'commentary' ? 'professor' : 'dicionario', n: pedido.n });
+            setSelectedVerse(v);
+        }
+        atenderPedido();
+    }, [pedido, book, chapter, loading, verses, errorMsg]);
+
     const fetchChapter = async () => {
         setLoading(true);
         setErrorMsg('');
@@ -165,6 +188,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
         
         try {
             const result = await BibleService.getChapter(book, chapter);
+            versesDe.current = `${book} ${chapter}`;
             setVerses(result.verses);
             setSourceMode(result.source);
         } catch (e: any) {
@@ -500,6 +524,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
                 userName={userProgress?.user_name}
                 userProgress={userProgress}
                 onProgressUpdate={onProgressUpdate}
+                abrirAba={abrirAba}
             />
         </div>
     );
