@@ -39,7 +39,8 @@ function montarCategorias(AV: any) {
     const cores = () => pares(MT.PANO, (v, k) => [MT.NOME_PANO[k], v[0]]);
     const atual = (c: any) => c.roupa in RP.ATUAIS;
     const fundos: any = { creme: 'Liso', deserto: 'Deserto', templo: 'Templo', palacio: 'Palácio', mar: 'Mar Vermelho', sinai: 'Monte Sinai', jardim: 'Jardim', noite: 'Noite', ...MA.FUNDOS_NOVOS };
-    const roupas = (hoje: boolean) => (c: any): Opcao[] => MT.roupas_de(c.sexo).filter((k: string) => (k in RP.ATUAIS) === hoje).map((k: string) => [k, MT.nome_roupa(k, c.sexo)]);
+    // Uma lista só (as de hoje primeiro, depois as bíblicas): escolher numa lista não troca a escolha de outra
+    const roupas = (c: any): Opcao[] => [true, false].flatMap(hoje => MT.roupas_de(c.sexo).filter((k: string) => (k in RP.ATUAIS) === hoje).map((k: string): Opcao => [k, MT.nome_roupa(k, c.sexo)]));
     const cats: [string, Parte[]][] = [
         ['Pessoa', [
             ['sexo', 'Homem ou mulher', lista([['m', 'Homem'], ['f', 'Mulher']]), 'corpo'],
@@ -65,8 +66,7 @@ function montarCategorias(AV: any) {
             ['grisalho', 'Fios brancos', lista(pares(MA.GRIS, (v, k) => (k ? v : 'Sem'))), 'cabelo'],
             ['barba', 'Barba', c => (c.sexo === 'm' ? pares(MT.BARBA) : []), 'barba']]],
         ['Roupa', [
-            ['roupa', 'Roupas de hoje', roupas(true), 'roupa'],
-            ['roupa', 'Roupas bíblicas', roupas(false), 'roupa'],
+            ['roupa', 'Roupa', roupas, 'roupa'],
             ['cor', 'Cor', cores, 'roupa', true],
             ['cor2', 'Segunda cor', cores, 'roupa', true],
             ['calca', 'Calça', c => (c.sexo === 'm' && atual(c) ? pares(RP.CALCAS) : []), 'pernas'],
@@ -187,6 +187,7 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
     const AV = motor();
     const { motor: MT, mais: MA, roupas: RP, prontos: PR } = AV;
     const { cats, fundos } = useMemo(() => montarCategorias(AV), []);
+    const roupaDeHoje = (k: any) => k in RP.ATUAIS;
     const imagemAntiga = useMemo(() => {
         if (ehV2(atual) || !antigo || typeof antigo !== 'object') return '';
         try { return avatar(antigo, 'nada', 'corpo'); } catch { return ''; }
@@ -401,8 +402,11 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                                 {k === 'item' && ['bencao', 'atras'].includes(valor('movimento')) && <Aviso>Na pose atual as mãos ficam sem objeto. Mude em "Pose" para ver.</Aviso>}
                                 {k === 'cabelo' && (MT.COBRE.has(valor('cabeca')) || valor('cabeca') === 'elmo') && <Aviso>O pano na cabeça esconde o cabelo. Mude em "Acessórios", "Na cabeça".</Aviso>}
                                 <div className="grid grid-cols-2 gap-2">
-                                    {f(cfg).map(([v, n]) => (
+                                    {f(cfg).map(([v, n], i, todas) => (
                                         <React.Fragment key={String(v)}>
+                                            {k === 'roupa' && (i === 0 || roupaDeHoje(v) !== roupaDeHoje(todas[i - 1][0])) && (
+                                                <h2 className="col-span-2 font-cinzel font-extrabold text-[17px] text-[#7F170F] dark:text-[#EBD49A] mt-2">{roupaDeHoje(v) ? 'Roupas de hoje' : 'Roupas bíblicas'}</h2>
+                                            )}
                                             {Cartao({
                                                 id: `${k}:${v}`, marcado: valor(k) === v, acao: () => mudar({ [k]: v }), rotulo: cor ? n[0] : n,
                                                 figura: cor
