@@ -194,7 +194,17 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
 
     const guarda = useRef<any>({ m: { ...PADRAO_SEXO.m }, f: { ...PADRAO_SEXO.f } });
     const inteiro = (c: any) => validar(c, guarda.current);
+    // Rascunho: se sair sem querer (até pelo voltar do celular), o que foi montado não se perde
+    const chaveRascunho = `adma_avatar_rascunho_${nome}`;
+    const rascunho = useMemo(() => {
+        try {
+            const c = inteiro(JSON.parse(localStorage.getItem(chaveRascunho) || 'null'));
+            MT._n = 0; MT.avatar(c); return localStorage.getItem(chaveRascunho) ? c : null;
+        } catch { return null; }
+    }, []);
+    const apagarRascunho = () => { try { localStorage.removeItem(chaveRascunho); } catch { /* sem armazenamento */ } };
     const [cfg, setCfg] = useState<any>(() => {
+        if (rascunho) return rascunho;
         if (ehV2(atual)) {
             const { v, ...salvo } = atual;
             try { const c = inteiro({ ...salvo }); MT._n = 0; MT.avatar(c); return c; } catch { /* salvo ilegível: começa do padrão */ }
@@ -210,16 +220,22 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
     const [perto, setPerto] = useState(false);
     const [salvando, setSalvando] = useState(false);
     const [confirmar, setConfirmar] = useState(false);
+    const [mudou, setMudou] = useState(!!rascunho);
+    const [saindo, setSaindo] = useState(false);
+    const [zerando, setZerando] = useState(false);
+    useEffect(() => { if (mudou) try { localStorage.setItem(chaveRascunho, JSON.stringify(cfg)); } catch { /* sem armazenamento */ } }, [cfg, mudou]);
     const rolagem = useRef<HTMLDivElement>(null);
     useEffect(() => { rolagem.current?.scrollTo(0, 0); }, [tela, cat, sub, aberto]);
     useEffect(() => { guarda.current[cfg.sexo] = { cabelo: cfg.cabelo, roupa: cfg.roupa }; }, [cfg]);
 
     const mudar = (novo: any, completo?: boolean) => {
+        setMudou(true);
         setHistorico(h => [...h.slice(-29), cfg]);
         setCfg(inteiro(completo ? { ...novo } : { ...cfg, ...novo }));
     };
     const desfazer = () => {
         if (!historico.length) return;
+        setMudou(true);
         setCfg(historico[historico.length - 1]);
         setHistorico(historico.slice(0, -1));
     };
@@ -306,8 +322,11 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
     const salvar = async () => {
         setConfirmar(false);
         setSalvando(true);
-        try { await onSave({ v: 2, ...cfg }); } finally { setSalvando(false); }
+        setSaindo(false);
+        try { await onSave({ v: 2, ...cfg }); apagarRascunho(); setMudou(false); } finally { setSalvando(false); }
     };
+    const pedirSalvar = () => (imagemAntiga ? setConfirmar(true) : salvar());
+    const voltar = () => (mudou ? setSaindo(true) : onClose());
     const irMenu = () => { setTela('menu'); setPerto(false); setAberto(false); };
 
     const parte = tela === 'partes' ? validas[iSub] : null;
@@ -316,8 +335,8 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
 
     return (
         <>
-            <Topo onClose={onClose} nome={nome}>
-                <button type="button" onClick={() => (imagemAntiga ? setConfirmar(true) : salvar())} disabled={salvando} className="min-h-[48px] px-5 rounded-full font-bold flex items-center gap-2" style={OURO}>
+            <Topo onClose={voltar} nome={nome}>
+                <button type="button" onClick={pedirSalvar} disabled={salvando} className="min-h-[48px] px-5 rounded-full font-bold flex items-center gap-2" style={OURO}>
                     {salvando && <Loader2 className="w-4 h-4 animate-spin" />} {salvando ? 'Salvando' : 'Salvar'}
                 </button>
             </Topo>
@@ -345,6 +364,7 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                 <div className="w-full max-w-md mx-auto px-3 py-2 pb-4">
                     {tela === 'menu' && (
                         <>
+                            {rascunho && <Aviso>Recuperamos o avatar que você estava montando. Toque em <strong>Salvar meu avatar</strong> para ficar com ele.</Aviso>}
                             {imagemAntiga && (
                                 <div className="flex items-center gap-3 rounded-2xl border-2 border-[#C29B52]/50 bg-white dark:bg-[#1F1C1B] p-2 mb-2">
                                     <img alt="Seu avatar de hoje" src={imagemAntiga} className="h-20 w-auto shrink-0" />
@@ -361,7 +381,10 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                                     <button key={n} type="button" onClick={() => { setCat(i); setSub(0); setAberto(false); setTela('partes'); setPerto(n === 'Rosto' || n === 'Cabelo'); }} className={`${linha} !min-h-[60px] !text-[17px]`}>{n}</button>
                                 ))}
                             </nav>
-                            <button type="button" onClick={recomecar} className={`${linha} w-full mt-3`}><RotateCcw className="w-4 h-4" /> Começar de novo</button>
+                            <button type="button" onClick={pedirSalvar} disabled={salvando} className="w-full mt-3 min-h-[60px] rounded-full font-bold text-[17px] flex items-center justify-center gap-2" style={OURO}>
+                                {salvando && <Loader2 className="w-4 h-4 animate-spin" />} {salvando ? 'Salvando' : 'Salvar meu avatar'}
+                            </button>
+                            <button type="button" onClick={() => setZerando(true)} className="mx-auto mt-10 min-h-[48px] px-4 flex items-center gap-1.5 text-[13px] underline underline-offset-4 opacity-70"><RotateCcw className="w-3.5 h-3.5" /> Apagar tudo e começar de novo</button>
                         </>
                     )}
                     {tela === 'modelos' && <>{modelos()}<p className="mt-3 text-[13px] text-center">Toque em um modelo. Depois dá para trocar qualquer parte.</p></>}
@@ -403,6 +426,26 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                 </div>
             )}
 
+            {(saindo || zerando) && (
+                <div role="alertdialog" aria-label={saindo ? 'Sair sem salvar' : 'Apagar tudo'} className="absolute inset-0 z-10 bg-black/70 flex items-center justify-center p-5">
+                    <div className="w-full max-w-xs rounded-3xl border-2 border-[#C29B52] bg-[#FDFBF7] dark:bg-[#1F1C1B] p-4 text-center">
+                        <strong className="block font-cinzel font-extrabold text-lg text-[#7F170F] dark:text-[#EBD49A]">{saindo ? 'Salvar antes de sair?' : 'Apagar tudo?'}</strong>
+                        <p className="text-sm my-3">{saindo ? 'Você ainda não salvou o avatar que montou.' : 'O boneco volta para o começo.'}</p>
+                        {saindo ? (
+                            <>
+                                <button type="button" onClick={() => { setSaindo(false); pedirSalvar(); }} className="w-full h-[52px] rounded-full font-bold" style={OURO}>Salvar meu avatar</button>
+                                <button type="button" onClick={() => setSaindo(false)} className="mt-2 w-full h-12 rounded-full border-2 border-[#C29B52] font-bold">Continuar montando</button>
+                                <button type="button" onClick={() => { apagarRascunho(); onClose(); }} className="mt-3 w-full h-12 text-sm underline underline-offset-4 opacity-70">Sair sem salvar</button>
+                            </>
+                        ) : (
+                            <>
+                                <button type="button" onClick={() => setZerando(false)} className="w-full h-[52px] rounded-full font-bold" style={OURO}>Não, continuar montando</button>
+                                <button type="button" onClick={() => { setZerando(false); recomecar(); rolagem.current?.scrollTo(0, 0); }} className="mt-3 w-full h-12 text-sm underline underline-offset-4 opacity-70">Sim, apagar tudo</button>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
             {confirmar && (
                 <div role="alertdialog" aria-label="Trocar de avatar" className="absolute inset-0 z-10 bg-black/70 flex items-center justify-center p-5">
                     <div className="w-full max-w-xs rounded-3xl border-2 border-[#C29B52] bg-[#FDFBF7] dark:bg-[#1F1C1B] p-4 text-center">
