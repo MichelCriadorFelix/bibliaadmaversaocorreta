@@ -12,11 +12,10 @@ const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America
 async function ehAdmin(supabase, token) {
     const [id, segredo] = String(token || '').split('.');
     if (id !== ADMIN_ID || !segredo) return false;
-    const { data } = await supabase.from('adma_disc').select('tokens, dados').eq('user_id', id).maybeSingle();
+    const { data } = await supabase.from('adma_disc').select('tokens').eq('user_id', id).maybeSingle();
     if (!data?.tokens) return false;
-    if (data.tokens.includes(sha(segredo))) return true;
-    // token sem senha ("u:") só vale se o discipulado do admin já foi usado (ninguém mais consegue pegar um novo)
-    return data.tokens.includes('u:' + sha(segredo)) && !!data.dados?.feitos?.length;
+    // só o token criado com senha: o token sem senha qualquer um que saiba o e-mail conseguiria
+    return data.tokens.includes(sha(segredo));
 }
 
 function montar(tipo, salvar, resposta) {

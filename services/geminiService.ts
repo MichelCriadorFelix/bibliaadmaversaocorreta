@@ -387,7 +387,14 @@ export const generateContent = async (
             }
             // Sem resposta (app em segundo plano, rede caiu): o servidor pode ainda estar gerando. Espera antes de repetir.
             const semResposta = error.name === 'AbortError' || error instanceof TypeError;
-            if (bg && semResposta && await bg.recuperar(Math.max(pedidoEm + 90000, Date.now() + 20000))) return null;
+            if (bg && semResposta) {
+                // Falhou na hora (sem internet): o pedido nem chegou ao servidor, então o erro aparece já
+                if (error instanceof TypeError && Date.now() - pedidoEm < 3000) break;
+                // O devocional pode levar uns 200 s no servidor; espera o registro antes de dar como perdido, sem pedir de novo
+                const limite = taskType === 'devotional' ? 210000 : 90000;
+                if (await bg.recuperar(Math.max(pedidoEm + limite, Date.now() + 20000))) return null;
+                break;
+            }
             if (!isShortTask && Date.now() > heavyDeadline) break;
             if (taskType === 'devotional' && Date.now() > heavyDeadline - 9 * 60 * 1000 + 100 * 1000) break;
             await new Promise(resolve => setTimeout(resolve, 300));
