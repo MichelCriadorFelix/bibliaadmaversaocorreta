@@ -647,8 +647,6 @@ export default function App() {
         case 'admin':
             return <AdminPanel onBack={() => handleNavigate('dashboard')} onShowToast={showToast} />;
         case 'discipulado':
-            // Em revisão: por enquanto só o admin entra
-            if (!isAdmin) return null;
             return <DiscipuladoView
                 admin={isAdmin}
                 email={user?.user_email || ''}

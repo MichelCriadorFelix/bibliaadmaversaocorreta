@@ -1,3 +1,6 @@
+// Último dia liberado para a igreja (o admin vê os 30). Aumentar conforme o presbítero for revisando.
+export const LIBERADO_ATE = 11;
+
 // No login o PIN já foi digitado: aproveita para ligar o discipulado, sem tela a mais
 export function ligarDiscipulado(email: string, senha: string) {
     fetch('/api/discipulado', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'entrar', email, senha }) })

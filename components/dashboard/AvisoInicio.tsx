@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { feitosNaSessao, feitosNoServidor } from '../discipulado/token';
+import { feitosNaSessao, feitosNoServidor, LIBERADO_ATE } from '../discipulado/token';
 import { X, Footprints, CalendarCheck, BookOpen } from 'lucide-react';
 import { BIBLE_BOOKS, READING_PLANS, generateChapterKey } from '../../constants';
 import { ActivePlan } from '../../types';
@@ -15,17 +15,17 @@ const hoje = () => new Date().toDateString();
 interface Aviso { Icone: typeof X; titulo: string; texto: string; botao: string; ir: () => void }
 
 function escolher(userProgress: any, email: string, isAdmin: boolean, nuvem: number[] | null | undefined, onNavigate: (v: string, p?: any) => void, abrirLeitor: () => void): Aviso | null {
-    // Discipulado: por enquanto só o admin entra na trilha
+    // Discipulado: membros vão até o último dia liberado; o admin, até o 30
     // undefined = ainda consultando o servidor: melhor esperar do que mostrar o dia errado
-    if (isAdmin && email && nuvem === undefined) return null;
-    if (isAdmin && email) {
+    if (email && nuvem === undefined) return null;
+    if (email) {
         let feitos: number[] = [];
         try { feitos = JSON.parse(ler(`adma_disc_v1_${email}`) || '{}').feitos || []; } catch { /* sem dados */ }
         feitos = [...new Set([...feitos, ...(feitosNaSessao[email] || []), ...(nuvem || [])])];
         if (feitos.length > 0 && feitos.length < 30) {
             let dia = 1;
             while (feitos.includes(dia)) dia++;
-            if (dia <= 30) return { Icone: Footprints, titulo: `Seu Dia ${dia} está esperando`, texto: 'Continue o Discipulado ADMA.', botao: `Continuar o Dia ${dia}`, ir: () => onNavigate('discipulado', { dia }) };
+            if (dia <= (isAdmin ? 30 : LIBERADO_ATE)) return { Icone: Footprints, titulo: `Seu Dia ${dia} está esperando`, texto: 'Continue o Discipulado ADMA.', botao: `Continuar o Dia ${dia}`, ir: () => onNavigate('discipulado', { dia }) };
         }
     }
 
@@ -59,12 +59,12 @@ export default function AvisoInicio({ userProgress, email, isAdmin, onNavigate, 
     const [fechado, setFechado] = useState(() => ler(CHAVE_FECHADO) === hoje());
     const [nuvem, setNuvem] = useState<number[] | null | undefined>(undefined);
     useEffect(() => {
-        if (fechado || !isAdmin || !email) return;
+        if (fechado || !email) return;
         let vale = true;
         const prazo = setTimeout(() => vale && setNuvem(n => n === undefined ? null : n), 5000);
         feitosNoServidor(email).then(f => { if (vale) setNuvem(f); });
         return () => { vale = false; clearTimeout(prazo); };
-    }, [email, isAdmin, fechado]);
+    }, [email, fechado]);
     const aviso = fechado ? null : escolher(userProgress, email, isAdmin, nuvem, onNavigate, abrirLeitor);
     if (!aviso) return null;
     const fechar = () => { try { localStorage.setItem(CHAVE_FECHADO, hoje()); } catch { /* sem armazenamento */ } setFechado(true); };

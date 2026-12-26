@@ -4,6 +4,7 @@ import { BibleService } from '../../services/bibleService';
 import { DIAS, Dia } from './dias';
 import { conferir, lerReferencias, REGEX_REF } from './texto';
 import { useConta, Entrada, ContaDisc } from './conta';
+import { LIBERADO_ATE } from './token';
 
 interface Props {
     onBack: () => void;
@@ -104,7 +105,9 @@ const Cabecalho: React.FC<{ voltar: () => void; rotulo: string }> = ({ voltar, r
 
 // ───────── trilha (lista dos 30 dias) ─────────
 const Trilha: React.FC<{ p: Progresso; admin: boolean; onBack: () => void; abrir: (n: number) => void; caderno: () => void }> = ({ p, admin, onBack, abrir, caderno }) => {
-    const proximo = DIAS.find(d => !p.feitos.includes(d.n))?.n;
+    const seguinte = DIAS.find(d => !p.feitos.includes(d.n))?.n;
+    const proximo = seguinte && (admin || seguinte <= LIBERADO_ATE) ? seguinte : undefined;
+    const emDia = !admin && !!seguinte && seguinte > LIBERADO_ATE;
     return (
         <div className="max-w-xl mx-auto pb-24">
             <header className="relative h-[300px] overflow-hidden rounded-b-[36px] border-b-2 border-[#C29B52]">
@@ -126,8 +129,9 @@ const Trilha: React.FC<{ p: Progresso; admin: boolean; onBack: () => void; abrir
                         {p.feitos.length ? 'Continuar' : 'Começar'} · Dia {proximo} <ArrowRight className="w-5 h-5" />
                     </button>
                 )}
+                {emDia && <p role="status" className={cartao + ' text-center font-cormorant text-xl'}>Você concluiu os dias liberados. Glória a Deus! Os próximos chegam em breve.</p>}
                 <button type="button" onClick={caderno} className="w-full min-h-[52px] rounded-2xl border border-[#C29B52] bg-white/70 dark:bg-[#1b1410] font-montserrat text-sm font-bold flex items-center justify-center gap-2"><NotebookPen className="w-5 h-5 text-[#C29B52]" /> Meu caderno</button>
-                {admin && <p className="text-center font-montserrat text-xs font-semibold text-[#7F170F] dark:text-[#EBD49A]">Modo admin: todos os dias estão liberados. Só você vê esta trilha.</p>}
+                {admin && <p className="text-center font-montserrat text-xs font-semibold text-[#7F170F] dark:text-[#EBD49A]">Modo admin: o senhor vê os 30 dias. Para a igreja estão liberados até o dia {LIBERADO_ATE}.</p>}
 
                 {SEMANAS.map((s, i) => (
                     <section key={s.nome}>
@@ -142,7 +146,7 @@ const Trilha: React.FC<{ p: Progresso; admin: boolean; onBack: () => void; abrir
                         <ol className="relative mt-3 space-y-2.5 before:absolute before:left-[25px] before:top-3 before:bottom-3 before:w-[3px] before:bg-[#C29B52]/40">
                             {DIAS.filter(d => d.n >= s.de && d.n <= s.ate).map(d => {
                                 const feito = p.feitos.includes(d.n);
-                                const livre = admin || feito || d.n === proximo;
+                                const livre = admin || (d.n <= LIBERADO_ATE && (feito || d.n === proximo));
                                 return (
                                     <li key={d.n} className="relative">
                                         <button type="button" disabled={!livre} onClick={() => abrir(d.n)} className="w-full min-h-[64px] flex items-center gap-3 text-left active:scale-[.98] transition-transform">
@@ -151,7 +155,7 @@ const Trilha: React.FC<{ p: Progresso; admin: boolean; onBack: () => void; abrir
                                             </span>
                                             <span className={`flex-1 rounded-2xl border px-3 py-2 flex items-center justify-between gap-2 ${livre ? 'bg-white dark:bg-[#1b1410] border-[#C29B52]/50' : 'border-dashed border-gray-300 dark:border-[#3a2f27] opacity-60'}`}>
                                                 <span>
-                                                    <small className="block font-montserrat text-[10px] font-bold uppercase tracking-widest text-[#8a6a2a] dark:text-[#C29B52]">Dia {d.n}</small>
+                                                    <small className="block font-montserrat text-[10px] font-bold uppercase tracking-widest text-[#8a6a2a] dark:text-[#C29B52]">Dia {d.n}{!admin && d.n > LIBERADO_ATE ? ' · Em breve' : ''}</small>
                                                     <span className="font-cormorant font-bold text-lg leading-tight">{d.tema}</span>
                                                 </span>
                                                 {livre && <ChevronRight className="w-5 h-5 shrink-0 text-[#C29B52]" />}
@@ -240,7 +244,9 @@ const TelaDia: React.FC<{ d: Dia; admin: boolean; resposta: string; voltar: () =
             <div className="disc-pop w-32 h-32 rounded-full flex items-center justify-center bg-gradient-to-b from-[#F6E3B0] to-[#C29B52] border-4 border-[#8a6a2a] shadow-2xl"><Check className="w-16 h-16 text-[#3a1a06]" strokeWidth={3} /></div>
             <h2 className="font-cinzel font-extrabold text-3xl text-[#7F170F] dark:text-[#EBD49A]">Dia {d.n} concluído!</h2>
             <p className="font-cormorant italic text-xl">{d.n === 30 ? 'Você completou os 30 dias. Glória a Deus!' : 'Mais um passo firme na fé.'}</p>
-            {d.amanha && (
+            {!admin && d.n === LIBERADO_ATE ? (
+                <p className={cartao + ' w-full font-cormorant text-xl'}>Os próximos dias chegam em breve.</p>
+            ) : d.amanha && (
                 <div className={cartao + ' w-full'}>
                     <small className="font-montserrat text-[11px] font-bold uppercase tracking-widest text-[#8a6a2a] dark:text-[#C29B52]">{d.n === 30 ? 'Daqui pra frente' : 'Amanhã'}</small>
                     <p className="font-cormorant text-xl">{d.amanha}</p>
@@ -370,7 +376,7 @@ export default function DiscipuladoView({ onBack, onAbrirDia, dia, admin, email 
     const conta = useConta(email);
     const { p, gravar } = conta;
     const atual = useMemo(() => DIAS.find(d => d.n === dia), [dia]);
-    const liberado = atual && (admin || p.feitos.includes(atual.n) || atual.n === DIAS.find(d => !p.feitos.includes(d.n))?.n);
+    const liberado = atual && (admin || (atual.n <= LIBERADO_ATE && (p.feitos.includes(atual.n) || atual.n === DIAS.find(d => !p.feitos.includes(d.n))?.n)));
     const voltarTrilha = () => window.history.back();
 
     return (
