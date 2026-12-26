@@ -1,3 +1,4 @@
+import { feitosNaSessao } from './token';
 // Conta do discipulado: guarda no servidor (privado) e mantém uma cópia no aparelho
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Lock, Loader2 } from 'lucide-react';
@@ -27,7 +28,12 @@ export async function pastor(acao: string, extra: Record<string, unknown> = {}) 
 }
 
 const lerLocal = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const gravarLocal = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* segue sem salvar */ } };
+const gravarLocal = (k: string, v: string) => {
+    try { localStorage.setItem(k, v); } catch {
+        // armazenamento cheio: libera o cache de buscas e tenta de novo
+        try { localStorage.removeItem('adma_search_cache'); localStorage.setItem(k, v); } catch { /* segue sem salvar */ }
+    }
+};
 
 export interface ContaDisc {
     email: string;
@@ -55,6 +61,7 @@ export function useConta(email: string): ContaDisc {
     const [carregando, setCarregando] = useState(true);
     const [vez, setVez] = useState(0);
     const fila = useRef(Promise.resolve());
+    useEffect(() => { if (p.feitos.length) feitosNaSessao[email] = p.feitos; }, [email, p.feitos]);
 
     const mandar = useCallback((campos: Record<string, unknown>) => {
         fila.current = fila.current.then(async () => {

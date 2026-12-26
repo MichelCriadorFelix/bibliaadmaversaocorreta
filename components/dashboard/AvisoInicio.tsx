@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { feitosNaSessao, feitosNoServidor } from '../discipulado/token';
 import { X, Footprints, CalendarCheck, BookOpen } from 'lucide-react';
 import { BIBLE_BOOKS, READING_PLANS, generateChapterKey } from '../../constants';
 import { ActivePlan } from '../../types';
@@ -13,11 +14,14 @@ const hoje = () => new Date().toDateString();
 
 interface Aviso { Icone: typeof X; titulo: string; texto: string; botao: string; ir: () => void }
 
-function escolher(userProgress: any, email: string, isAdmin: boolean, onNavigate: (v: string, p?: any) => void, abrirLeitor: () => void): Aviso | null {
+function escolher(userProgress: any, email: string, isAdmin: boolean, nuvem: number[] | null | undefined, onNavigate: (v: string, p?: any) => void, abrirLeitor: () => void): Aviso | null {
     // Discipulado: por enquanto só o admin entra na trilha
+    // undefined = ainda consultando o servidor: melhor esperar do que mostrar o dia errado
+    if (isAdmin && email && nuvem === undefined) return null;
     if (isAdmin && email) {
         let feitos: number[] = [];
         try { feitos = JSON.parse(ler(`adma_disc_v1_${email}`) || '{}').feitos || []; } catch { /* sem dados */ }
+        feitos = [...new Set([...feitos, ...(feitosNaSessao[email] || []), ...(nuvem || [])])];
         if (feitos.length > 0 && feitos.length < 30) {
             let dia = 1;
             while (feitos.includes(dia)) dia++;
@@ -53,7 +57,15 @@ interface Props { userProgress: any; email: string; isAdmin: boolean; onNavigate
 
 export default function AvisoInicio({ userProgress, email, isAdmin, onNavigate, abrirLeitor }: Props) {
     const [fechado, setFechado] = useState(() => ler(CHAVE_FECHADO) === hoje());
-    const aviso = fechado ? null : escolher(userProgress, email, isAdmin, onNavigate, abrirLeitor);
+    const [nuvem, setNuvem] = useState<number[] | null | undefined>(undefined);
+    useEffect(() => {
+        if (fechado || !isAdmin || !email) return;
+        let vale = true;
+        const prazo = setTimeout(() => vale && setNuvem(n => n === undefined ? null : n), 5000);
+        feitosNoServidor(email).then(f => { if (vale) setNuvem(f); });
+        return () => { vale = false; clearTimeout(prazo); };
+    }, [email, isAdmin, fechado]);
+    const aviso = fechado ? null : escolher(userProgress, email, isAdmin, nuvem, onNavigate, abrirLeitor);
     if (!aviso) return null;
     const fechar = () => { try { localStorage.setItem(CHAVE_FECHADO, hoje()); } catch { /* sem armazenamento */ } setFechado(true); };
     const { Icone, titulo, texto, botao, ir } = aviso;
