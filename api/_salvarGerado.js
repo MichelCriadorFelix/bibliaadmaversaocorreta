@@ -4,12 +4,12 @@
 // SUBSTITUIR o que já existe exige o token do administrador. Falha ou texto incompleto nunca é gravado.
 import { createHash } from 'node:crypto';
 
-const ADMIN_ID = '1765631348196'; // mesmo cadastro usado em api/discipulado.js
+export const ADMIN_ID = '1765631348196'; // mesmo cadastro usado em api/discipulado.js
 const sha = (t) => createHash('sha256').update(String(t)).digest('hex');
 const texto = (v, min = 1) => typeof v === 'string' && v.trim().length >= min;
 const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
-async function ehAdmin(supabase, token) {
+export async function ehAdmin(supabase, token) {
     const [id, segredo] = String(token || '').split('.');
     if (id !== ADMIN_ID || !segredo) return false;
     const { data } = await supabase.from('adma_disc').select('tokens').eq('user_id', id).maybeSingle();

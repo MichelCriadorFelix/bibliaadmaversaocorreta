@@ -1,4 +1,6 @@
 // --- INDEXED DB FOR BIBLE AND CONTENT (ADMA Supreme DB v3 - Offline First) ---
+import { ADMIN_ID, emailDoAparelho, tokenDoAparelho, pedirSenha } from './senhaAdmin';
+
 const DB_NAME = 'adma_supreme_db';
 const BIBLE_STORE = 'bible_verses';
 const CONTENT_STORE = 'adma_content_store'; 
@@ -133,7 +135,17 @@ export const bibleStorage = {
     }
 };
 
-const apiCall = async (action: string, collection: string, payload: any = {}) => {
+// Só o cadastro do administrador vê a caixinha de senha; aluno nunca
+const souAdmin = async (): Promise<boolean> => {
+    const email = emailDoAparelho();
+    if (!email) return false;
+    const perfis = await apiCall('filter', 'reading_progress', { criteria: { user_email: email } });
+    return Array.isArray(perfis) && perfis.some((p: any) => p.id === ADMIN_ID);
+};
+
+const GRAVACOES = ['save', 'patch', 'delete', 'update'];
+
+const apiCall = async (action: string, collection: string, payload: any = {}, repetindo = false): Promise<any> => {
     // LÓGICA STRICT ONLINE: Bloqueia ações de escrita se estiver offline
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
         if (action === 'save' || action === 'delete' || action === 'update') {
@@ -142,6 +154,7 @@ const apiCall = async (action: string, collection: string, payload: any = {}) =>
         return null;
     }
 
+    const token = GRAVACOES.includes(action) ? tokenDoAparelho() : '';
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000); 
     
@@ -153,13 +166,22 @@ const apiCall = async (action: string, collection: string, payload: any = {}) =>
                 action, 
                 table: 'adma_content',
                 collection,
-                ...payload 
+                ...payload,
+                ...(token ? { token } : {})
             }),
             signal: controller.signal
         });
         clearTimeout(timeout);
         
         const data = await res.json().catch(() => ({}));
+
+        if (res.status === 403 && data.precisaAdmin) {
+            // Outra gravação pode ter acabado de trazer o token novo: aí nem pergunta
+            if (!repetindo && await souAdmin() && (tokenDoAparelho() !== token || await pedirSenha())) {
+                return await apiCall(action, collection, payload, true);
+            }
+            throw Object.assign(new Error('Sem a senha do administrador, nada foi alterado.'), { precisaAdmin: true });
+        }
 
         if (!res.ok) {
             console.error(`API Call failed: ${res.status}`, data);
@@ -171,12 +193,17 @@ const apiCall = async (action: string, collection: string, payload: any = {}) =>
         clearTimeout(timeout);
         console.error("Network/API Error:", e);
         // Só propaga erro se for ação crítica de escrita
-        if (action === 'save' || action === 'delete' || action === 'update') {
+        if (e.precisaAdmin || action === 'save' || action === 'delete' || action === 'update') {
             throw e; 
         }
         return null; 
     }
 };
+
+// Gravação recusada: a cópia do aparelho volta a ser a de antes
+const desfazer = (key: string, anterior: any) => anterior
+    ? idbManager.save(CONTENT_STORE, key, anterior)
+    : idbManager.delete(CONTENT_STORE, key);
 
 const createHelpers = (col: string) => ({
     list: async () => {
@@ -258,7 +285,8 @@ const createHelpers = (col: string) => ({
                     await idbManager.save(CONTENT_STORE, `${col}_${patched.item.id}`, { ...patched.item, __adma_col: col });
                     return patched.item;
                 }
-            } catch (e) {
+            } catch (e: any) {
+                if (e.precisaAdmin) throw e; // recusado: não insiste nem guarda na fila
                 // registro inexistente na nuvem ou falha de rede: segue pelo caminho completo abaixo
             }
         }
@@ -270,6 +298,7 @@ const createHelpers = (col: string) => ({
             } catch(e) {}
         }
         if (!existing) existing = await idbManager.get(CONTENT_STORE, `${col}_${id}`);
+        const anterior = await idbManager.get(CONTENT_STORE, `${col}_${id}`);
         
         const merged = { ...(existing || {}), ...updates };
         // Força ID correto
@@ -311,7 +340,8 @@ const createHelpers = (col: string) => ({
             }
 
             return newItem;
-        } catch (e) {
+        } catch (e: any) {
+            if (e.precisaAdmin) { await desfazer(`${col}_${id}`, anterior); throw e; }
             // Se falhar na rede, adiciona na fila
             await idbManager.save(SYNC_QUEUE_STORE, `update_${col}_${id}_${Date.now()}`, {
                 id: `update_${col}_${id}_${Date.now()}`,
@@ -334,6 +364,7 @@ const createHelpers = (col: string) => ({
         const id = data.id || data.chapter_key || Date.now().toString();
         const item = { ...data, id };
         
+        const anterior = await idbManager.get(CONTENT_STORE, `${col}_${id}`);
         // Salva localmente primeiro
         await idbManager.save(CONTENT_STORE, `${col}_${id}`, { ...item, __adma_col: col });
 
@@ -361,7 +392,8 @@ const createHelpers = (col: string) => ({
                 return newItem;
             }
             return item;
-        } catch (e) {
+        } catch (e: any) {
+            if (e.precisaAdmin) { await desfazer(`${col}_${id}`, anterior); throw e; }
             await idbManager.save(SYNC_QUEUE_STORE, `save_${col}_${id}_${Date.now()}`, {
                 id: `save_${col}_${id}_${Date.now()}`,
                 action: 'save',
@@ -420,7 +452,9 @@ export const syncManager = {
                         if (item.action === 'update') {
                             try {
                                 response = await apiCall('patch', item.collection, { id: item.itemId, updates: item.payload });
-                            } catch (e) {}
+                            } catch (e: any) {
+                                if (e.precisaAdmin) throw e;
+                            }
                         }
                         if (!response?.success) response = await apiCall('save', item.collection, { item: item.payload });
                         if (response && response.success) {
@@ -434,8 +468,13 @@ export const syncManager = {
                         await apiCall('delete', item.collection, { id: item.itemId });
                         await idbManager.delete(SYNC_QUEUE_STORE, item.id);
                     }
-                } catch (err) {
+                } catch (err: any) {
                     console.error("Erro ao processar item da fila de sync:", err);
+                    // Recusado pelo servidor não trava o resto da fila (o do admin fica para depois)
+                    if (err.precisaAdmin) {
+                        if (!(await souAdmin())) await idbManager.delete(SYNC_QUEUE_STORE, item.id);
+                        continue;
+                    }
                     // Se falhar, para o processamento da fila para não perder a ordem
                     break; 
                 }

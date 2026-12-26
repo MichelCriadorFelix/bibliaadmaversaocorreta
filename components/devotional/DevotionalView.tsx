@@ -13,6 +13,7 @@ import { generateContent } from '../../services/geminiService';
 import { db } from '../../services/database';
 import { iniciar, useTarefa, segundoPlano, salvarNoApp, usePedido, atenderPedido, tarefaDe, Alvo } from '../../services/geracao';
 import { Devotional } from '../../types';
+import { tokenDoAparelho } from '../../services/senhaAdmin';
 import { BIBLE_BOOKS, CHURCH_NAME, CHURCH_INSTAGRAM } from '../../constants';
 import { Type as GenType } from "@google/genai";
 import { format, addDays, differenceInDays } from 'date-fns';
@@ -334,8 +335,11 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
         } else if (res.length > 0) {
             const foundDevotional = res[0];
             if (isExpired) {
-                setStatusMessage('Limpando registros antigos...');
-                await db.entities.Devotional.delete(foundDevotional.id!);
+                // Apagar é só do administrador: no aparelho do aluno a tela de expirado basta
+                if (isAdmin && tokenDoAparelho()) {
+                    setStatusMessage('Limpando registros antigos...');
+                    await db.entities.Devotional.delete(foundDevotional.id!);
+                }
                 setDevotional(null);
             } else {
                 setDevotional(foundDevotional);

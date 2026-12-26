@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { ADMIN_ID, ehAdmin } from './_salvarGerado.js';
+import { PROTEGIDAS, manterIdentidade, chaveDoConteudo, diaLiberado, conteudoValido, idFixo } from './_protecao.js';
 
 // Nunca devolve a senha (password_pin) do perfil dos alunos para o navegador.
 const stripSecrets = (collection, obj) => {
@@ -53,6 +55,19 @@ export default async function handler(request, response) {
     }
     
     const { action, collection, id, item, criteria, updates } = body || {};
+
+    // Quem manda nas gravações é o servidor: o cargo que o app mostra não vale aqui
+    const escrita = ['save', 'patch', 'delete'].includes(action);
+    if (escrita && (typeof collection !== 'string' || !collection)) {
+        return response.status(400).json({ error: 'Coleção inválida.' });
+    }
+    const admin = escrita && body.token ? await ehAdmin(supabase, body.token) : false;
+    const negar = () => response.status(403).json({ error: 'Só o administrador pode alterar ou apagar o que já existe.', precisaAdmin: true });
+    const linhaPorId = async (rowId) => {
+        const { data, error } = await supabase.from('adma_content').select('id, collection, data').eq('id', String(rowId)).maybeSingle();
+        if (error) throw error;
+        return data;
+    };
 
     // 3. Ações
     if (action === 'verify_login') {
@@ -181,6 +196,7 @@ export default async function handler(request, response) {
         if (!id || !collection || !updates || typeof updates !== 'object') {
             return response.status(400).json({ error: 'patch exige id, collection e updates.' });
         }
+        if (!admin && PROTEGIDAS.includes(collection)) return negar();
         const { data: prev, error: prevErr } = await supabase
             .from('adma_content')
             .select('id, data')
@@ -194,7 +210,14 @@ export default async function handler(request, response) {
         delete safeUpdates.id;
         if (collection === 'reading_progress') delete safeUpdates.password_pin; // senha só muda por fluxo próprio
         if (collection === 'reading_progress' && 'avatar2' in safeUpdates && !avatar2Valido(safeUpdates.avatar2)) delete safeUpdates.avatar2;
-        const merged = { ...(prev.data || {}), ...safeUpdates, id: prev.id };
+        // Ninguém toma o e-mail do administrador para outro cadastro
+        if (!admin && collection === 'reading_progress' && prev.id !== ADMIN_ID && 'user_email' in safeUpdates) {
+            const dono = await linhaPorId(ADMIN_ID);
+            const limpo = (e) => String(e || '').trim().toLowerCase();
+            if (dono && limpo(safeUpdates.user_email) === limpo(dono.data?.user_email)) delete safeUpdates.user_email;
+        }
+        let merged = { ...(prev.data || {}), ...safeUpdates, id: prev.id };
+        if (!admin && collection === 'reading_progress' && prev.id === ADMIN_ID) merged = manterIdentidade(prev.data || {}, merged);
         const { error: upErr } = await supabase
             .from('adma_content')
             .upsert({ id: prev.id, collection, data: merged }, { onConflict: 'id' });
@@ -237,6 +260,43 @@ export default async function handler(request, response) {
             }
         }
 
+        // O id vale para a tabela inteira: conferir o registro real, seja qual for a coleção pedida
+        const atual = finalId ? await linhaPorId(finalId) : null;
+        if (!admin && atual) {
+            if (PROTEGIDAS.includes(atual.collection)) return negar();
+            if (atual.id === ADMIN_ID && (collection !== 'reading_progress' || atual.collection !== collection)) return negar();
+        }
+
+        // --- CONTEÚDO PROTEGIDO QUE AINDA NÃO TEM ESTE ID ---
+        if (PROTEGIDAS.includes(collection) && atual?.collection !== collection) {
+            const chave = chaveDoConteudo(collection, item);
+            if (!admin) {
+                // Sem chave (ex.: anotação da aula) ou devocional de outro dia: só o administrador
+                if (!chave || item.type || item.study_key || (collection === 'devotionals' && !diaLiberado(item.date))) return negar();
+                if (!conteudoValido(collection, item)) return response.status(400).json({ error: 'Conteúdo incompleto.' });
+            }
+            if (chave && (!admin || !finalId)) {
+                const { data: iguais, error: keyErr } = await supabase
+                    .from('adma_content').select('id').eq('collection', collection).eq(`data->>${chave.campo}`, chave.valor);
+                if (keyErr) throw keyErr;
+                if (iguais?.length) {
+                    if (!admin) return negar();
+                    finalId = iguais[0].id;
+                } else {
+                    finalId = idFixo(collection, chave);
+                    if (await linhaPorId(finalId)) finalId = `${finalId}_${Date.now()}`; // id ocupado por outra coleção
+                }
+            }
+            if (!admin) {
+                // insert (nunca upsert): se outro pedido chegou antes, nada é sobrescrito
+                const novo = { ...item, id: finalId };
+                const { error } = await supabase.from('adma_content').insert({ id: finalId, collection, data: novo });
+                if (error?.code === '23505') return negar();
+                if (error) return response.status(500).json({ error: `Erro ao salvar no banco: ${error.message || error.code}` });
+                return response.status(200).json({ success: true, item: novo });
+            }
+        }
+
         // Se ainda não tem ID, gera um timestamp string (seguro para colunas text)
         if (!finalId) {
             finalId = Date.now().toString();
@@ -262,13 +322,18 @@ export default async function handler(request, response) {
             }
         }
 
+        let gravar = item;
+        if (!admin && collection === 'reading_progress' && finalId === ADMIN_ID && atual) {
+            gravar = manterIdentidade(atual.data || {}, item);
+        }
+
         // --- OPERAÇÃO DE UPSERT ---
         const { data, error } = await supabase
             .from('adma_content')
             .upsert({ 
                 id: finalId,
                 collection: collection, 
-                data: item
+                data: gravar
             }, { onConflict: 'id' })
             .select();
 
@@ -281,17 +346,19 @@ export default async function handler(request, response) {
             });
         }
         
-        const savedItem = { ...(data?.[0]?.data || item) };
+        const savedItem = { ...(data?.[0]?.data || gravar) };
         savedItem.id = data?.[0]?.id || finalId;
 
         return response.status(200).json({ success: true, item: stripSecrets(collection, savedItem) });
     }
 
     if (action === 'delete') {
+        if (!admin && (PROTEGIDAS.includes(collection) || (collection === 'reading_progress' && String(id) === ADMIN_ID))) return negar();
         const { error } = await supabase
             .from('adma_content')
             .delete()
-            .eq('id', String(id));
+            .eq('id', String(id))
+            .eq('collection', collection);
 
         if (error) throw error;
         return response.status(200).json({ success: true });

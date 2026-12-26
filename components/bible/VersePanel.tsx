@@ -696,9 +696,9 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
               book, chapter, verse: verseNumber, verse_key: verseKey,
               commentary_text: manualEditText
           };
-          await db.entities.Commentary.create(data);
+          const salvo = await db.entities.Commentary.create(data);
           esquecer(chaveC); // a edição manual passa a valer
-          setCommentary(data as Commentary);
+          setCommentary(salvo as Commentary);
           setIsEditingCommentary(false);
           onShowToast('Edição manual salva!', 'success');
       } catch (e) {

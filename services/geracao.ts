@@ -3,6 +3,7 @@
 // se o app for fechado, na volta ele procura no banco o que o servidor salvou.
 import { useEffect, useSyncExternalStore } from 'react';
 import { db } from './database';
+import { tokenDoAparelho } from './senhaAdmin';
 
 export type Alvo =
     | { tipo: 'devotional'; date: string }
@@ -130,14 +131,6 @@ export const pedirAbrir = (alvo: Alvo) => { pedido = { ...alvo, n: Date.now() };
 export const atenderPedido = () => { pedido = null; avisarOuvintes(); };
 export const usePedido = () => useSyncExternalStore(assinar, () => pedido);
 
-// Token que o servidor confere para deixar o administrador substituir o que já existe
-export const tokenDoAparelho = (): string => {
-    try {
-        const u = JSON.parse(localStorage.getItem('adma_user') || 'null');
-        return localStorage.getItem(`adma_disc_token_${u?.user_email}`) || '';
-    } catch { return ''; }
-};
-
 // Opções de segundo plano para o generateContent: o servidor salva; se a conexão cair, espera o registro aparecer
 export function segundoPlano(alvo: Alvo, genId: string, substituir: boolean, admin: boolean) {
     const dados = alvo.tipo === 'devotional'
@@ -166,7 +159,15 @@ export async function salvarNoApp(alvo: Alvo, dados: any, substituir: boolean): 
     const existentes: any[] = (await tabela.filter(criterio)) || [];
     if (existentes.length && !substituir) return existentes[0];
     const id = existentes[0]?.id || `${alvo.tipo}_${alvo.tipo === 'devotional' ? alvo.date : alvo.verse_key}`;
-    const salvo = await tabela.create({ ...(existentes[0] || {}), ...dados, id });
+    let salvo: any;
+    try {
+        salvo = await tabela.create({ ...(existentes[0] || {}), ...dados, id });
+    } catch (e) {
+        // outra pessoa criou no mesmo instante: fica o que está no banco
+        const jaTem: any[] = substituir ? [] : (await tabela.filter(criterio)) || [];
+        if (jaTem.length) return jaTem[0];
+        throw e;
+    }
     if (alvo.tipo === 'devotional') {
         for (const repetido of existentes.slice(1)) if (repetido.id && repetido.id !== id) await tabela.delete(repetido.id);
     }

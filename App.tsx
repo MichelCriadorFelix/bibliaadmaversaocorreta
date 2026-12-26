@@ -8,6 +8,8 @@ import AdminPasswordModal from './components/modals/AdminPasswordModal';
 import ChallengeInviteToast from './components/modals/ChallengeInviteToast';
 import Toast from './components/ui/Toast';
 import AvisoGeracao from './components/ui/AvisoGeracao';
+import SenhaAdmin from './components/ui/SenhaAdmin';
+import { fecharSenha } from './services/senhaAdmin';
 import { esquecerTudo } from './services/geracao';
 import NetworkStatus from './components/ui/NetworkStatus';
 import { db, syncManager } from './services/database';
@@ -563,6 +565,7 @@ export default function App() {
       if(window.confirm("Deseja realmente sair e trocar de usuário?")) {
           localStorage.removeItem('adma_user');
           esquecerTudo();
+          fecharSenha();
           setUser(null);
           setUserProgress(null);
           setIsAuthenticated(false);
@@ -748,6 +751,7 @@ export default function App() {
 
           <NetworkStatus />
           <AvisoGeracao onNavigate={handleNavigate} />
+          <SenhaAdmin />
           {toast.msg && <Toast message={toast.msg} type={toast.type} onClose={() => setToast({ ...toast, msg: '' })} />}
       </div>
       </React.Suspense>

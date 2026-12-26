@@ -213,6 +213,7 @@ export const EbdContentRenderer: React.FC<EbdContentRendererProps> = ({
       setModalOpen(false);
     } catch (error) {
       console.error("Error saving annotation:", error);
+      onShowToast?.("A anotação não foi salva.", "error");
     }
   };
 
