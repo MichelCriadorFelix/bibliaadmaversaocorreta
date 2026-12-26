@@ -1,3 +1,4 @@
+import { CHAVE_LEITURA } from '../dashboard/AvisoInicio';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ChevronLeft, Settings, Type, Play, Pause, CheckCircle, ChevronRight, List, Book, ChevronDown, RefreshCw, WifiOff, Zap, Volume2, X, FastForward, Search, Trash2, Sparkles, Loader2, Clock, Lock, Bookmark, CloudUpload, AlertTriangle, Highlighter, BookOpen } from 'lucide-react';
 import VersePanel from './VersePanel';
@@ -31,6 +32,8 @@ const BibleSkeleton = () => (
 );
 
 export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, initialBook, initialChapter, initialVerse, userProgress, onProgressUpdate }: any) {
+  // Data da última leitura, para o aviso da tela inicial
+  useEffect(() => { try { localStorage.setItem(CHAVE_LEITURA, new Date().toDateString()); } catch {} }, []);
     const [book, setBook] = useState(initialBook || 'Gênesis');
     const [chapter, setChapter] = useState(initialChapter || 1);
 

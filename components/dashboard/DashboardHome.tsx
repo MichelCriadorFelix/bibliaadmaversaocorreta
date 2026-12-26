@@ -1,3 +1,4 @@
+import AvisoInicio from './AvisoInicio';
 import { HomeArtCss, Frame, ArtPanorama, ArtCaminho, ArtDevocional, ArtOuro, ArtBotao } from './HomeArt';
 import React, { useState, useEffect } from 'react';
 import { Search, BookOpen, GraduationCap, ShieldCheck, Trophy, Calendar, ListChecks, Mail, Moon, Sun, X, Share, LogOut, Sparkles, Brain, FileText, Link as LinkIcon, Star, MapPin, Monitor, PlusSquare, Instagram, Zap, ZapOff, ClipboardList, ChevronRight, User, Video, RefreshCw, Settings , Plus } from 'lucide-react';
@@ -368,6 +369,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
         </header>
 
         <main className="home-sobe -mt-7 px-5 pb-32 flex flex-col gap-3 max-w-xl mx-auto">
+            <AvisoInicio userProgress={userProgress} email={user?.user_email || ''} isAdmin={!!isAdmin} onNavigate={onNavigate} abrirLeitor={openReader} />
             <section onClick={openReader} className="home-gold cursor-pointer relative overflow-hidden rounded-[28px] border border-[#9C7426] dark:border-[#EBD49A]/70 shadow-lg shadow-[#6F4A10]/25 p-[18px] text-[#2A1204] flex flex-col gap-2" style={{ background: 'linear-gradient(135deg,#EBD49A,#C29B52)' }}>
                 <ArtOuro />
                 <span className="relative text-xs font-semibold">{userProgress?.last_book ? `Continue lendo, ${firstName}` : 'Comece sua leitura'}</span>
