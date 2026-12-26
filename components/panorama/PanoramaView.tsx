@@ -34,7 +34,7 @@ import {
   PanelBottom, PanelLeft, Columns3, Rows3, Grid3X3, StretchHorizontal,
   StretchVertical, Maximize as Fit, Minimize as Shrink, Move,
   Hand, Pointer, Mouse, Laptop, Tablet, Watch, Tv, Command as CmdIcon,
-  Brain, FolderOpen, List, File, ArrowLeft, Star, ArrowUp, ArrowDown,
+  Brain, FolderOpen, File, ArrowLeft, Star, ArrowUp, ArrowDown,
   Folder, FolderPlus, Unlock, Wand2, Video, Church
 } from 'lucide-react';
 import { PRACA_GIL_ATIVA, BIBLE_BOOKS, generateChapterKey, canUserReleaseSedeQuiz } from '../../constants';
@@ -200,6 +200,7 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
     const [isMobile, setIsMobile] = React.useState(false);
     const [showSettings, setShowSettings] = React.useState(false);
     const [showSelector, setShowSelector] = React.useState(false);
+    const [soCapitulo, setSoCapitulo] = React.useState(false);
 
     const {
         book, setBook,
@@ -625,18 +626,25 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
 
             <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 space-y-3">
                 {activeTab !== 'thematic' && (
-                    <button onClick={() => setShowSelector(true)} className="w-full rounded-[22px] p-3 pl-4 flex items-center gap-3 text-left bg-white dark:bg-[#1F1C1B] border-2 border-[#D9B66C] active:scale-[0.98] transition-transform">
-                        <span className="flex-1 min-w-0">
+                    <div className="w-full rounded-[22px] p-3 pr-2.5 flex flex-wrap items-center justify-end gap-2.5 bg-white dark:bg-[#1F1C1B] border-2 border-[#D9B66C]">
+                        <span className="flex-1">
                             <span className="block text-xs font-semibold text-gray-500 dark:text-[#B4B0AE]">Você está em</span>
-                            <strong className="block font-cinzel font-extrabold text-xl text-gray-900 dark:text-white">{book} {chapter}</strong>
+                            <strong className="block whitespace-nowrap font-cinzel font-extrabold text-xl text-gray-900 dark:text-white">{book} {chapter}</strong>
                         </span>
-                        <span className="trocar-livro shrink-0 min-h-[52px] px-4 rounded-2xl flex items-center gap-2 font-extrabold text-sm text-[#2A1204]" style={{ background: 'linear-gradient(135deg,#F6E3A8,#C9A055)' }}>
-                            <BookOpen className="w-5 h-5" /> Trocar livro ▾
+                        <span className="flex gap-2.5">
+                            {[
+                                { so: false, nome: 'Livro' },
+                                { so: true, nome: 'Capítulo' },
+                            ].map(({ so, nome }) => (
+                                <button key={nome} type="button" aria-label={`Trocar ${nome.toLowerCase()}`} onClick={() => { setSoCapitulo(so); setShowSelector(true); }} className="trocar-livro shrink-0 min-h-[52px] px-3 rounded-2xl font-extrabold text-sm leading-tight text-[#2A1204] active:scale-95" style={{ background: 'linear-gradient(135deg,#F6E3A8,#C9A055)' }}>
+                                    Trocar<br />{nome.toLowerCase()} ▾
+                                </button>
+                            ))}
                         </span>
                         <style>{`.trocar-livro{animation:trocarPulso 2s ease-in-out infinite}
 @keyframes trocarPulso{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(233,196,106,.7)}50%{transform:scale(1.05);box-shadow:0 0 0 9px rgba(233,196,106,0)}}
 body.perf-mode .trocar-livro{animation:none}@media (prefers-reduced-motion:reduce){.trocar-livro{animation:none}}`}</style>
-                    </button>
+                    </div>
                 )}
 
                 <nav className="grid grid-cols-2 gap-2">
@@ -682,7 +690,7 @@ body.perf-mode .trocar-livro{animation:none}@media (prefers-reduced-motion:reduc
                     </button>
                 )}
 
-                <div className="contents"><PremiumNavigator isOpen={showSelector} onClose={() => setShowSelector(false)} currentBook={book} userProgress={userProgress}
+                <div className="contents"><PremiumNavigator isOpen={showSelector} onClose={() => setShowSelector(false)} currentBook={book} userProgress={userProgress} startBook={soCapitulo ? currentBookData?.name : null}
                     onSelect={(b: string, c: number) => onNavigate('panorama', { book: b, chapter: c })} /></div>
 
                 {/* Painel Admin */}

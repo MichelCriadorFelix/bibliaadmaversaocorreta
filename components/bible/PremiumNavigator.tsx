@@ -56,7 +56,7 @@ const COURO: Record<string, [string, string]> = {
 const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ /g, '');
 const OURO = 'linear-gradient(135deg,#EBD49A,#C29B52)';
 
-export const PremiumNavigator = ({ isOpen, onClose, currentBook, onSelect, userProgress }: any) => {
+export const PremiumNavigator = ({ isOpen, onClose, currentBook, onSelect, userProgress, startBook }: any) => {
     const [testament, setTestament] = useState<'old' | 'new'>('old');
     const [chosen, setChosen] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
@@ -64,10 +64,10 @@ export const PremiumNavigator = ({ isOpen, onClose, currentBook, onSelect, userP
     useEffect(() => {
         if (isOpen) {
             setTestament(BIBLE_BOOKS.find(b => b.name === currentBook)?.testament === 'new' ? 'new' : 'old');
-            setChosen(null);
+            setChosen(startBook || null);
             setSearchTerm('');
         }
-    }, [isOpen, currentBook]);
+    }, [isOpen, currentBook, startBook]);
 
     if (!isOpen) return null;
 
