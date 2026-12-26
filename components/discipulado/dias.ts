@@ -22,11 +22,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "João 3:1-17",
   "memorize": "João 3:16",
-  "pergunta": "Como Jesus chama essa mudança?",
+  "pergunta": "Jesus disse a um homem chamado Nicodemos que, para ver o Reino de Deus, a pessoa precisa:",
   "opcoes": [
    "Trocar de religião.",
    "Nascer de novo.",
-   "Virar membro."
+   "Virar membro de uma igreja."
   ],
   "certa": 1,
   "pense": "O que levou você a entregar a sua vida a Jesus?",
@@ -57,11 +57,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Romanos 3:21-26 e 6:23",
   "memorize": "Romanos 6:23",
-  "pergunta": "Segundo Romanos 3:23, quem pecou?",
+  "pergunta": "Segundo a Bíblia, quem pecou?",
   "opcoes": [
    "Só os criminosos.",
    "Só quem não vai à igreja.",
-   "Todos."
+   "Todas as pessoas."
   ],
   "certa": 2,
   "pense": "O que muda quando você entende que a salvação é presente, e não pagamento?",
@@ -92,7 +92,7 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Atos 3:19 e Efésios 2:1-10",
   "memorize": "Efésios 2:8-9",
-  "pergunta": "O que é arrepender-se?",
+  "pergunta": "Na Bíblia, o que é se arrepender?",
   "opcoes": [
    "Mudar de direção e voltar-se para Deus.",
    "Sentir culpa por uns dias.",
@@ -127,10 +127,10 @@ export const DIAS: Dia[] = [
   ],
   "leia": "João 1:1-14",
   "memorize": "João 1:12",
-  "pergunta": "O que João 1 diz sobre o Verbo?",
+  "pergunta": "No começo do evangelho de João, Jesus é chamado de “o Verbo”. O que a Bíblia diz sobre ele?",
   "opcoes": [
    "Foi o primeiro ser criado.",
-   "Era Deus e se fez carne.",
+   "Ele é Deus e se tornou homem.",
    "Era um anjo importante."
   ],
   "certa": 1,
@@ -162,11 +162,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 Coríntios 15:1-8",
   "memorize": "1 Coríntios 15:3-4",
-  "pergunta": "O que aconteceu ao terceiro dia?",
+  "pergunta": "O que aconteceu três dias depois da morte de Jesus na cruz?",
   "opcoes": [
-   "Jesus foi sepultado.",
+   "Ele foi sepultado.",
    "Os discípulos desistiram.",
-   "Jesus ressuscitou."
+   "Ele ressuscitou."
   ],
   "certa": 2,
   "pense": "O que significa para você saber que Jesus está vivo?",
@@ -196,11 +196,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 João 5:11-13 e João 15:1-10",
   "memorize": "1 João 5:12",
-  "pergunta": "Na figura da videira, o que o ramo precisa fazer?",
+  "pergunta": "Jesus disse: “Eu sou a videira, vós os ramos”. O que nós, os ramos, precisamos fazer?",
   "opcoes": [
-   "Permanecer nela.",
-   "Crescer sozinho.",
-   "Mudar de videira."
+   "Permanecer ligados a Jesus.",
+   "Crescer sozinhos.",
+   "Procurar outra videira."
   ],
   "certa": 0,
   "pense": "O que ajuda você a permanecer perto de Jesus durante a semana?",
@@ -231,10 +231,10 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Romanos 6:1-14",
   "memorize": "Romanos 6:4",
-  "pergunta": "Em Romanos 6, como deve andar quem está em Cristo?",
+  "pergunta": "Como deve viver quem entregou a vida a Jesus?",
   "opcoes": [
-   "Como antes.",
-   "Em novidade de vida.",
+   "Do mesmo jeito de antes.",
+   "Uma vida nova.",
    "Com medo de tudo."
   ],
   "certa": 1,
@@ -266,10 +266,10 @@ export const DIAS: Dia[] = [
   ],
   "leia": "2 Timóteo 3:14-17",
   "memorize": "2 Timóteo 3:16",
-  "pergunta": "O que quer dizer que a Escritura é inspirada?",
+  "pergunta": "A Bíblia diz que a Escritura é inspirada por Deus. O que isso quer dizer?",
   "opcoes": [
-   "Que foi soprada por Deus.",
-   "Que é um livro bonito.",
+   "Que veio do próprio Deus.",
+   "Que é só um livro bonito.",
    "Que cada um entende como quiser."
   ],
   "certa": 0,
@@ -301,10 +301,10 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Salmo 1",
   "memorize": "Salmo 1:2",
-  "pergunta": "Qual é um bom jeito de entender um versículo?",
+  "pergunta": "Qual é um bom jeito de entender um versículo da Bíblia?",
   "opcoes": [
-   "Ler só a frase solta.",
-   "Ler o que vem antes e depois.",
+   "Ler só uma frase solta.",
+   "Ler também o que vem antes e depois.",
    "Abrir a Bíblia ao acaso."
   ],
   "certa": 1,
@@ -340,11 +340,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Mateus 6:5-15",
   "memorize": "Mateus 6:9-13",
-  "pergunta": "O que Jesus ensinou sobre a oração?",
+  "pergunta": "O que Jesus ensinou sobre como orar?",
   "opcoes": [
-   "Quanto mais repetida, melhor.",
+   "Quanto mais repetir, melhor.",
    "Só o pastor sabe orar.",
-   "Falar com o Pai com sinceridade."
+   "Falar com Deus Pai com sinceridade."
   ],
   "certa": 2,
   "pense": "Escreva um pedido e um agradecimento para levar a Deus hoje.",
@@ -375,10 +375,10 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 João 1:5 a 2:2",
   "memorize": "1 João 1:9",
-  "pergunta": "O que fazer quando pecar?",
+  "pergunta": "Se você pecar depois de crer em Jesus, o que deve fazer?",
   "opcoes": [
-   "Esconder.",
-   "Confessar a Deus e deixar o erro.",
+   "Esconder o erro.",
+   "Confessar a Deus e abandonar o erro.",
    "Desistir da igreja."
   ],
   "certa": 1,
@@ -409,11 +409,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Mateus 3:13-17 e 28:19",
   "memorize": "Mateus 28:19",
-  "pergunta": "O que a Trindade ensina?",
+  "pergunta": "O que a Bíblia ensina sobre o Pai, o Filho e o Espírito Santo?",
   "opcoes": [
-   "Três deuses.",
-   "Uma pessoa com três nomes.",
-   "Um só Deus em três pessoas."
+   "São três deuses.",
+   "São uma só pessoa com três nomes.",
+   "São um só Deus em três pessoas."
   ],
   "certa": 2,
   "pense": "O que você pode agradecer hoje ao Pai, ao Filho e ao Espírito Santo?",
@@ -443,11 +443,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Mateus 18:21-35",
   "memorize": "Efésios 4:32",
-  "pergunta": "Perdoar é:",
+  "pergunta": "Segundo a Bíblia, o que é perdoar quem nos magoou?",
   "opcoes": [
-   "Deixar a vingança com Deus.",
+   "Não se vingar e deixar a justiça com Deus.",
    "Fingir que nada aconteceu.",
-   "Aceitar ser maltratado."
+   "Aceitar continuar sendo maltratado."
   ],
   "certa": 0,
   "pense": "Há alguém que você precisa começar a perdoar? Ore por essa pessoa.",
@@ -477,10 +477,10 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Salmo 119:9-16",
   "memorize": "Salmo 119:11",
-  "pergunta": "Onde o salmista guarda a Palavra?",
+  "pergunta": "No Salmo 119, onde o salmista diz que guardou a Palavra de Deus?",
   "opcoes": [
-   "Na estante.",
-   "Só na memória do celular.",
+   "Na estante da casa.",
+   "Somente na memória.",
    "No coração."
   ],
   "certa": 2,
@@ -511,11 +511,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Romanos 6:3-4 e Atos 2:37-41",
   "memorize": "Romanos 6:4",
-  "pergunta": "O batismo nas águas é:",
+  "pergunta": "O que é o batismo nas águas?",
   "opcoes": [
-   "O que salva a pessoa.",
-   "Obediência e testemunho de quem creu.",
-   "Só uma festa."
+   "É o que salva a pessoa.",
+   "Um ato de obediência e testemunho de quem já creu.",
+   "É apenas uma festa."
   ],
   "certa": 1,
   "pense": "Você já deu esse passo? O que falta para conversar sobre ele?",
@@ -545,9 +545,9 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 Coríntios 11:23-32",
   "memorize": "1 Coríntios 11:26",
-  "pergunta": "Até quando a igreja celebra a Ceia?",
+  "pergunta": "Até quando a igreja deve celebrar a Santa Ceia?",
   "opcoes": [
-   "Até que o Senhor venha.",
+   "Até Jesus voltar.",
    "Só no Natal.",
    "Até a pessoa se sentir santa."
   ],
@@ -579,11 +579,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "João 14:15-27",
   "memorize": "João 14:26",
-  "pergunta": "O Espírito Santo é:",
+  "pergunta": "Quem é o Espírito Santo?",
   "opcoes": [
    "Uma energia.",
    "Um sentimento.",
-   "Deus, uma pessoa que habita no crente."
+   "Deus, uma pessoa que mora em quem crê."
   ],
   "certa": 2,
   "pense": "Em que área você precisa da ajuda dele hoje?",
@@ -613,10 +613,10 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Atos 1:4-8 e 2:1-4",
   "memorize": "Atos 1:8",
-  "pergunta": "Para que é o poder prometido?",
+  "pergunta": "Jesus prometeu que os discípulos receberiam poder do Espírito Santo. Para que é esse poder?",
   "opcoes": [
-   "Para aparecer.",
-   "Para testemunhar e servir.",
+   "Para aparecer diante dos outros.",
+   "Para falar de Jesus e servir.",
    "Para nunca ter problemas."
   ],
   "certa": 1,
@@ -647,11 +647,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 Coríntios 12:1-11",
   "memorize": "1 Coríntios 12:7",
-  "pergunta": "Os dons são dados para:",
+  "pergunta": "Para que Deus dá os dons espirituais à igreja?",
   "opcoes": [
-   "Mostrar quem é mais santo.",
-   "Enfeitar o culto.",
-   "O proveito de todos."
+   "Para mostrar quem é mais santo.",
+   "Para enfeitar o culto.",
+   "Para o bem de todos."
   ],
   "certa": 2,
   "pense": "Como você pode servir alguém da igreja nesta semana?",
@@ -681,11 +681,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 Tessalonicenses 4:1-8",
   "memorize": "1 Tessalonicenses 4:7",
-  "pergunta": "A santificação é:",
+  "pergunta": "O que é a santificação, o processo de se tornar santo?",
   "opcoes": [
-   "Um processo em que o Espírito age e nós cooperamos.",
-   "Só mudar a roupa.",
-   "Algo apenas para líderes."
+   "Um crescimento em que o Espírito Santo age e nós colaboramos.",
+   "É só mudar o jeito de se vestir.",
+   "É coisa apenas para líderes."
   ],
   "certa": 0,
   "pense": "Que hábito você quer entregar a Deus? Que ajuda você precisa?",
@@ -715,11 +715,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Gálatas 5:16-26",
   "memorize": "Gálatas 5:22-23",
-  "pergunta": "O que é o fruto do Espírito?",
+  "pergunta": "A Bíblia fala do “fruto do Espírito”. O que é esse fruto?",
   "opcoes": [
-   "Um dom de curar.",
-   "Um cargo na igreja.",
-   "O caráter que o Espírito forma em nós."
+   "É o dom de curar.",
+   "É um cargo na igreja.",
+   "É o jeito de ser que o Espírito Santo forma em nós."
   ],
   "certa": 2,
   "pense": "Qual parte do fruto você mais precisa que cresça?",
@@ -749,11 +749,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 Coríntios 12:12-27",
   "memorize": "1 Coríntios 12:27",
-  "pergunta": "A igreja é comparada a:",
+  "pergunta": "A Bíblia compara a igreja com o quê?",
   "opcoes": [
-   "Um prédio de luxo.",
-   "Um corpo com muitos membros.",
-   "Um clube de pessoas perfeitas."
+   "Com um prédio de luxo.",
+   "Com um corpo que tem muitas partes.",
+   "Com um clube de pessoas perfeitas."
   ],
   "certa": 1,
   "pense": "Em que você pode ajudar na igreja?",
@@ -782,11 +782,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Hebreus 10:19-25",
   "memorize": "Hebreus 10:25",
-  "pergunta": "O que Hebreus pede?",
+  "pergunta": "O que o livro de Hebreus ensina sobre se reunir com a igreja?",
   "opcoes": [
-   "Não deixar de congregar.",
-   "Ir só em festas.",
-   "Ficar isolado."
+   "Não deixar de se reunir com os irmãos.",
+   "Ir somente em dias de festa.",
+   "Ficar sozinho em casa."
   ],
   "certa": 0,
   "pense": "O que costuma atrapalhar você de ir ao culto?",
@@ -816,11 +816,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "João 4:19-24",
   "memorize": "João 4:24",
-  "pergunta": "Como o Pai quer ser adorado?",
+  "pergunta": "Jesus ensinou como Deus Pai quer ser adorado. Como é?",
   "opcoes": [
-   "Com aparência.",
+   "Somente com aparência.",
    "Em espírito e em verdade.",
-   "Só em um monte."
+   "Somente em cima de um monte."
   ],
   "certa": 1,
   "pense": "Como a sua semana pode ser uma adoração?",
@@ -850,11 +850,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Efésios 6:10-18",
   "memorize": "Efésios 6:11",
-  "pergunta": "Ser tentado é:",
+  "pergunta": "Sobre a tentação, que é a vontade de fazer o que é errado, qual frase está certa?",
   "opcoes": [
-   "O mesmo que pecar.",
-   "Sinal de que Deus nos deixou.",
-   "Uma luta em que Deus dá o escape."
+   "Ser tentado já é pecar.",
+   "Quer dizer que Deus nos abandonou.",
+   "É uma luta, e Deus mostra uma saída."
   ],
   "certa": 2,
   "pense": "Qual é o seu ponto fraco? Que porta você precisa fechar?",
@@ -884,11 +884,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 João 4:1-6",
   "memorize": "1 João 4:1",
-  "pergunta": "O que fazer com um ensino novo?",
+  "pergunta": "Quando você ouvir um ensino novo sobre Deus, o que deve fazer?",
   "opcoes": [
-   "Aceitar se for bonito.",
-   "Conferir com a Bíblia.",
-   "Aceitar se tiver muitos seguidores."
+   "Aceitar, se for bonito.",
+   "Conferir se está de acordo com a Bíblia.",
+   "Aceitar, se muita gente seguir."
   ],
   "certa": 1,
   "pense": "Quem você tem ouvido sobre Deus?",
@@ -919,10 +919,10 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Gênesis 4:1-7 e 2 Coríntios 9:6-8",
   "memorize": "2 Coríntios 9:7",
-  "pergunta": "O que Deus olha primeiro?",
+  "pergunta": "Quando alguém entrega uma oferta, o que Deus olha primeiro?",
   "opcoes": [
-   "O ofertante.",
-   "O valor.",
+   "O coração de quem entrega.",
+   "O valor entregue.",
    "Quem está vendo."
   ],
   "certa": 0,
@@ -953,11 +953,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 Pedro 3:13-17",
   "memorize": "1 Pedro 3:15",
-  "pergunta": "Como devemos explicar a nossa fé?",
+  "pergunta": "Quando alguém perguntar sobre a sua fé em Jesus, como você deve responder?",
   "opcoes": [
-   "Brigando.",
+   "Discutindo e brigando.",
    "Com mansidão e respeito.",
-   "Só se formos pastores."
+   "Não responder, pois só o pastor pode."
   ],
   "certa": 1,
   "pense": "Escreva o seu testemunho em três frases. Para quem você vai contá-lo?",
@@ -987,10 +987,10 @@ export const DIAS: Dia[] = [
   ],
   "leia": "1 Tessalonicenses 4:13-18",
   "memorize": "1 Tessalonicenses 4:16-17",
-  "pergunta": "Quando Jesus voltará?",
+  "pergunta": "O que a Bíblia diz sobre o dia em que Jesus vai voltar?",
   "opcoes": [
-   "Numa data já calculada.",
-   "Não voltará.",
+   "Já existe uma data calculada.",
+   "Ele não vai voltar.",
    "Ninguém sabe o dia nem a hora."
   ],
   "certa": 2,
@@ -1021,11 +1021,11 @@ export const DIAS: Dia[] = [
   ],
   "leia": "Filipenses 3:12-16",
   "memorize": "Filipenses 3:14",
-  "pergunta": "Depois dos 30 dias, o discípulo:",
+  "pergunta": "Ao terminar os 30 dias do discipulado, o que o discípulo deve fazer?",
   "opcoes": [
-   "Continua crescendo.",
-   "Já sabe tudo.",
-   "Pode parar."
+   "Continuar aprendendo e crescendo.",
+   "Achar que já sabe tudo.",
+   "Parar de estudar."
   ],
   "certa": 0,
   "pense": "Qual é o seu próximo passo? Escreva e conte ao seu discipulador.",
