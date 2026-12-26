@@ -136,11 +136,12 @@ export const bibleStorage = {
 };
 
 // Só o cadastro do administrador vê a caixinha de senha; aluno nunca
-const souAdmin = async (): Promise<boolean> => {
+// null = não deu para saber (rede); quem apaga algo só o faz com um "não" certo
+const souAdmin = async (): Promise<boolean | null> => {
     const email = emailDoAparelho();
     if (!email) return false;
     const perfis = await apiCall('filter', 'reading_progress', { criteria: { user_email: email } });
-    return Array.isArray(perfis) && perfis.some((p: any) => p.id === ADMIN_ID);
+    return Array.isArray(perfis) ? perfis.some((p: any) => p.id === ADMIN_ID) : null;
 };
 
 const GRAVACOES = ['save', 'patch', 'delete', 'update'];
@@ -472,7 +473,7 @@ export const syncManager = {
                     console.error("Erro ao processar item da fila de sync:", err);
                     // Recusado pelo servidor não trava o resto da fila (o do admin fica para depois)
                     if (err.precisaAdmin) {
-                        if (!(await souAdmin())) await idbManager.delete(SYNC_QUEUE_STORE, item.id);
+                        if ((await souAdmin()) === false) await idbManager.delete(SYNC_QUEUE_STORE, item.id);
                         continue;
                     }
                     // Se falhar, para o processamento da fila para não perder a ordem
