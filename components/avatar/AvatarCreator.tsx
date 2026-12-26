@@ -54,7 +54,7 @@ function montarCategorias(AV: any) {
             ['corOlho', 'Cor dos olhos', lista(pares(MT.OLHO_COR, (_, k) => cap(k))), 'olho'],
             ['cilios', 'Cílios', lista([['sem', 'Sem'], ['curtos', 'Curtos'], ['longos', 'Longos'], ['volumosos', 'Volumosos']]), 'olho'],
             ['sobr', 'Sobrancelhas', lista(pares(MT.SOBR)), 'olho'],
-            ['estrabismo', 'Olho vesgo', lista(pares(V3.ESTRABISMO)), 'olho'],
+            ['estrabismo', 'Estrabismo', lista(pares(V3.ESTRABISMO)), 'olho'],
             ['nariz', 'Nariz', lista(pares(MT.NARIZ)), 'nariz'],
             ['boca', 'Boca e expressão', lista(pares(MT.BOCA)), 'boca'],
             ['labios', 'Lábios', lista(pares(MT.LABIOS, um)), 'boca'],
