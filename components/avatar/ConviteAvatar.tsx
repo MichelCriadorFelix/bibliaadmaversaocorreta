@@ -1,24 +1,26 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { avatar, PADRAO } from './motor';
+import { carregarMotor, desenhoFigura, CORPO, INICIAL, validar } from './v2/desenho';
 
 const CHAVE = 'adma_convite_avatar';
 const MAXIMO = 3;
 
-const BONECOS = [
-    { sexo: 'm', papel: 'pastor', estilo: 'pastor', cabeca: 'papel', item: 'cajado' },
-    { sexo: 'f', papel: 'rei', estilo: 'real', cabeca: 'papel', item: 'nada', barba: 'sem', cabelo: 'ondas', cilios: 'curtos' },
-];
 const PASSOS = [
-    ['Escolha o rosto', 'Homem ou mulher, pele e olhos. Depois toque em "Próximo".'],
-    ['Monte o visual', 'Cabelo, roupa e o que vai na mão. "Próximo" até o fim.'],
-    ['Salve', 'Toque em "Usar como meu avatar". Pronto!'],
+    ['Escolha uma parte', 'Rosto, cabelo, roupa e outras. Ou toque em "Modelos prontos".'],
+    ['Toque no que gostar', 'O boneco muda na hora. "Voltar ao menu" leva às outras partes.'],
+    ['Salve', 'Toque em "Salvar", no alto da tela. Pronto!'],
 ];
 
 // Convite para criar o avatar: só para quem ainda não tem, no máximo 1 vez por dia e 3 vezes
 export default function ConviteAvatar({ onCriar }: { onCriar: () => void }) {
     const [aberto, setAberto] = useState(false);
-    const imagens = useMemo(() => BONECOS.map(b => avatar({ ...PADRAO, ...b }, 'nada', 'corpo')), []);
+    const [imagens, setImagens] = useState<string[]>([]);
+
+    useEffect(() => {
+        if (!aberto) return;
+        carregarMotor().then(AV => setImagens([['profeta', 'm'], ['rei', 'f']].map(([k, sexo]) =>
+            desenhoFigura(validar({ ...INICIAL, sexo, ...AV.prontos.personagem(k, sexo) }), CORPO)))).catch(() => { });
+    }, [aberto]);
 
     useEffect(() => {
         const t = setTimeout(() => {
@@ -41,7 +43,7 @@ export default function ConviteAvatar({ onCriar }: { onCriar: () => void }) {
             <div className="absolute inset-0 bg-black/70" onClick={fechar} />
             <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto rounded-t-[28px] border-t-2 border-[#B8902F] bg-[#FDFBF7] dark:bg-[#1A1716] px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
                 <button onClick={fechar} aria-label="Fechar" className="absolute top-2 right-2 w-11 h-11 flex items-center justify-center rounded-full text-gray-500 dark:text-[#B9B2AC]"><X /></button>
-                <div className="flex justify-center gap-3">
+                <div className="flex justify-center gap-3 h-32">
                     {imagens.map((src, i) => <img key={i} src={src} alt="" className="h-32 w-auto" />)}
                 </div>
                 <h2 className="font-cinzel font-extrabold text-[22px] text-center text-[#7F170F] dark:text-[#EBD49A] mt-1">Crie o seu avatar</h2>

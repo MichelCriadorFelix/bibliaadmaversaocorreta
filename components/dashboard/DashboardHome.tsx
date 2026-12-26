@@ -28,6 +28,7 @@ import UserProfileModal from '../modals/UserProfileModal';
 import ArenaLobbyModal from '../modals/ArenaLobbyModal';
 import { calculateUserStats, calculateTotalXP, getUserRank } from '../../services/gamificationService';
 
+import { avatarDoUsuario } from '../avatar/dados';
 const ConviteAvatar = React.lazy(() => import('../avatar/ConviteAvatar'));
 
 interface DashboardProps {
@@ -256,7 +257,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
           body.perf-mode .home-gold::after{display:none}
           @media (prefers-reduced-motion:reduce){.home-sobe>*{animation:none}.home-gold::after{display:none}}
         `}</style>
-        {features.enableRanking && userProgress?.id && !userProgress.avatar && (
+        {features.enableRanking && userProgress?.id && !avatarDoUsuario(userProgress) && (
             <React.Suspense fallback={null}><ConviteAvatar onCriar={() => onNavigate('avatar')} /></React.Suspense>
         )}
         <AnimatePresence>
@@ -492,7 +493,7 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
                             </span>
                         </div>
                     )}
-                    {features.enableRanking && userProgress?.id && <button type="button" className={linha} onClick={() => { setShowSettings(false); onNavigate('avatar'); }}><Plus className={icone} /> {userProgress?.avatar ? 'Mudar meu avatar' : 'Criar meu avatar'}</button>}
+                    {features.enableRanking && userProgress?.id && <button type="button" className={linha} onClick={() => { setShowSettings(false); onNavigate('avatar'); }}><Plus className={icone} /> {avatarDoUsuario(userProgress) ? 'Mudar meu avatar' : 'Criar meu avatar'}</button>}
                     <button type="button" className={linha} onClick={() => { setShowSettings(false); setShowProfile(true); }}><User className={icone} /> Meu perfil e conquistas</button>
                     <button type="button" className={linha} onClick={toggleDarkMode}>{darkMode ? <Sun className={icone} /> : <Moon className={icone} />} {darkMode ? 'Usar tela clara' : 'Usar tela escura'}</button>
                     {togglePerformanceMode && (

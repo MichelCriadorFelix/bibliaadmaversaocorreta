@@ -251,6 +251,10 @@ export default async function handler(request, response) {
             if (prev?.data?.password_pin) {
                 item.password_pin = prev.data.password_pin;
             }
+            // Aparelho com o app antigo grava o perfil inteiro sem o avatar novo: não perder
+            if (prev?.data?.avatar2 && !item.avatar2) {
+                item.avatar2 = prev.data.avatar2;
+            }
         }
 
         // --- OPERAÇÃO DE UPSERT ---

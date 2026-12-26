@@ -6,13 +6,14 @@ import { db } from '../../services/database';
 import { challengeService } from '../../services/challengeService';
 import { presenceService } from '../../services/presenceService';
 import { AvatarImg, AvatarCorpo } from '../avatar/AvatarImg';
+import { avatarDoUsuario } from '../avatar/dados';
 import ArenaLobbyModal from '../modals/ArenaLobbyModal';
 import { PRACA_GIL_ATIVA, ChurchUnit, CHURCH_UNITS } from '../../constants';
 
 export default function RankingView({ onBack, userProgress, onStartDuel, onShowToast, onProgressUpdate, abrirAvatar }: any) {
   const [showAvatar, setShowAvatar] = useState(!!abrirAvatar);
-  const [meuAvatar, setMeuAvatar] = useState<any>(userProgress?.avatar);
-  useEffect(() => { if (userProgress?.avatar) setMeuAvatar(userProgress.avatar); }, [userProgress?.avatar]);
+  const [meuAvatar, setMeuAvatar] = useState<any>(avatarDoUsuario(userProgress));
+  useEffect(() => { const a = avatarDoUsuario(userProgress); if (a) setMeuAvatar(a); }, [userProgress?.avatar, userProgress?.avatar2]);
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'chapters' | 'ebd' | 'quiz' | 'duels'>('chapters');
@@ -150,6 +151,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                     merged.quizzes_taken = Array.from(takenSet);
                     
                     merged.avatar = u.avatar || existing.avatar;
+                    merged.avatar2 = u.avatar2 || existing.avatar2;
 
                     // Keep the most recent name
                     const dateExisting = new Date(existing.updated_at || existing.created_at || 0).getTime();
@@ -220,6 +222,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                 merged.quizzes_taken = Array.from(takenSet);
                 
                 merged.avatar = userProgress.avatar || existing.avatar;
+                merged.avatar2 = userProgress.avatar2 || existing.avatar2;
                 usersMap.set(myEmail, merged);
             }
         }
@@ -316,15 +319,17 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
       : `${u.duel_wins || 0} vitórias · ${u.duel_points || 0} XP`;
   const online = (u: any) => u.user_email && onlineEmails.has(u.user_email.toLowerCase().trim());
   const souEu = (u: any) => userProgress?.user_email === u.user_email;
-  const avatarDe = (u: any) => souEu(u) ? (meuAvatar || u.avatar) : u.avatar;
+  const avatarDe = (u: any) => souEu(u) ? (meuAvatar || avatarDoUsuario(u)) : avatarDoUsuario(u);
   const salvarAvatar = async (config: any) => {
       if (!userProgress?.id) return;
       try {
-          await db.entities.ReadingProgress.update(userProgress.id, { avatar: config });
+          // Campo novo: o avatar antigo continua guardado em "avatar"
+          const salvo: any = await db.entities.ReadingProgress.update(userProgress.id, { avatar2: config });
           setMeuAvatar(config);
-          onProgressUpdate?.({ ...userProgress, avatar: config });
+          onProgressUpdate?.({ ...userProgress, avatar2: config });
           setShowAvatar(false);
-          onShowToast?.('Avatar salvo!', 'success');
+          if (salvo?._queued) onShowToast?.('Guardado no aparelho. Será enviado depois.', 'info');
+          else onShowToast?.('Avatar salvo!', 'success');
       } catch (e) {
           onShowToast?.('Não foi possível salvar o avatar. Verifique a conexão.', 'error');
       }
@@ -405,7 +410,7 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
 
         {showAvatar && (
             <Suspense fallback={<div className="fixed inset-0 z-[60] bg-[#121111] flex items-center justify-center"><Loader2 className="w-10 h-10 animate-spin text-[#D9B66C]" /></div>}>
-                <AvatarCreator atual={meuAvatar} nome={formatUserName(userProgress?.user_name)} onClose={() => setShowAvatar(false)} onSave={salvarAvatar} />
+                <AvatarCreator atual={meuAvatar} antigo={userProgress?.avatar} nome={formatUserName(userProgress?.user_name)} onClose={() => setShowAvatar(false)} onSave={salvarAvatar} />
             </Suspense>
         )}
 
@@ -490,15 +495,14 @@ export default function RankingView({ onBack, userProgress, onStartDuel, onShowT
                                 {[1, 0, 2].map(pos => {
                                     const u = podio[pos], d = DEGRAUS[pos], config = avatarDe(u);
                                     const temAvatar = config && typeof config === 'object';
+                                    const inicialNoPodio = <span className="w-[64%] aspect-square mb-[2%] rounded-full border-[3px] flex items-center justify-center font-cinzel font-extrabold text-2xl text-white" style={{ borderColor: d.cor, background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>{inicial(u)}</span>;
                                     return (
                                         <button key={u.user_email || pos} onClick={() => setSelectedUser(u)} aria-label={`${pos + 1}º lugar: ${formatUserName(u.user_name)}`}
                                             className="absolute w-[30%] -translate-x-1/2 flex items-end justify-center active:scale-95 transition-transform"
                                             style={{ left: `${d.x * 100}%`, top: `${(d.y - d.alt * .972) * 100}%`, height: `${d.alt * 100}%` }}>
-                                            {temAvatar ? (
-                                                <AvatarCorpo config={config} anim={d.anim} className="h-full w-auto max-w-none" />
-                                            ) : (
-                                                <span className="w-[64%] aspect-square mb-[2%] rounded-full border-[3px] flex items-center justify-center font-cinzel font-extrabold text-2xl text-white" style={{ borderColor: d.cor, background: 'radial-gradient(circle at 35% 30%,#A8261B,#4A0C07)' }}>{inicial(u)}</span>
-                                            )}
+                                            {temAvatar
+                                                ? <AvatarCorpo config={config} anim={d.anim} reserva={inicialNoPodio} className="h-full w-auto max-w-none" />
+                                                : inicialNoPodio}
                                         </button>
                                     );
                                 })}

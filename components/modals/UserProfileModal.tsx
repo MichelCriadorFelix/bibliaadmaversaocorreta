@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AvatarImg } from '../avatar/AvatarImg';
+import { avatarDoUsuario } from '../avatar/dados';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
     X, Trophy, Medal, Crown, Star, Sparkles, BookOpen, GraduationCap, 
@@ -172,11 +173,11 @@ export default function UserProfileModal({
 
                     <div className="flex items-center gap-3.5 sm:gap-4 pr-7">
                         {/* AVATAR COM RANK */}
-                        <div className="relative shrink-0" onClick={onAvatar} role={onAvatar ? 'button' : undefined} aria-label={onAvatar ? (userProgress?.avatar ? 'Mudar meu avatar' : 'Criar meu avatar') : undefined}>
+                        <div className="relative shrink-0" onClick={onAvatar} role={onAvatar ? 'button' : undefined} aria-label={onAvatar ? (avatarDoUsuario(userProgress) ? 'Mudar meu avatar' : 'Criar meu avatar') : undefined}>
                             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-br from-[#C5A059] to-[#8B0000] p-0.5 shadow-lg flex items-center justify-center">
                                 <div className="relative w-full h-full rounded-full bg-[#1A0A0A] flex items-center justify-center overflow-hidden">
                                     <User className="w-7 h-7 sm:w-8 sm:h-8 text-[#C5A059]" />
-                                    <AvatarImg config={userProgress?.avatar} />
+                                    <AvatarImg config={avatarDoUsuario(userProgress)} />
                                 </div>
                             </div>
                             <div className="absolute -bottom-1 -right-1 bg-gradient-to-r from-[#C5A059] to-[#E5C175] text-[#120808] font-black text-[10px] sm:text-xs px-1.5 py-0.2 rounded-full shadow-md border border-black/40 flex items-center gap-0.5 font-mono">
@@ -204,7 +205,7 @@ export default function UserProfileModal({
                             )}
                             {onAvatar && (
                                 <button type="button" onClick={onAvatar} className="mt-1.5 min-h-[36px] rounded-full border border-[#C5A059]/60 px-3 flex items-center gap-1.5 text-xs font-bold text-[#EBD49A] active:scale-95 transition-transform">
-                                    {userProgress?.avatar ? 'Mudar meu avatar' : '+ Criar meu avatar'}
+                                    {avatarDoUsuario(userProgress) ? 'Mudar meu avatar' : '+ Criar meu avatar'}
                                 </button>
                             )}
                             <div className="flex items-center gap-1.5 mt-1">
