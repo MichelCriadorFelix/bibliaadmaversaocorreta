@@ -368,14 +368,14 @@ export default function DashboardHome({ onNavigate, isAdmin, onEnableAdmin, onOp
         </header>
 
         <main className="home-sobe -mt-7 px-5 pb-32 flex flex-col gap-3 max-w-xl mx-auto">
-            <section className="home-gold relative overflow-hidden rounded-[28px] border border-[#9C7426] dark:border-[#EBD49A]/70 shadow-lg shadow-[#6F4A10]/25 p-[18px] text-[#2A1204] flex flex-col gap-2" style={{ background: 'linear-gradient(135deg,#EBD49A,#C29B52)' }}>
+            <section onClick={openReader} className="home-gold cursor-pointer relative overflow-hidden rounded-[28px] border border-[#9C7426] dark:border-[#EBD49A]/70 shadow-lg shadow-[#6F4A10]/25 p-[18px] text-[#2A1204] flex flex-col gap-2" style={{ background: 'linear-gradient(135deg,#EBD49A,#C29B52)' }}>
                 <ArtOuro />
                 <span className="relative text-xs font-semibold">{userProgress?.last_book ? `Continue lendo, ${firstName}` : 'Comece sua leitura'}</span>
                 <strong className="relative font-cinzel font-extrabold text-[1.75rem] leading-tight">{userProgress?.last_book ? `${userProgress.last_book} ${userProgress.last_chapter}` : 'Bíblia Sagrada'}</strong>
-                <button type="button" onClick={openReader} className="relative self-start min-h-[44px] rounded-full bg-[#6F140C] text-white px-5 text-sm font-bold active:scale-95 transition-transform">
+                <button type="button" onClick={e => { e.stopPropagation(); openReader(); }} className="relative self-start min-h-[44px] rounded-full bg-[#6F140C] text-white px-5 text-sm font-bold active:scale-95 transition-transform">
                     {userProgress?.last_book ? 'Abrir capítulo ›' : 'Começar a ler ›'}
                 </button>
-                <button type="button" onClick={() => setShowProfile(true)} className="relative text-left pt-1">
+                <button type="button" onClick={e => { e.stopPropagation(); setShowProfile(true); }} className="relative text-left pt-1">
                     <span className="block h-1.5 rounded-full bg-[#3C1900]/20"><span className="home-barra block h-1.5 rounded-full bg-[#6F140C]" style={{ width: `${progressPercent}%` }} /></span>
                     <span className="block mt-2 text-[11px] font-semibold">
                         {readCount} de {TOTAL_CHAPTERS} capítulos · {progressPercent.toFixed(0)}%{userProgress ? ` · Nível ${getUserRank(calculateTotalXP(calculateUserStats(userProgress))).currentLevel}` : ''} · Ver perfil ›
