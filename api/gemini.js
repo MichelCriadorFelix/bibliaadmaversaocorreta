@@ -1669,8 +1669,12 @@ REGRAS DESTA PARTE:
                 } else if (taskType === 'assistente_chat' || taskType === 'metadata') {
                     lvl = isHelium ? 'minimal' : 'low';
                     interactionMaxOutputTokens = 4096;
+                } else if (taskType === 'devotional') {
+                    // texto curto: raciocínio baixo para começar a responder mais cedo
+                    lvl = 'low';
+                    interactionMaxOutputTokens = Math.max(config.maxOutputTokens || 8192, 8192);
                 } else {
-                    // devocional, quiz, sugestões, fontes e demais: médio
+                    // quiz, sugestões, fontes e demais: médio
                     lvl = 'medium';
                     interactionMaxOutputTokens = Math.max(config.maxOutputTokens || 16384, 16384);
                 }
@@ -1763,7 +1767,10 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
     let lastLevelSent = null; // nível realmente enviado na última requisição (para o aviso de raciocínio real)
     let hydrogenThoughtsOff = false; // se o Google recusar includeThoughts no legado, repete sem ele
     let sameKeyRetries = 0; // 503 em aula: 2 tentativas rápidas antes de devolver ciclo ao cliente
-    const MAX_SAME_KEY_RETRIES = isHeavyLessonTask ? 2 : 0;
+    // Aulas e devocional: sem repetição interna do SDK (ela disparava vários pedidos seguidos na mesma chave) e com paciência no limite
+    const isPatientTask = isHeavyLessonTask || taskType === 'devotional';
+    const sdkOptions = (isInteractiveTask || isPatientTask) ? { maxRetries: 0 } : undefined;
+    const MAX_SAME_KEY_RETRIES = isPatientTask ? 2 : 0;
 
     const buildInteractionParams = (thinkingLvlOverride, maxOutOverride) => {
         let sentLevel = String(thinkingLvlOverride || interactionThinkingLevel || 'medium').toLowerCase();
@@ -1868,7 +1875,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                     }, stallMs);
                 });
                 const consume = (async () => {
-                    activeStream = await ai.interactions.create({ ...interactionParams, stream: true });
+                    activeStream = await ai.interactions.create({ ...interactionParams, stream: true }, sdkOptions);
                     let text = '', thoughtChars = 0, lastEmit = 0, finishReason = null, usage = null;
                     let currentStepType = null;
                     const t0 = Date.now();
@@ -1931,7 +1938,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             } else if (useInteractions) {
                 const interactionParams = buildInteractionParams();
                 // sem repetição interna do SDK: chave sem cota passa para a próxima na hora e não gasta pedido à toa
-                const interaction = await withTimeout(ai.interactions.create(interactionParams, isInteractiveTask ? { maxRetries: 0 } : undefined), callBudgetMs, 'KEY_CALL_TIMEOUT');
+                const interaction = await withTimeout(ai.interactions.create(interactionParams, sdkOptions), callBudgetMs, 'KEY_CALL_TIMEOUT');
                 aiResponse = { text: extractInteractionText(interaction), usage: interaction?.usage || null };
             } else if (streamMode) {
                 emit({ type: 'attempt', n: triedKeysLog.length, keyTail: apiKey.slice(-4), model: TARGET_MODEL, poolTotal: uniqueKeys.length, available: candidateKeys.length, inputTokens: estInputTokens });
@@ -2301,8 +2308,16 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 }
             }
 
-            // Pausa curta antes da próxima chave: não dispara várias requisições no mesmo segundo
-            await sleep(hydrogen ? 1500 : 700);
+            // Pausa antes da próxima chave: não dispara várias requisições no mesmo segundo.
+            // Em aula e devocional, depois de um limite (429) espera 15 a 20 s em vez de queimar a chave seguinte.
+            const hitLimit = /429|RESOURCE_EXHAUSTED|Quota/i.test(msg);
+            if (isPatientTask && hitLimit && kIdx < keysToTryInThisInvocation.length - 1 && Date.now() - functionStartTime < 150000) {
+                const waitMs = 15000 + Math.floor(Math.random() * 5000);
+                emit({ type: 'note', message: `Limite momentâneo do Google. Aguardando ${Math.round(waitMs / 1000)}s antes de tentar outra chave.` });
+                await sleep(waitMs);
+            } else {
+                await sleep(hydrogen ? 1500 : 700);
+            }
             continue;
         }
     }
