@@ -24,7 +24,7 @@ export const chaveDe = (a: Alvo) => a.tipo === 'devotional' ? `devotional:${a.da
 
 const GUARDADAS = 'adma_geracoes';
 // Tempo máximo que o servidor leva; depois disso, pedido de antes de fechar o app é dado como perdido
-const PRAZO: Record<Alvo['tipo'], number> = { devotional: 4 * 60000, commentary: 2 * 60000, dictionary: 5 * 60000 };
+const PRAZO: Record<Alvo['tipo'], number> = { devotional: 4 * 60000, commentary: 4 * 60000, dictionary: 5 * 60000 };
 
 let tarefas: Tarefa[] = [];
 let pedido: (Alvo & { n: number }) | null = null;

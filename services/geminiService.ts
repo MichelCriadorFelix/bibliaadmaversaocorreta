@@ -124,7 +124,7 @@ export const generateContent = async (
     // por até ~9 minutos (antes desistia em ~40 s). Tarefas rápidas mantêm o comportamento antigo.
     // Devocional: até 5 rodadas (teto de ~6 min) antes de mostrar erro; na alta demanda espera como nas aulas.
     const isDevotional = taskType === 'devotional';
-    const maxClientCycles = isInteractive ? 3 : isDevotional ? 5 : 40;
+    const maxClientCycles = ['tira_duvidas', 'commentary'].includes(taskType) ? 2 : isInteractive ? 3 : isDevotional ? 5 : 40;
     const heavyDeadline = Date.now() + 9 * 60 * 1000;
     const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_FAST_MODEL);
     const cycleTimeoutMs = ['assistente_chat', 'metadata'].includes(taskType) ? 55000 : isInteractive ? 200000 : taskType === 'devotional' ? 135000 : 280000;
@@ -391,7 +391,7 @@ export const generateContent = async (
                 // Falhou na hora (sem internet): o pedido nem chegou ao servidor, então o erro aparece já
                 if (error instanceof TypeError && Date.now() - pedidoEm < 3000) break;
                 // O devocional pode levar uns 200 s no servidor; espera o registro antes de dar como perdido, sem pedir de novo
-                const limite = taskType === 'devotional' ? 210000 : 90000;
+                const limite = taskType === 'dictionary' ? 270000 : 210000;
                 if (await bg.recuperar(Math.max(pedidoEm + limite, Date.now() + 20000))) return null;
                 break;
             }
@@ -435,12 +435,12 @@ export const fetchPrimarySourceText = async (
     const cachedExhausted = getCachedExhaustedHashes();
     const attemptedHashes = new Set<string>(cachedExhausted);
     let lastError = "Falha ao consultar fonte primária no momento.";
-    const maxCycles = 5; // Até 5 ciclos cobrindo todo o pool de chaves com rotação automática
+    const maxCycles = 3; // Ciclos cobrindo o pool de chaves com rotação automática
 
     for (let cycle = 1; cycle <= maxCycles; cycle++) {
         try {
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 45000); // 45s para absorver failover de múltiplas chaves
+            const timeoutId = setTimeout(() => controller.abort(), 200000); // o servidor espera até 100 s por chave
 
             const response = await fetch('/api/gemini', {
                 method: 'POST',

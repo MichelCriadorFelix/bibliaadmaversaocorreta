@@ -381,7 +381,7 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
                         existingContent: isTeacherMode ? teacherStudentContent : undefined,
                     }
                 ),
-                new Promise<never>((_, reject) => setTimeout(() => reject(new Error('sugestao_timeout')), 75000)),
+                new Promise<never>((_, reject) => setTimeout(() => reject(new Error('sugestao_timeout')), 200000)),
             ]);
             const clean = typeof text === 'string' ? text.trim() : '';
             if (clean) {
