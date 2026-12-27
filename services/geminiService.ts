@@ -297,6 +297,8 @@ export const generateContent = async (
                 if (!data) data = { error: onTexto ? 'A conexão com o servidor foi interrompida antes do fim da resposta.' : 'A conexão com o servidor foi interrompida antes do fim da aula.' };
             } else if (contentType && contentType.includes("application/json")) {
                 data = await response.json();
+                // Resposta cortada sem nenhum trecho antes também não pode parecer completa
+                if (onTexto && data?.incompleta) throw new RespostaIncompletaError(data.text || '');
             }
             clearTimeout(timeoutId);
             if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }

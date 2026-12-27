@@ -8,6 +8,9 @@ const CONSULTA_MORTOS = new RegExp(
         'esp[íi]ritos? familiar', 'esp[íi]ritos? d[eo]s? (mortos?|falecid)',
         '(consult|invoc|convers|comunic|contat|contact|fal(a|ar|am|ou|amos) com|chamar|cham(a|ou))[^.?!]{0,30}\\b(mort[oa]s?\\b|falecid|defunt|alma|esp[íi]ritos?(?! santo)|quem (j[áa] )?(morreu|faleceu))',
         '\\b(mort[oa]s?|falecid[oa]s?|defunt[oa]s?)\\b[^.?!]{0,30}(volt|apare[cç]|fal(a|ar|am|ou)\\b|comunic|contat|contact)',
+        '\\bmortos?\\b[^.?!]{0,20}\\b(podem?|sabem?|veem|v[êe]|ouvem?)\\b',
+        '(morreu|faleceu|falecid)[^.?!]{0,60}(visit|sonh|aparec)',
+        'mulher que saul',
         'samuel[^.?!]{0,30}(volt|apare|subiu)', '(volt|apare[cç]|subiu)[^.?!]{0,20}samuel', 'saul[^.?!]{0,40}(mulher|samuel|consult)',
     ].join('|'),
     'i'
@@ -32,6 +35,7 @@ TEXTO: "${verse}"
 PERGUNTA DO ALUNO: "${pergunta}"
 ${trataDeConsultaAosMortos(book, chapter, verse, pergunta) ? BLOCO_1SM28 : ''}
 --- DIRETRIZES (RIGOROSO) ---
+Foque no versículo atual e na pergunta do aluno.
 1. TOM: magistral e seguro, linguagem culta mas explicativa. PROIBIDO coloquialismos ("Ah, entendi!", "Boa pergunta!") e rótulos como "Sou pentecostal": a teologia (Ortodoxia Pentecostal Clássica Assembleiana, que você sempre defende) fica IMPLÍCITA na força da argumentação bíblica (Sola Scriptura).
 2. HERMENÊUTICA (sem anunciar o método): a Bíblia explica a própria Bíblia. Verifique mentalmente e com rigor o contexto imediato e o remoto. Nada de resposta genérica.
 3. PRECISÃO CRONOLÓGICA: a resposta deve ser cronologicamente perfeita; em fatos históricos, cruze com Reis e Crônicas. Ex.: Manassés nasceu 3 anos DEPOIS da cura de Ezequias; não afirme que ele "já era nascido".

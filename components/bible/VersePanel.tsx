@@ -373,7 +373,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
           setChatMessages(prev => [...prev, { 
               role: 'model', 
               text: error instanceof RespostaIncompletaError
-                  ? `${semNegritoAberto(error.parcial)}\n\n**Resposta incompleta:** a conexão caiu antes do fim. Envie a pergunta de novo (esta não foi descontada do seu limite).`
+                  ? `${semNegritoAberto(error.parcial)}\n\n**Resposta incompleta:** ela não chegou até o fim. Envie a pergunta de novo (esta não foi descontada do seu limite).`
                   : "Tivemos uma pequena oscilação temporária de conexão com o servidor. Por favor, envie sua dúvida novamente." 
           }]);
       } finally {
