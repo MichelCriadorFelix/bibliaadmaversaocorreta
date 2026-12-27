@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { paragrafos } from '../../utils/paragrafos';
 import { X, BookOpen, Languages, Loader2, RefreshCw, AlertTriangle, Send, Lock, Save, Sparkles, Volume2, Pause, Play, FastForward, MessageCircle, User, Bot, Battery, Edit, Command, FileText, ShieldCheck, StopCircle, Highlighter } from 'lucide-react';
 import { db } from '../../services/database';
-import { generateContent } from '../../services/geminiService';
+import { generateContent, RespostaIncompletaError } from '../../services/geminiService';
+import { montarPromptTiraDuvidas } from '../../utils/promptTiraDuvidas';
 import { iniciar, useTarefa, segundoPlano, salvarNoApp, tarefaDe, esquecer, Alvo } from '../../services/geracao';
 import { generateVerseKey } from '../../constants';
 import { DictionaryEntry, Commentary, ContentReport, Highlight } from '../../types';
@@ -90,6 +91,10 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
   const [chatInput, setChatInput] = useState('');
   const [isChatLoading, setIsChatLoading] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const [chatParcial, setChatParcial] = useState(''); // resposta chegando
+  const pedidoChatRef = useRef(0);
+  const subiuNoChatRef = useRef(false); // o aluno rolou para cima para ler: não puxa a tela
+  const topoChatRef = useRef(0);
 
   // Quota State
   const [dailyQuota, setDailyQuota] = useState(BASE_DAILY_LIMIT);
@@ -163,6 +168,9 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
         setCommentary(null);
         setDictionary(null);
         loadContent();
+        pedidoChatRef.current++;
+        setChatParcial('');
+        subiuNoChatRef.current = false;
         setChatMessages([{
             role: 'model',
             text: `Olá! Sou o assistente virtual do Prof. Michel Felix. Qual sua dúvida sobre ${book} ${chapter}:${verseNumber}?`
@@ -181,8 +189,12 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
   }, [isOpen, verseKey]); 
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!subiuNoChatRef.current) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, activeTab]);
+
+  useEffect(() => {
+    if (chatParcial && !subiuNoChatRef.current) chatEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [chatParcial]);
 
   useEffect(() => {
     const unsubscribe = subscribePortugueseVoices((available) => {
@@ -336,54 +348,21 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
           return;
       }
       const userMsg: ChatMessage = { role: 'user', text };
+      subiuNoChatRef.current = false;
       setChatMessages(prev => [...prev, userMsg]);
       setChatInput('');
       setIsChatLoading(true);
-      
-      const prompt = `
-        ATUE COMO: Professor Michel Felix, PhD em Teologia Bíblica e Exegese.
-        PERFIL: Acadêmico, Ortodoxo, Conservador, porém acessível e pastoral.
-        
-        CONTEXTO BÍBLICO: Livro de ${book}, Capítulo ${chapter}, Versículo ${verseNumber}.
-        TEXTO: "${verse}"
-        PERGUNTA DO ALUNO: "${text}"
+      setChatParcial('');
+      const pedido = ++pedidoChatRef.current;
 
-        --- BLINDAGEM ANTI-HERESIA v95.9 (FILTRAGEM DE CONTEXTO INTELIGENTE) ---
-        - REGRA DE OURO: O protocolo de 1 Samuel 28 e necromancia deve ser acionado APENAS se o contexto for especificamente 1 Samuel 28 ou tratar de consulta aos mortos. 
-        - SE O VERSÍCULO NÃO FOR DE 1 SAMUEL 28: Proibido citar necromancia, pitonisa ou a suposta volta de Samuel se o tema não for pertinente. Foque 100% no versículo atual.
-        - CASO SEJA 1 SAMUEL 28 (PITONISA DE EN-DOR): Samuel NÃO voltou. É teologicamente impossível e antibíblico. O mundo dos mortos é inacessível (Lucas 16:26, Hebreus 9:27). 
-        - EXPLICAÇÃO OBRIGATÓRIA: O fenômeno foi uma MANIFESTAÇÃO DEMONÍACA (personificação) ou um embuste. As previsões baseavam-se no juízo divino já público. NUNCA valide a necromancia.
-        - LUCAS 16:26 (O GRANDE ABISMO): Defenda a separação intransponível estabelecida por Jesus.
-        - Defenda sempre a Ortodoxia Pentecostal Clássica Assembleiana.
-
-        --- DIRETRIZES FUNDAMENTAIS (RIGOROSO) ---
-        1. TONE: Magistral e seguro. Use uma linguagem culta, mas explicativa.
-           - PROIBIDO: Usar expressões coloquiais como "Ah, entendi!", "Boa pergunta!".
-           - PROIBIDO: Usar rótulos explícitos como "Sou pentecostal". Sua teologia deve ser IMPLÍCITA (IMPLÍCITO) na força da argumentação bíblica (Sola Scriptura).
-
-        2. REGRA DE OURO DA HERMENÊUTICA (IMPLÍCITA / IMPLÍCITO):
-           - A Bíblia explica a própria Bíblia. Verifique MENTALMENTE e RIGOROSAMENTE o CONTEXTO IMEDIATO e o CONTEXTO REMOTO.
-           - PRECISÃO CRONOLÓGICA E CONTEXTUAL: Não dê respostas genéricas. Se a pergunta envolve fatos históricos, cruze as informações com Reis e Crônicas. 
-           - EXEMPLO DE PRECAUÇÃO: Se falar sobre Ezequias e a promessa de vida, lembre-se que Manassés nasceu 3 anos DEPOIS da cura. Não afirme que ele "já era nascido". A resposta deve ser cronologicamente perfeita.
-
-        3. METODOLOGIA DE RESPOSTA (HERMENÊUTICA SÉRIA):
-           - Se a pergunta envolver polêmicas:
-             A) ELENQUE as principais interpretações históricas.
-             B) REFUTE com clareza as visões liberais, heréticas ou sincretistas.
-             C) ESTABELEÇA a interpretação correta (Ortodoxa/Conservadora) de forma indubitável.
-
-        4. VISUAL & FORMATAÇÃO:
-           - Use listas numeradas (1., 2., 3.).
-           - Destaque termos-chave com **negrito**.
-        
-        TAMANHO: Resposta densa, completa e bonita. Máximo 300 palavras.
-      `;
+      const prompt = montarPromptTiraDuvidas(book, chapter, verseNumber, verse, text);
 
       try {
           const response = await generateContent(prompt, null, false, 'tira_duvidas', {
               book,
               chapter,
-              verse: verseNumber
+              verse: verseNumber,
+              onTextoParcial: (parcial: string) => { if (pedidoChatRef.current === pedido) setChatParcial(parcial); }
           });
           setChatMessages(prev => [...prev, { role: 'model', text: response || "Desculpe, não consegui processar sua dúvida agora." }]);
           
@@ -393,11 +372,20 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
           console.error("Erro no chat tira-dúvidas:", error);
           setChatMessages(prev => [...prev, { 
               role: 'model', 
-              text: "Tivemos uma pequena oscilação temporária de conexão com o servidor. Por favor, envie sua dúvida novamente." 
+              text: error instanceof RespostaIncompletaError
+                  ? `${semNegritoAberto(error.parcial)}\n\n**Resposta incompleta:** a conexão caiu antes do fim. Envie a pergunta de novo (esta não foi descontada do seu limite).`
+                  : "Tivemos uma pequena oscilação temporária de conexão com o servidor. Por favor, envie sua dúvida novamente." 
           }]);
       } finally {
+          setChatParcial('');
           setIsChatLoading(false);
       }
+  };
+
+  // Enquanto o texto chega, um ** ainda sem par não aparece solto
+  const semNegritoAberto = (t: string) => {
+      const limpo = t.replace(/(?<!\*)\*$/, '');
+      return (limpo.split('**').length % 2 === 0) ? limpo.replace(/\*\*(?!.*\*\*)/s, '') : limpo;
   };
 
   const playSentencesSequentially = (
@@ -1004,8 +992,15 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                                     <Battery className={`w-4 h-4 ${isQuotaFull ? 'text-red-500' : 'text-green-500'}`} />
                                     <span>{isAdmin ? "Admin: Perguntas Ilimitadas" : `${msgsLeft} perguntas restantes hoje`}</span>
                                 </div>
-                                <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                                    {chatMessages.map((msg, idx) => {
+                                <div className="flex-1 overflow-y-auto p-4 space-y-4"
+                                    onScroll={e => {
+                                        // Só conta como "subiu" se a tela andou para cima (texto novo chegando não conta)
+                                        const el = e.currentTarget;
+                                        if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) subiuNoChatRef.current = false;
+                                        else if (el.scrollTop < topoChatRef.current) subiuNoChatRef.current = true;
+                                        topoChatRef.current = el.scrollTop;
+                                    }}>
+                                    {(chatParcial ? [...chatMessages, { role: 'model' as const, text: semNegritoAberto(chatParcial), parcial: true }] : chatMessages).map((msg, idx) => {
                                         const isModel = msg.role === 'model';
                                         const speechId = `msg-${idx}`;
                                         const isThisPlaying = isPlaying && currentSpeechId === speechId;
@@ -1018,7 +1013,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                                                         {isModel && (
                                                             <button 
                                                                 onClick={() => speakChatMessage(msg.text, speechId)} 
-                                                                className="text-[#C29B52] ml-2 w-10 h-10 -mt-2 -mr-2 flex items-center justify-center"
+                                                                className={`text-[#C29B52] ml-2 w-10 h-10 -mt-2 -mr-2 flex items-center justify-center ${'parcial' in msg ? 'invisible' : ''}`}
                                                                 title="Ouvir Resposta"
                                                             >
                                                                 {isThisPlaying ? <StopCircle className="w-5 h-5 text-red-500 animate-pulse"/> : <Volume2 className="w-5 h-5"/>}
@@ -1030,7 +1025,7 @@ export default function VersePanel({ isOpen, onClose, verse, verseNumber, book, 
                                             </div>
                                         );
                                     })}
-                                    {isChatLoading && (
+                                    {isChatLoading && !chatParcial && (
                                         <div className="flex justify-start">
                                             <div className="bg-white dark:bg-[#1F1C1B] rounded-2xl p-3 rounded-tl-md flex items-center gap-2">
                                                 <Loader2 className="w-4 h-4 animate-spin text-[#8B0000]" />

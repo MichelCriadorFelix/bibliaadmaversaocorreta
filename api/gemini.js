@@ -1739,9 +1739,16 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
 
     // Progresso REAL: se o app pedir (stream:true) numa aula, devolvemos eventos NDJSON enquanto o Gemini trabalha
     const streamMode = body?.stream === true && isHeavyLessonTask && !schema;
+    // Tira-dúvidas: o texto vai para a tela enquanto é escrito (mesmo formato NDJSON das aulas)
+    const chatStream = body?.stream === true && taskType === 'tira_duvidas' && !schema;
+    let textoParcialEnviado = false;
+    let respostaCortada = false;
     let streamStarted = false;
     const emit = (obj) => {
-        if (!streamMode) return;
+        if (!streamMode && !chatStream) return;
+        // No tira-dúvidas a conexão só vira stream no primeiro pedaço de texto: antes disso, falha devolve o JSON de sempre
+        if (chatStream && !['delta', 'reset', 'result', 'error'].includes(obj.type)) return;
+        if (chatStream && !streamStarted && obj.type !== 'delta') return;
         try {
             if (!streamStarted) {
                 response.statusCode = 200;
@@ -1857,7 +1864,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             const callBudgetMs = Math.max(20000, Math.min(perKeyTimeoutMs, 265000 - (Date.now() - functionStartTime)));
 
             let aiResponse;
-            if (streamMode && useInteractions) {
+            if ((streamMode || chatStream) && useInteractions) {
                 emit({ type: 'attempt', n: triedKeysLog.length, keyTail: apiKey.slice(-4), model: TARGET_MODEL, poolTotal: uniqueKeys.length, available: candidateKeys.length, inputTokens: estInputTokens });
                 let curLvl = interactionThinkingLevel || 'medium';
                 let curCap = interactionMaxOutputTokens || 49152;
@@ -1876,13 +1883,18 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                         reject(new Error('KEY_CALL_TIMEOUT: sem resposta do Google em ' + Math.round(stallMs / 1000) + 's (requisição parada)'));
                     }, stallMs);
                 });
+                let tentativaAtiva = true; // tentativa abandonada (tempo esgotado) não manda mais texto
                 const consume = (async () => {
+                    let concluiu = false;
                     activeStream = await ai.interactions.create({ ...interactionParams, stream: true }, sdkOptions);
                     let text = '', thoughtChars = 0, lastEmit = 0, finishReason = null, usage = null;
                     let currentStepType = null;
                     const t0 = Date.now();
                     for await (const event of activeStream) {
                         if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+                        if (chatStream && event.event_type === 'error') {
+                            throw new Error(`${event.error?.code || ''} ${event.error?.message || 'erro no stream do Google'}`.trim());
+                        }
                         if (event.event_type === 'step.start') {
                             currentStepType = event.step?.type || null;
                         } else if (event.event_type === 'step.delta') {
@@ -1892,6 +1904,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                                     thoughtChars += delta.text.length;
                                 } else {
                                     text += delta.text;
+                                    if (chatStream && tentativaAtiva) { textoParcialEnviado = true; emit({ type: 'delta', text: delta.text }); }
                                 }
                             } else if (delta?.type === 'thought' || delta?.type === 'thought_summary') {
                                 const c = delta.content;
@@ -1906,6 +1919,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                             }
                             currentStepType = null;
                         } else if (event.event_type === 'interaction.completed') {
+                            concluiu = true;
                             if (!text && event.interaction) {
                                 text = extractInteractionText(event.interaction);
                             }
@@ -1920,11 +1934,16 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                             emit({ type: 'progress', phase: text ? 'writing' : 'thinking', words, thoughtChars, elapsed: Math.round((Date.now() - t0) / 1000) });
                         }
                     }
+                    // Stream que termina sem o aviso de conclusão é resposta cortada, não resposta pronta
+                    if (chatStream && (!concluiu || /FAILED|CANCELLED/.test(finishReason || ''))) {
+                        throw new Error('STREAM_INTERROMPIDO: o Google encerrou a resposta antes do fim');
+                    }
                     return { text, finishReason, usage };
                 })();
                 try {
                     const r = await withTimeout(Promise.race([consume, stallPromise]), callBudgetMs, 'KEY_CALL_TIMEOUT');
                     aiResponse = { text: r.text, finishReason: r.finishReason, usage: r.usage };
+                    if (chatStream) respostaCortada = !!r.finishReason && r.finishReason !== 'COMPLETED';
                     if (r.usage && (r.usage.total_thought_tokens != null || r.usage.total_output_tokens != null)) {
                         const thT = r.usage.total_thought_tokens || 0, outT = r.usage.total_output_tokens || 0;
                         console.log(`[Gemini Proxy] uso ${selectedModel}: raciocínio=${thT} tokens, saída=${outT} tokens, nível=${lastLevelSent || interactionThinkingLevel}`);
@@ -1934,6 +1953,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                         emit({ type: 'note', message: 'O modelo terminou com motivo: ' + r.finishReason + (r.finishReason === 'MAX_TOKENS' ? ' (a resposta pode ter sido cortada)' : '') });
                     }
                 } finally {
+                    tentativaAtiva = false;
                     if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
                     try { await activeStream?.return?.(); } catch {}
                 }
@@ -1942,10 +1962,10 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 // sem repetição interna do SDK: chave sem cota passa para a próxima na hora e não gasta pedido à toa
                 const interaction = await withTimeout(ai.interactions.create(interactionParams, sdkOptions), callBudgetMs, 'KEY_CALL_TIMEOUT');
                 aiResponse = { text: extractInteractionText(interaction), usage: interaction?.usage || null };
-            } else if (streamMode) {
+            } else if (streamMode || chatStream) {
                 emit({ type: 'attempt', n: triedKeysLog.length, keyTail: apiKey.slice(-4), model: TARGET_MODEL, poolTotal: uniqueKeys.length, available: candidateKeys.length, inputTokens: estInputTokens });
                 const streamCfg = { ...config };
-                if (streamCfg.thinkingConfig && !(hydrogen && hydrogenThoughtsOff)) streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, includeThoughts: true };
+                if (streamMode && streamCfg.thinkingConfig && !(hydrogen && hydrogenThoughtsOff)) streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, includeThoughts: true };
                 const stallMs = 100000;
                 const ctrl = new AbortController();
                 let stalled = false;
@@ -1958,6 +1978,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                     streamCfg.thinkingConfig = { ...streamCfg.thinkingConfig, thinkingLevel: nxt.level };
                     streamCfg.maxOutputTokens = Math.min(streamCfg.maxOutputTokens || nxt.cap, nxt.cap);
                 }
+                let tentativaAtiva = true;
                 const consume = (async () => {
                   try {
                     const stream = await ai.models.generateContentStream({
@@ -1972,7 +1993,11 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                         const cand = chunk?.candidates?.[0];
                         for (const part of (cand?.content?.parts || [])) {
                             if (!part.text) continue;
-                            if (part.thought) thoughtChars += part.text.length; else text += part.text;
+                            if (part.thought) thoughtChars += part.text.length;
+                            else {
+                                text += part.text;
+                                if (chatStream && tentativaAtiva) { textoParcialEnviado = true; emit({ type: 'delta', text: part.text }); }
+                            }
                         }
                         if (cand?.finishReason) finishReason = cand.finishReason;
                         if (chunk?.usageMetadata) usage = chunk.usageMetadata;
@@ -1982,6 +2007,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                             emit({ type: 'progress', phase: text ? 'writing' : 'thinking', words, thoughtChars, elapsed: Math.round((Date.now() - t0) / 1000) });
                         }
                     }
+                    if (chatStream && !finishReason) throw new Error('STREAM_INTERROMPIDO: o Google encerrou a resposta antes do fim');
                     return { text, finishReason, usage };
                   } catch (e) {
                     if (stalled) throw new Error('KEY_CALL_TIMEOUT: sem resposta do Google em ' + Math.round(stallMs / 1000) + 's (requisição parada)');
@@ -1990,7 +2016,10 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                     if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
                   }
                 })();
-                const r = await withTimeout(consume, callBudgetMs, 'KEY_CALL_TIMEOUT');
+                let r;
+                try { r = await withTimeout(consume, callBudgetMs, 'KEY_CALL_TIMEOUT'); }
+                finally { tentativaAtiva = false; }
+                if (chatStream) respostaCortada = r.finishReason !== 'STOP';
                 aiResponse = { text: r.text, finishReason: r.finishReason, usage: r.usage };
                 if (r.finishReason && r.finishReason !== 'STOP') {
                     emit({ type: 'note', message: 'O modelo terminou com motivo: ' + r.finishReason + (r.finishReason === 'MAX_TOKENS' ? ' (a resposta pode ter sido cortada)' : '') });
@@ -2161,6 +2190,8 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             lastError = error;
             failedHashes.push(currentHash);
             const msg = error.message || String(error);
+            // Falhou no meio do texto: a tela apaga o pedaço antes de a próxima chave escrever de novo
+            if (textoParcialEnviado) { emit({ type: 'reset' }); textoParcialEnviado = false; }
             emit({ type: 'attempt_failed', n: triedKeysLog.length, keyTail: apiKey.slice(-4), reason: failReason(msg) });
             
             // 1. Timeout por sobrecarga ou lentidão da chave
@@ -2445,6 +2476,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         const okPayload = { 
             text: sanitizedText, 
             quoteCheck,
+            ...(respostaCortada ? { incompleta: true } : {}),
             model: selectedModel,
             rotationLog: triedKeysLog,
             poolTotal: uniqueKeys.length 

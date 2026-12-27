@@ -29,6 +29,7 @@ export interface GenerationContext {
   existingContent?: string;
   relevanceWeight?: 'baixo' | 'medio' | 'alto';
   model?: string;
+  onTextoParcial?: (texto: string) => void; // só no tira-dúvidas
 }
 
 // --- MODELO DE IA ESCOLHIDO PELO ADMIN (nunca troca sozinho) ---
@@ -103,6 +104,13 @@ const saveExhaustedHashesToCache = (hashes: string[], ttlMs: number = 75000) => 
         localStorage.setItem(EXHAUSTED_CACHE_KEY, JSON.stringify(updated));
     } catch {}
 };
+
+/** A resposta começou a chegar e não terminou. Guarda o trecho recebido. */
+export class RespostaIncompletaError extends Error {
+  constructor(public parcial: string) {
+    super('Resposta interrompida antes do fim.');
+  }
+}
 
 export const generateContent = async (
   prompt: string, 
@@ -181,6 +189,10 @@ export const generateContent = async (
             const timeoutId = setTimeout(() => controller.abort(), cycleTimeoutMs);
             
             // Enviamos batchSize amplo (15 chaves por ciclo serverless) para o servidor rotacionar imediatamente entre todas as chaves disponíveis
+            // Tira-dúvidas: o texto chega aos poucos
+            const onTexto = taskType === 'tira_duvidas' ? context?.onTextoParcial : undefined;
+            let parcial = '';
+
             const response = await fetch('/api/gemini', {
                 method: 'POST',
                 signal: controller.signal,
@@ -202,7 +214,7 @@ export const generateContent = async (
                     targetPages: context?.targetPages,
                     thinkingLevel: context?.thinkingLevel,
                     relevanceWeight: context?.relevanceWeight,
-                    stream: isLessonStream,
+                    stream: isLessonStream || !!onTexto,
                     model: modelForRequest,
                     excludedKeyHashes: Array.from(attemptedHashes),
                     batchSize: 3,
@@ -220,6 +232,11 @@ export const generateContent = async (
                 let buf = '';
                 const modelLabel = getAiModelLabel(modelForRequest);
                 const handle = (ev: any) => {
+                    if (ev.type === 'delta' || ev.type === 'reset') {
+                        parcial = ev.type === 'delta' ? parcial + ev.text : '';
+                        onTexto?.(parcial);
+                        return;
+                    }
                     if (ev.type === 'attempt') {
                         lastRealMsg = `Conectado ao ${modelLabel} com a chave final ${ev.keyTail} (tentativa ${allRotationLogs.length + ev.n} no total; ${ev.available ?? '?'} de ${ev.poolTotal ?? 43} chaves disponíveis). Aguardando o raciocínio começar`;
                         lastRealPct = Math.max(lastRealPct, 10);
@@ -256,20 +273,28 @@ export const generateContent = async (
                     }
                     onProgress?.({ percent: lastRealPct, message: lastRealMsg, stage: 'processing', cycle, attempt: cycle, totalKeys: 43 });
                 };
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-                    buf += decoder.decode(value, { stream: true });
-                    let nl;
-                    while ((nl = buf.indexOf('\n')) >= 0) {
-                        const line = buf.slice(0, nl).trim();
-                        buf = buf.slice(nl + 1);
-                        if (!line) continue;
-                        try { handle(JSON.parse(line)); } catch { /* linha incompleta */ }
+                try {
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        buf += decoder.decode(value, { stream: true });
+                        let nl;
+                        while ((nl = buf.indexOf('\n')) >= 0) {
+                            const line = buf.slice(0, nl).trim();
+                            buf = buf.slice(nl + 1);
+                            if (!line) continue;
+                            try { handle(JSON.parse(line)); } catch { /* linha incompleta */ }
+                        }
                     }
+                } catch (e) {
+                    // Caiu depois de já haver texto na tela: não repete sozinho, avisa que ficou incompleta
+                    if (parcial) throw new RespostaIncompletaError(parcial);
+                    throw e;
                 }
                 if (buf.trim()) { try { handle(JSON.parse(buf.trim())); } catch {} }
-                if (!data) data = { error: 'A conexão com o servidor foi interrompida antes do fim da aula.' };
+                if (parcial && !streamOk) throw new RespostaIncompletaError(parcial);
+                if (streamOk && data.incompleta && onTexto) throw new RespostaIncompletaError(data.text);
+                if (!data) data = { error: onTexto ? 'A conexão com o servidor foi interrompida antes do fim da resposta.' : 'A conexão com o servidor foi interrompida antes do fim da aula.' };
             } else if (contentType && contentType.includes("application/json")) {
                 data = await response.json();
             }
@@ -380,6 +405,7 @@ export const generateContent = async (
 
         } catch (error: any) {
             if (progressTimer) clearInterval(progressTimer);
+            if (error instanceof RespostaIncompletaError) throw error;
             console.warn(`[Gemini Router] Exceção no ciclo #${cycle}:`, error.message);
             lastErrorMessage = error.message || lastErrorMessage;
             if (error.name === 'AbortError') {
