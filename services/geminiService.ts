@@ -127,7 +127,7 @@ export const generateContent = async (
     const maxClientCycles = isInteractive ? 3 : isDevotional ? 5 : 40;
     const heavyDeadline = Date.now() + 9 * 60 * 1000;
     const modelForRequest = context?.model || (TASKS_FOLLOWING_PREFERRED_MODEL.includes(taskType) ? getPreferredAiModel() : DEFAULT_FAST_MODEL);
-    const cycleTimeoutMs = isInteractive ? 55000 : taskType === 'devotional' ? 135000 : 280000;
+    const cycleTimeoutMs = ['assistente_chat', 'metadata'].includes(taskType) ? 55000 : isInteractive ? 200000 : taskType === 'devotional' ? 135000 : 280000;
     let lastErrorMessage = "Falha na comunicação com o Professor Virtual.";
     let overloadCycles = 0; // ciclos seguidos em que TODAS as falhas foram "alta demanda" (503)
 
