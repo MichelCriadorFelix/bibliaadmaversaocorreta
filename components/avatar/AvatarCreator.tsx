@@ -286,6 +286,28 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
         }
     };
 
+    // ---------- caminho guiado: confirma e passa para o próximo item; dá para voltar quando quiser ----------
+    const ultimo = typeof aba === 'number' && aba === cats.length - 1 && iSub === validas.length - 1;
+    const avancar = () => {
+        if (aba === 'modelos') selecionarCat(0);
+        else if (iSub < validas.length - 1) setSub(iSub + 1);
+        else if (!ultimo) selecionarCat(aba + 1);
+        else pedirSalvar();
+    };
+    const recuar = () => {
+        if (typeof aba !== 'number') return;
+        if (iSub > 0) setSub(iSub - 1);
+        else if (aba > 0) { selecionarCat(aba - 1); setSub(-1); } // -1 = último item da etapa anterior
+    };
+    const navRef = useRef<HTMLElement>(null);
+    useEffect(() => {
+        // deixa à vista a etapa e o item em que a pessoa está
+        for (const el of [navRef.current, subRef.current]) {
+            const ativo = el?.querySelector('[aria-pressed="true"]') as HTMLElement | null;
+            if (el && ativo) el.scrollTo({ left: el.scrollLeft + ativo.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - ativo.offsetWidth) / 2, behavior: 'smooth' });
+        }
+    }, [aba, iSub]);
+
     const miniatura = (k: string, v: any, recorte: string) => {
         const c = validar({ ...cfg, [k]: v }, guarda.current);
         const r = RECORTES[recorte];
@@ -456,7 +478,7 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                 {/* Coluna Direita / Bancada de Edição */}
                 <div className="flex-1 min-h-0 flex flex-col md:rounded-3xl md:border md:border-[#C29B52]/35 md:bg-white/60 md:dark:bg-[#181514]/80 md:overflow-hidden">
                     {/* Barra de Categorias (acesso direto sem menu intermediário) */}
-                    <nav aria-label="Categorias" className="shrink-0 flex items-center gap-1.5 overflow-x-auto scrollbar-hide px-3 py-2 border-b border-[#C29B52]/25 bg-[#F8F2E4]/90 dark:bg-[#1B1715]">
+                    <nav ref={navRef} aria-label="Categorias" className="shrink-0 flex items-center gap-1.5 overflow-x-auto scrollbar-hide px-3 py-2 border-b border-[#C29B52]/25 bg-[#F8F2E4]/90 dark:bg-[#1B1715]">
                         {cats.map(([n], i) => {
                             const ativo = aba === i;
                             return (
@@ -496,10 +518,7 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                                             key={n}
                                             type="button"
                                             aria-pressed={ativo}
-                                            onClick={(e) => {
-                                                setSub(i);
-                                                e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-                                            }}
+                                            onClick={() => setSub(i)}
                                             className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
                                                 ativo
                                                     ? 'border-[#7F170F] dark:border-[#EBD49A] bg-[#7F170F]/10 dark:bg-[#EBD49A]/15 text-[#7F170F] dark:text-[#EBD49A] font-bold'
@@ -523,7 +542,7 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                     )}
 
                     {/* Grade de Opções */}
-                    <div ref={rolagem} className="flex-1 min-h-0 overflow-y-auto px-3 py-3 md:p-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+                    <div ref={rolagem} className="flex-1 min-h-0 overflow-y-auto px-3 py-3 md:p-4">
                         {rascunho && (
                             <Aviso>Recuperamos o avatar que você estava montando. Toque em <strong>Salvar</strong> para ficar com ele.</Aviso>
                         )}
@@ -582,6 +601,23 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                                 </>
                             );
                         })()}
+                    </div>
+
+                    {/* Barra do caminho guiado */}
+                    <div className="shrink-0 border-t border-[#C29B52]/30 bg-[#F8F2E4] dark:bg-[#1B1715] px-3 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
+                        {typeof aba === 'number' && (
+                            <p className="mb-1 text-center text-[11px] font-semibold text-gray-600 dark:text-[#B8AEA2]">Etapa {aba + 1} de {cats.length}: {cats[aba][0]}</p>
+                        )}
+                        <div className="flex items-center gap-2">
+                            {typeof aba === 'number' && (aba > 0 || iSub > 0) && (
+                                <button type="button" onClick={recuar} className={`min-h-[48px] ${botaoSec}`}>
+                                    <ChevronLeft className="w-4 h-4" /> Anterior
+                                </button>
+                            )}
+                            <button type="button" onClick={avancar} disabled={salvando} className="flex-1 min-h-[48px] rounded-xl bg-[#7F170F] text-[#EBD49A] text-sm font-bold flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-transform">
+                                <Check className="w-4 h-4" /> {ultimo ? 'Confirmar e salvar' : 'Confirmar e continuar'}
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
