@@ -24,6 +24,8 @@ const RECORTES: Record<string, Caixa> = {
 // Miniatura nunca mais estreita que isto: a caixa alarga e o cenário preenche, sem faixas
 const moldura = (vb: Caixa) => alargar(vb, Math.max(vb[2] / vb[3], 0.72));
 const CABECAS = new Set(['cab', 'cabelo', 'barba', 'olho', 'nariz', 'boca', 'chapeu', 'brinco']);
+// Nestas poses as mãos não seguram nada
+const MAOS_LIVRES = ['bencao', 'atras', 'oracao', 'louvor'];
 const COMPACTOS = new Set(['olho', 'nariz', 'boca', 'brinco', 'chapeu', 'barba', 'cabelo', 'cab', 'pulso', 'cinto', 'gravata']);
 
 const cap = (k: string) => (k === 'ambar' ? 'Âmbar' : k[0].toUpperCase() + k.slice(1));
@@ -296,6 +298,7 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
         if (recorte === 'pulso' && ['atras', 'oracao', 'continencia', 'coracao_mao', 'louvor'].includes(c.movimento)) {
             c.movimento = 'aceno';
         }
+        if (k === 'item' && MAOS_LIVRES.includes(c.movimento)) c.movimento = 'aceno';
         const vb = moldura(recorte === 'corpo' ? r : [r[0], r[1] + ajuste(c), r[2], r[3]]);
         if (CABECAS.has(recorte)) return () => desenho({ ...c, movimento: 'atras', fundo: 'creme' }, vb);
         return () => desenho({ ...c, fundo: 'creme' }, vb);
@@ -551,8 +554,8 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                                         : 'grid grid-cols-2 sm:grid-cols-3 gap-2.5';
                             return (
                                 <>
-                                    {k === 'item' && ['bencao', 'atras', 'oracao', 'louvor'].includes(valor('movimento')) && (
-                                        <Aviso>Na pose atual as mãos ficam livres. Mude em "Pose" para segurar um item.</Aviso>
+                                    {k === 'item' && MAOS_LIVRES.includes(valor('movimento')) && (
+                                        <Aviso>Ao escolher um item, a pose muda para "Tchau", para a mão poder segurar.</Aviso>
                                     )}
                                     {k === 'cabelo' && (MT.COBRE.has(valor('cabeca')) || valor('cabeca') === 'elmo') && (
                                         <Aviso>O acessório na cabeça cobre o penteado. Ajuste em "Acessórios", "Na cabeça".</Aviso>
@@ -568,7 +571,7 @@ function Criador({ atual, antigo, nome, onClose, onSave }: Props) {
                                                 {Cartao({
                                                     id: `${k}:${v}`,
                                                     marcado: valor(k) === v,
-                                                    acao: () => mudar({ [k]: v }),
+                                                    acao: () => mudar(k === 'item' && v !== 'nada' && MAOS_LIVRES.includes(valor('movimento')) ? { item: v, movimento: 'aceno' } : { [k]: v }),
                                                     rotulo: cor ? n[0] : n,
                                                     corHex: cor ? n[1] : undefined,
                                                     figura: cor ? null : <Mini chave={k + String(v) + JSON.stringify(cfg)} proporcao={r[2] / r[3]} gerar={miniatura(k, v, recorte)} />,
