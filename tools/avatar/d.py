@@ -1,4 +1,4 @@
-L='#35190F'
+L='#2B1710'
 def P(d,f,w=4,x=''): return f'<path d="{d}" fill="{f}" stroke="{L}" stroke-width="{w}" stroke-linejoin="round" stroke-linecap="round" {x}/>'
 def F(d,f,o=1): return f'<path d="{d}" fill="{f}" opacity="{o}"/>'
 def T(d,c=L,w=3,o=1): return f'<path d="{d}" fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round" opacity="{o}"/>'

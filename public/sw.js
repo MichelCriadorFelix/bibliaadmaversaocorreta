@@ -1,8 +1,9 @@
-// Service Worker v19.6: abre sem internet e não trava no Wi-Fi fraco
-const CACHE_NAME = 'adma-bible-v19.6';
+// Service Worker v19.7: abre sem internet e não trava no Wi-Fi fraco
+const CACHE_NAME = 'adma-bible-v19.7';
 const PAGE = '/index.html';
 const LIST = '/precache.json';
 const NAV_TIMEOUT = 3500;
+const IS_PREVIEW_HOST = /^(localhost|127\.0\.0\.1)$/.test(self.location.hostname) || /^ais-(dev|pre)-/.test(self.location.hostname);
 
 const PRECACHE_ASSETS = ['/icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.json', '/art/ouro.webp', '/art/ebd.webp', '/art/disc.webp', '/art/devo.webp', '/art/planos.webp', '/art/ranking.webp', '/art/mural.webp',
   ...['teologia','impossivel','familia','formosa','evangelho','dons','concilios','dispensacoes','historia','ebd','jesus','biblia','caminho','pergaminho','seara'].map((n) => `/art/capas/${n}.webp`),
@@ -42,6 +43,7 @@ async function saveVersion(pageResponse) {
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
+  if (IS_PREVIEW_HOST) return;
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await Promise.allSettled(PRECACHE_ASSETS.map((asset) => cache.add(asset)));
@@ -55,6 +57,15 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  if (IS_PREVIEW_HOST) {
+    event.waitUntil((async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+      await self.registration.unregister().catch(() => {});
+      await self.clients.claim();
+    })());
+    return;
+  }
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
@@ -64,8 +75,11 @@ self.addEventListener('activate', (event) => {
 
 async function openPage(event) {
   const cached = await caches.match(PAGE);
-  const network = fetch(new Request(event.request.url, { cache: 'no-store', credentials: 'same-origin' }))
+  const network = fetch(new Request(event.request.url, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' }))
     .then((response) => {
+      if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+        return response;
+      }
       if (response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
         event.waitUntil(saveVersion(response.clone()).catch(() => {}));
       }
@@ -74,13 +88,22 @@ async function openPage(event) {
   if (!cached) return network;
   event.waitUntil(network.catch(() => {}));
   const timeout = new Promise((resolve) => setTimeout(() => resolve(cached.clone()), NAV_TIMEOUT));
-  return Promise.race([network.then((res) => (res.ok ? res : cached.clone())).catch(() => cached.clone()), timeout]);
+  return Promise.race([
+    network.then((res) => (res && (res.ok || res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) ? res : cached.clone())).catch(() => cached.clone()),
+    timeout
+  ]);
 }
 
 self.addEventListener('fetch', (event) => {
+  if (IS_PREVIEW_HOST) return;
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
+
+  // Nunca interceptar rotas internas/auth da prévia
+  if (url.pathname.startsWith('/__') || url.pathname.startsWith('/_aistudio') || url.searchParams.has('__aistudio_auth_token')) {
+    return;
+  }
 
   // 1. APIs dinâmicas nunca passam pelo cache do SW
   if (url.pathname.startsWith('/api/') || url.hostname.includes('googleapis.com') && !url.hostname.startsWith('fonts.')) {

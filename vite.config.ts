@@ -8,6 +8,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, path.resolve(), '');
   return {
+    server: {
+      allowedHosts: true,
+      hmr: process.env.DISABLE_HMR !== 'true',
+    },
     plugins: [react(), {
       // Lista dos arquivos da versão, para o sw.js guardar e o app abrir sem internet
       name: 'precache-list',
