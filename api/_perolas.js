@@ -26,8 +26,16 @@ const FONTE_RE = /\{\{([^{}|]+)\|([^{}|]+)(?:\|[^{}]*)?\}\}/g;
 const chavesDe = (t) => [...String(t).matchAll(FONTE_RE)].map((m) => chaveFonte(m[1], m[2]));
 export const listarChaves = (t) => [...new Set(chavesDe(t))];
 
-// Só em maiúsculas e com ** ou ":" (a expressão "pérola de ouro" no meio de uma frase é texto comum)
-const MARCA = /\*\*\s*PÉROLA DE OURO\s*:?\s*(\*\*)?\s*:?|PÉROLA DE OURO\s*(\*\*)?\s*:(\s*\*\*)?/;
+// Marca com ** ou ":" (qualquer caixa). No meio de uma frase só vale com os dois, para não cortar prosa
+// como "é uma pérola de ouro para a igreja"
+const MARCA = /\*\*\s*p[ée]rola de ouro\s*:?\s*(\*\*)?\s*:?|p[ée]rola de ouro\s*(\*\*)?\s*:(\s*\*\*)?/i;
+function acharMarca(linha) {
+  for (const m of linha.matchAll(new RegExp(MARCA, 'gi'))) {
+    const noInicio = /(^\s*(>|[-*]|\d+\.)?|[.!?])\s*$/.test(linha.slice(0, m.index));
+    if (noInicio || (m[0].includes('**') && m[0].includes(':'))) return m;
+  }
+  return null;
+}
 
 // Separa o texto em pedaços "pérola" e "resto". A pérola é a linha da marca; as linhas seguintes só entram
 // se a fonte {{ }} fechar no mesmo parágrafo.
@@ -35,9 +43,9 @@ function partir(texto) {
   const linhas = String(texto).split('\n');
   const partes = [];
   const resto = (l) => partes.push({ perola: false, txt: l });
-  const corta = (l) => !l.trim() || /^\s*#/.test(l) || MARCA.test(l);
+  const corta = (l) => !l.trim() || /^\s*#/.test(l) || Boolean(acharMarca(l));
   for (let i = 0; i < linhas.length; i++) {
-    const m = linhas[i].match(MARCA);
+    const m = acharMarca(linhas[i]);
     if (!m || /^\s*#/.test(linhas[i])) { resto(linhas[i]); continue; }
     const antes = linhas[i].slice(0, m.index).replace(/^\s*(>|[-*]|\d+\.)?\s*$/, '').trimEnd();
     if (antes) resto(antes);
@@ -98,14 +106,27 @@ export function podeConferir(autor, ref) {
   return true;
 }
 
-// Citação solta no corpo, sem conferência: sai a citação, a frase fica
+// Palavras que, antes da citação, deixam a frase pedindo o nome do autor
+const PEDE_NOME = /(^|[\s(])(em|no|na|nos|nas|de|do|da|dos|das|por|pelo|pela|com|ao|à|o|a|os|as|segundo|conforme|consoante|historiador|ver|vide|cf\.|como (relata|registra|conta|diz|escreve|informa|narra|afirma)|relata|registra)\s*$/i;
+
+// Citação solta no corpo, sem conferência: sai a citação inteira (fica o nome só se a frase depender dele)
 function tirarCitacoes(trecho, fontes, removidas) {
   const fora = (a, r) => { const k = chaveFonte(a, r); if (fontes.has(k)) return false; removidas.push(k); return true; };
   return trecho
     // sozinha entre parênteses: sai o parêntese inteiro
     .replace(/[ \t]*\(\s*\{\{([^{}|]+)\|([^{}|]+)(?:\|[^{}]*)?\}\}\s*\)/g, (m, a, r) => fora(a, r) ? '' : m)
-    // no meio da frase: fica só o nome do autor, sem referência nem link
-    .replace(FONTE_RE, (m, a, r) => fora(a, r) ? a.replace(/[*_]/g, '').trim() : m);
+    .replace(FONTE_RE, (m, a, r, pos, tudo) => {
+      if (!fora(a, r)) return m;
+      const antes = tudo.slice(0, pos), depois = tudo.slice(pos + m.length);
+      // é o sujeito da frase: "{{Josefo}} registra que..."
+      const sujeito = /(^|[.!?:]|\bque|\be)\s*$/i.test(antes) && /^\s+\p{Ll}/u.test(depois);
+      return PEDE_NOME.test(antes) || sujeito ? a.replace(/[*_]/g, '').trim() : '\u0000';
+    })
+    // limpa a pontuação que sobra no lugar da citação apagada
+    .replace(/\(\s*\u0000\s*[;,]\s*/g, '(')
+    .replace(/[ \t]*[;,—–]?[ \t]*\u0000(?=\s*[.;,:!?)])/g, '')
+    .replace(/^\u0000[ \t]*/gm, '')
+    .replace(/[ \t]*\u0000/g, '');
 }
 
 // Mantém só Pérolas cuja fonte teve o texto real conferido. conferidas: [{ chave, texto }]
