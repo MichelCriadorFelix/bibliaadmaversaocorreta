@@ -5,6 +5,7 @@ import { useThematicData } from './useThematicData';
 import { usePanoramaAudio } from './usePanoramaAudio';
 import { EBDContent, Quiz, ThematicTheme, ThematicLesson, ThematicFolder, UserProgress } from '../types';
 import { db } from '../services/database';
+import { iniciar, progredir, useTarefa, useTarefas, usePedido, atenderPedido, tarefaDe, chaveDe, AlvoAula } from '../services/geracao';
 import { generateContent } from '../services/geminiService';
 import { extractMainLessonContentForQuiz } from '../utils/quizContentFilter';
 import { presenceService } from '../services/presenceService';
@@ -50,16 +51,6 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
     const { 
         content, 
         setContent,
-        isGenerating, 
-        setIsGenerating,
-        theologicalDensity, 
-        setTheologicalDensity,
-        currentStatusMessage,
-        setCurrentStatusMessage,
-        validationPhase, 
-        setValidationPhase,
-        validationLog, 
-        setValidationLog,
         loadContent, 
         handleGenerate: generateEbd,
         finalizeGeneration 
@@ -699,15 +690,75 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
         }
     };
 
+    // Andamento vem da tarefa em segundo plano: sair da tela não cancela, e ao voltar ele continua aparecendo
+    const chaveAula = activeTab === 'thematic'
+        ? (activeLesson && thematicViewMode === 'lesson_content' ? chaveDe({ tipo: 'thematic', lessonId: activeLesson.id!, titulo: '' }) : null)
+        : activeTab === 'quiz' ? null : chaveDe({ tipo: 'lesson', modo: activeTab, book, chapter });
+    const tarefaAula = useTarefa(chaveAula);
+    const isGenerating = tarefaAula?.status === 'gerando';
+    const theologicalDensity = isGenerating ? tarefaAula!.percent || 0 : 0;
+    const currentStatusMessage = isGenerating ? tarefaAula!.msg || '' : '';
+    const validationLog = tarefaAula?.log || [];
+    const validationPhase = isGenerating ? 'structural' : 'none';
+    const generationStart = isGenerating ? tarefaAula!.inicio : 0;
+
+    // Terminou enquanto o app está no Panorama: mostra o texto novo no lugar certo
+    const tarefas = useTarefas();
+    const emAndamento = useRef(new Set<string>());
+    useEffect(() => {
+        for (const t of tarefas) {
+            if (t.alvo.tipo !== 'lesson' && t.alvo.tipo !== 'thematic') continue;
+            if (t.status === 'gerando') { emAndamento.current.add(t.genId); continue; }
+            if (!emAndamento.current.delete(t.genId)) continue;
+            const naTela = t.chave === chaveAula;
+            if (t.status === 'erro') { if (naTela) onShowToast(`Erro na Geração: ${t.erro}`, 'error'); continue; }
+            if (t.alvo.tipo === 'thematic') {
+                const nova = t.item;
+                setThemeLessons((lista: any[]) => lista.map(l => l.id === nova.id ? nova : l));
+                if (activeLesson?.id === nova.id) {
+                    setActiveLesson(nova);
+                    setCustomInstructions('');
+                    setShowInstructions(false);
+                    loadOrGenerateThematicFocusSuggestion(nova, true);
+                }
+            } else if (t.alvo.book === book && t.alvo.chapter === chapter) {
+                setContent(t.item);
+            }
+            if (naTela) onShowToast('Aula pronta!', 'success');
+        }
+    }, [tarefas]);
+
+    // Veio do aviso "Pronto, toque para ver": abre a aula certa
+    const pedido = usePedido();
+    useEffect(() => {
+        if (pedido?.tipo === 'lesson') {
+            setBook(pedido.book);
+            setChapter(pedido.chapter);
+            setActiveTab(pedido.modo);
+            atenderPedido();
+        } else if (pedido?.tipo === 'thematic') {
+            const feita = tarefaDe(chaveDe(pedido))?.item;
+            (async () => {
+                const aula = feita || (await db.entities.ThematicLessons.filter({ id: pedido.lessonId }))[0];
+                setActiveTab('thematic');
+                if (!aula) return;
+                setActiveTheme(pedido.tema || null);
+                setActiveLesson(aula);
+                setThematicViewMode('lesson_content');
+            })();
+            atenderPedido();
+        }
+    }, [pedido]);
+
     const handleGenerateThematic = async () => {
         if (!activeLesson) return;
-        setIsGenerating(true);
+        const alvo: AlvoAula = { tipo: 'thematic', lessonId: activeLesson.id!, titulo: activeLesson.title, tema: activeTheme };
+        iniciar(alvo, async (genId) => {
+        const setTheologicalDensity = (percent: number) => progredir(alvo, genId, { percent });
+        const setCurrentStatusMessage = (msg: string) => progredir(alvo, genId, { msg });
         setTheologicalDensity(5);
-        setCurrentStatusMessage('Iniciando geração da apostila temática...');
-        setValidationPhase('structural');
-        setValidationLog(["🚀 Iniciando motor Temático Série Ouro v116...", `📐 Target: ${targetPages * 600} words (${targetPages} páginas)`]);
+        setCurrentStatusMessage('Preparando a apostila temática...');
 
-        try {
             const userPrompt = customInstructions?.trim() ? customInstructions.trim() : activeLesson.title;
             const res = await generateContent(
                 userPrompt, 
@@ -732,31 +783,16 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
                 throw new Error("Conteúdo insuficiente retornado (Falha de Volume).");
             }
 
-            setValidationPhase('theological');
             let clean = typeof res === 'string' ? res.trim() : JSON.stringify(res);
             if (clean.startsWith('{"text":')) { try { clean = JSON.parse(clean).text; } catch(e){} }
             if (clean.startsWith('```')) clean = clean.replace(/```[a-z]*\n|```/g, '');
 
-            const updatedLesson = { ...activeLesson, content: clean, is_published: true };
+            const updatedLesson = { ...activeLesson, content: clean, is_published: true, gen_id: genId };
             setCurrentStatusMessage('Gravando apostila temática...');
             setTheologicalDensity(95);
             await db.entities.ThematicLessons.update(activeLesson.id!, updatedLesson);
-            setActiveLesson(updatedLesson);
-            setValidationPhase('releasing');
-            setTheologicalDensity(100);
-            setCurrentStatusMessage('Apostila Série Ouro Gerada!');
-            onShowToast('Apostila Série Ouro Gerada!', 'success');
-            setCustomInstructions('');
-            setShowInstructions(false);
-            // Atualiza sugestões focadas para a nova aula
-            loadOrGenerateThematicFocusSuggestion(updatedLesson, true);
-        } catch (e: any) {
-            setTheologicalDensity(0);
-            setCurrentStatusMessage('');
-            onShowToast(`Erro na Geração: ${e.message}`, 'error');
-        } finally {
-            setIsGenerating(false);
-        }
+            return updatedLesson;
+        });
     };
 
     const upgradeEbd = async (book: string, chapter: number, depthLevel: string, targetPages: number, thinkingLevel: string) => {
@@ -770,13 +806,14 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
             return;
         }
 
-        setIsGenerating(true);
+        const modo = activeTab === 'teacher' ? 'teacher' as const : 'student' as const;
+        const alvo: AlvoAula = { tipo: 'lesson', modo, book, chapter };
+        iniciar(alvo, async (genId) => {
+        const setTheologicalDensity = (percent: number) => progredir(alvo, genId, { percent });
+        const setCurrentStatusMessage = (msg: string) => progredir(alvo, genId, { msg });
         setTheologicalDensity(5);
         setCurrentStatusMessage('Iniciando upgrade de manuscrito...');
-        setValidationPhase('structural');
-        setValidationLog(["🚀 Iniciando upgrade de manuscrito...", `📐 Target de páginas: ${targetPages} páginas (${activeTab === 'student' ? 'Manuscrito Aluno' : 'Guia do Mestre'})`]);
 
-        try {
             const taskType = activeTab === 'teacher' ? 'upgrade_teacher_ebd' : 'upgrade_ebd';
             const res = await generateContent(
                 existingText, 
@@ -793,28 +830,17 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
                 throw new Error("Conteúdo insuficiente retornado (Falha de Volume).");
             }
 
-            setValidationPhase('theological');
             let clean = typeof res === 'string' ? res.trim() : JSON.stringify(res);
             if (clean.startsWith('{"text":')) { try { clean = JSON.parse(clean).text; } catch(e){} }
             if (clean.startsWith('```')) clean = clean.replace(/```[a-z]*\n|```/g, '');
 
-            const updatedContent = { ...content, [activeTab === 'student' ? 'student_content' : 'teacher_content']: clean };
             setCurrentStatusMessage('Gravando manuscrito atualizado...');
             setTheologicalDensity(95);
-            await db.entities.PanoramaBiblico.update(content.id!, updatedContent);
-            setContent(updatedContent);
-
-            setValidationPhase('releasing');
-            setTheologicalDensity(100);
-            setCurrentStatusMessage('Manuscrito Atualizado com Sucesso!');
-            onShowToast('Manuscrito Atualizado com Sucesso!', 'success');
-        } catch (e: any) {
-            setTheologicalDensity(0);
-            setCurrentStatusMessage('');
-            onShowToast(`Erro no Upgrade: ${e.message}`, 'error');
-        } finally {
-            setIsGenerating(false);
-        }
+            const atual = (await db.entities.PanoramaBiblico.filter({ study_key: generateChapterKey(book, chapter) }))[0] || content;
+            const updatedContent = { ...atual, [modo === 'student' ? 'student_content' : 'teacher_content']: clean, gen_id: genId };
+            await db.entities.PanoramaBiblico.update(atual.id!, updatedContent);
+            return updatedContent;
+        });
     };
 
     const upgradeThematic = async (depthLevel: string, targetPages: number, thinkingLevel: string) => {
@@ -824,13 +850,13 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
             return;
         }
 
-        setIsGenerating(true);
+        const alvo: AlvoAula = { tipo: 'thematic', lessonId: activeLesson.id!, titulo: activeLesson.title, tema: activeTheme };
+        iniciar(alvo, async (genId) => {
+        const setTheologicalDensity = (percent: number) => progredir(alvo, genId, { percent });
+        const setCurrentStatusMessage = (msg: string) => progredir(alvo, genId, { msg });
         setTheologicalDensity(5);
-        setCurrentStatusMessage('Iniciando upgrade da apostila temática...');
-        setValidationPhase('structural');
-        setValidationLog(["🚀 Iniciando upgrade de apostila Temática Série Ouro...", `📐 Target de páginas: ${targetPages} páginas (~${targetPages * 600} palavras)`]);
+        setCurrentStatusMessage('Preparando a apostila temática...');
 
-        try {
             const res = await generateContent(
                 activeLesson.content, 
                 null, 
@@ -855,32 +881,16 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
                 throw new Error("Conteúdo insuficiente retornado (Falha de Volume).");
             }
 
-            setValidationPhase('theological');
             let clean = typeof res === 'string' ? res.trim() : JSON.stringify(res);
             if (clean.startsWith('{"text":')) { try { clean = JSON.parse(clean).text; } catch(e){} }
             if (clean.startsWith('```')) clean = clean.replace(/```[a-z]*\n|```/g, '');
 
-            const updatedLesson = { ...activeLesson, content: clean, is_published: true };
+            const updatedLesson = { ...activeLesson, content: clean, is_published: true, gen_id: genId };
             setCurrentStatusMessage('Gravando apostila temática atualizada...');
             setTheologicalDensity(95);
             await db.entities.ThematicLessons.update(activeLesson.id!, updatedLesson);
-            setActiveLesson(updatedLesson);
-
-            setValidationPhase('releasing');
-            setTheologicalDensity(100);
-            setCurrentStatusMessage('Apostila Atualizada com Sucesso!');
-            onShowToast('Apostila Atualizada com Sucesso!', 'success');
-            setCustomInstructions('');
-            setShowInstructions(false);
-            // Atualiza sugestões com base no novo conteúdo gerado
-            loadOrGenerateThematicFocusSuggestion(updatedLesson, true);
-        } catch (e: any) {
-            setTheologicalDensity(0);
-            setCurrentStatusMessage('');
-            onShowToast(`Erro no Upgrade: ${e.message}`, 'error');
-        } finally {
-            setIsGenerating(false);
-        }
+            return updatedLesson;
+        });
     };
 
     const handleUpgrade = useCallback(() => {
@@ -1021,11 +1031,11 @@ export function usePanoramaView({ initialBook, initialChapter, userProgress, use
         chapterFocusSuggestion, isLoadingFocusSuggestion, regenerateFocusSuggestion,
         chapterRelevanceWeight, setChapterRelevanceWeight,
         content, setContent,
-        isGenerating, setIsGenerating,
-        theologicalDensity, setTheologicalDensity,
-        currentStatusMessage, setCurrentStatusMessage,
-        validationPhase, setValidationPhase,
-        validationLog, setValidationLog,
+        isGenerating, generationStart,
+        theologicalDensity,
+        currentStatusMessage,
+        validationPhase,
+        validationLog,
         thematicThemes, themeFolders, themeLessons,
         loadThemes, loadLessonsAndFolders, toggleStar, changeCover,
         isPlaying, voices, selectedVoice, setSelectedVoice, playbackRate, setPlaybackRate,

@@ -163,7 +163,7 @@ export default function BibleReader({ onBack, onNavigate, isAdmin, onShowToast, 
     const pedido = usePedido();
     const [abrirAba, setAbrirAba] = useState<{ aba: 'professor' | 'dicionario'; n: number } | null>(null);
     useEffect(() => {
-        if (!pedido || pedido.tipo === 'devotional') return;
+        if (!pedido || (pedido.tipo !== 'commentary' && pedido.tipo !== 'dictionary')) return;
         if (pedido.book !== book || pedido.chapter !== chapter) {
             setSelectedVerse(null);
             setBook(pedido.book);

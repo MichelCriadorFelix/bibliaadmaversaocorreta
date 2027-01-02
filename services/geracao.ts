@@ -3,9 +3,15 @@
 // se o app for fechado, na volta ele procura no banco o que o servidor salvou.
 import { useEffect, useSyncExternalStore } from 'react';
 import { db } from './database';
+import { generateChapterKey } from '../constants';
 import { tokenDoAparelho } from './senhaAdmin';
 
+export type AlvoAula =
+    | { tipo: 'lesson'; modo: 'student' | 'teacher'; book: string; chapter: number }
+    | { tipo: 'thematic'; lessonId: string; titulo: string; tema?: any };
+
 export type Alvo =
+    | AlvoAula
     | { tipo: 'devotional'; date: string }
     | { tipo: 'commentary' | 'dictionary'; book: string; chapter: number; verse: number; verse_key: string };
 
@@ -18,13 +24,21 @@ export interface Tarefa {
     avisar: boolean;
     erro?: string;
     item?: any;
+    // andamento das aulas (porcentagem, fase e registro), para a tela mostrar ao voltar
+    percent?: number;
+    msg?: string;
+    log?: string[];
 }
 
-export const chaveDe = (a: Alvo) => a.tipo === 'devotional' ? `devotional:${a.date}` : `${a.tipo}:${a.verse_key}`;
+export const chaveDe = (a: Alvo) => a.tipo === 'devotional' ? `devotional:${a.date}`
+    : a.tipo === 'lesson' ? `lesson:${a.modo}:${a.book}:${a.chapter}`
+    : a.tipo === 'thematic' ? `thematic:${a.lessonId}`
+    : `${a.tipo}:${a.verse_key}`;
 
 const GUARDADAS = 'adma_geracoes';
 // Tempo máximo que o servidor leva; depois disso, pedido de antes de fechar o app é dado como perdido
-const PRAZO: Record<Alvo['tipo'], number> = { devotional: 4 * 60000, commentary: 4 * 60000, dictionary: 5 * 60000 };
+// Aulas são conduzidas pelo próprio aparelho: se o app fechou, não há o que esperar
+const PRAZO: Record<Alvo['tipo'], number> = { devotional: 4 * 60000, commentary: 4 * 60000, dictionary: 5 * 60000, lesson: 0, thematic: 0 };
 
 let tarefas: Tarefa[] = [];
 let pedido: (Alvo & { n: number }) | null = null;
@@ -51,6 +65,12 @@ export const tarefaDe = (chave: string | null) => tarefas.find(t => t.chave === 
 
 export const buscarSalvo = async (alvo: Alvo, genId: string): Promise<any | null> => {
     try {
+        if (alvo.tipo === 'lesson' || alvo.tipo === 'thematic') {
+            const aulas = alvo.tipo === 'lesson'
+                ? await db.entities.PanoramaBiblico.filter({ study_key: generateChapterKey(alvo.book, alvo.chapter) })
+                : await db.entities.ThematicLessons.filter({ id: alvo.lessonId });
+            return (aulas || []).find((i: any) => i.gen_id === genId) || null;
+        }
         const lista = alvo.tipo === 'devotional'
             ? await db.entities.Devotional.filter({ date: alvo.date })
             : await (alvo.tipo === 'commentary' ? db.entities.Commentary : db.entities.Dictionary).filter({ verse_key: alvo.verse_key });
@@ -64,6 +84,26 @@ const terminar = (chave: string, genId: string, muda: Partial<Tarefa>) => {
     trocar(chave, { ...muda, avisar: !vendo.get(chave) });
 };
 
+// Enquanto uma aula é gerada, pede para a tela não apagar (o celular suspende o app de tela apagada)
+let trava: any = null;
+const telaAcesa = async () => {
+    const precisa = tarefas.some(t => t.status === 'gerando' && (t.alvo.tipo === 'lesson' || t.alvo.tipo === 'thematic'));
+    try {
+        if (precisa && (!trava || trava.released) && document.visibilityState === 'visible') trava = await (navigator as any).wakeLock?.request('screen');
+        else if (!precisa && trava) { const t = trava; trava = null; await t.release(); }
+    } catch { /* aparelho sem suporte */ }
+};
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', telaAcesa);
+
+export function progredir(alvo: Alvo, genId: string, muda: { percent?: number; msg?: string; linha?: string }) {
+    const chave = chaveDe(alvo);
+    const t = tarefaDe(chave);
+    if (!t || t.genId !== genId || t.status !== 'gerando') return;
+    const { linha, ...resto } = muda;
+    tarefas = tarefas.map(x => x === t ? { ...t, ...resto, ...(linha ? { log: [...(t.log || []), linha] } : {}) } : x);
+    avisarOuvintes();
+}
+
 export function iniciar(alvo: Alvo, executar: (genId: string) => Promise<any>) {
     const chave = chaveDe(alvo);
     if (tarefaDe(chave)?.status === 'gerando') return;
@@ -71,6 +111,7 @@ export function iniciar(alvo: Alvo, executar: (genId: string) => Promise<any>) {
     tarefas = [...tarefas.filter(t => t.chave !== chave), { chave, alvo, genId, inicio: Date.now(), status: 'gerando', avisar: false }];
     guardar();
     avisarOuvintes();
+    telaAcesa();
     (async () => {
         try {
             const item = await executar(genId);
@@ -80,6 +121,7 @@ export function iniciar(alvo: Alvo, executar: (genId: string) => Promise<any>) {
             const salvo = await buscarSalvo(alvo, genId); // o servidor pode ter salvo mesmo com a conexão caída
             terminar(chave, genId, salvo ? { status: 'pronto', item: salvo } : { status: 'erro', erro: e?.message || 'Falha na geração' });
         }
+        telaAcesa();
     })();
 }
 
@@ -132,7 +174,7 @@ export const atenderPedido = () => { pedido = null; avisarOuvintes(); };
 export const usePedido = () => useSyncExternalStore(assinar, () => pedido);
 
 // Opções de segundo plano para o generateContent: o servidor salva; se a conexão cair, espera o registro aparecer
-export function segundoPlano(alvo: Alvo, genId: string, substituir: boolean, admin: boolean) {
+export function segundoPlano(alvo: Exclude<Alvo, AlvoAula>, genId: string, substituir: boolean, admin: boolean) {
     const dados = alvo.tipo === 'devotional'
         ? { tipo: alvo.tipo, date: alvo.date }
         : { tipo: alvo.tipo, book: alvo.book, chapter: alvo.chapter, verse: alvo.verse };
@@ -153,7 +195,7 @@ export function segundoPlano(alvo: Alvo, genId: string, substituir: boolean, adm
 }
 
 // Reserva: se o servidor não salvou, o app salva como sempre, sem criar registro repetido nem apagar antes
-export async function salvarNoApp(alvo: Alvo, dados: any, substituir: boolean): Promise<any> {
+export async function salvarNoApp(alvo: Exclude<Alvo, AlvoAula>, dados: any, substituir: boolean): Promise<any> {
     const tabela = alvo.tipo === 'devotional' ? db.entities.Devotional : alvo.tipo === 'commentary' ? db.entities.Commentary : db.entities.Dictionary;
     const criterio = alvo.tipo === 'devotional' ? { date: alvo.date } : { verse_key: alvo.verse_key };
     const existentes: any[] = (await tabela.filter(criterio)) || [];

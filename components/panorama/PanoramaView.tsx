@@ -224,11 +224,11 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
         chapterFocusSuggestion, isLoadingFocusSuggestion, regenerateFocusSuggestion,
         chapterRelevanceWeight, setChapterRelevanceWeight,
         content, setContent,
-        isGenerating, setIsGenerating,
-        theologicalDensity, setTheologicalDensity,
-        currentStatusMessage, setCurrentStatusMessage,
-        validationPhase, setValidationPhase,
-        validationLog, setValidationLog,
+        isGenerating, generationStart,
+        theologicalDensity,
+        currentStatusMessage,
+        validationPhase,
+        validationLog,
         thematicThemes, themeFolders, themeLessons,
         loadThemes, loadLessonsAndFolders, toggleStar, changeCover,
         isPlaying, voices, selectedVoice, setSelectedVoice, playbackRate, setPlaybackRate,
@@ -287,14 +287,14 @@ export default function PanoramaView({ isAdmin, onShowToast, onBack, onNavigate,
     useEffect(() => {
         let interval: any;
         if (isGenerating) {
-            interval = setInterval(() => {
-                setGenerationTime(prev => prev + 1);
-            }, 1000);
+            const contar = () => setGenerationTime(Math.floor((Date.now() - generationStart) / 1000));
+            contar();
+            interval = setInterval(contar, 1000);
         } else {
             setGenerationTime(0);
         }
         return () => clearInterval(interval);
-    }, [isGenerating, setGenerationTime]);
+    }, [isGenerating, generationStart, setGenerationTime]);
 
     useEffect(() => {
         stopAudio();

@@ -3,6 +3,7 @@ import { db } from '../services/database';
 import { EBDContent } from '../types';
 import { generateChapterKey } from '../constants';
 import { generateContent, GenerationProgress } from '../services/geminiService';
+import { iniciar, progredir, AlvoAula } from '../services/geracao';
 
 // Contagem de palavras VISÍVEIS (sem a explicação oculta de [[termo|...]] nem o comando oculto de {{fonte|ref|...}})
 const visibleWords = (t: string) => String(t)
@@ -45,7 +46,7 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
         }
     }, [onShowToast]);
 
-    const handleGenerate = useCallback(async (
+    const handleGenerate = useCallback((
         book: string, 
         chapter: number, 
         customInstructions: string, 
@@ -55,21 +56,24 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
         targetPages: number = 5, 
         thinkingLevel: string = 'medium'
     ) => {
-        setIsGenerating(true);
+        const alvo: AlvoAula = { tipo: 'lesson', modo: activeTab, book, chapter };
+        const conteudoNaTela = content;
+        iniciar(alvo, async (genId) => {
+        const setTheologicalDensity = (percent: number) => progredir(alvo, genId, { percent });
+        const setCurrentStatusMessage = (msg: string) => progredir(alvo, genId, { msg });
+        const addLog = (linha: string) => progredir(alvo, genId, { linha });
         setTheologicalDensity(5);
         setCurrentStatusMessage('Iniciando comunicação com pool de IA...');
-        setValidationPhase('structural');
-        setValidationLog(["🚀 Iniciando motor Magnum Opus v116...", `📐 Target: ${targetPages * 600} words (${targetPages} páginas - ${activeTab === 'student' ? 'Manuscrito Aluno' : 'Guia do Mestre'})`]);
-        commitLockRef.current = false;
+        addLog("🚀 Iniciando motor Magnum Opus v116...");
+        addLog(`📐 Target: ${targetPages * 600} words (${targetPages} páginas - ${activeTab === 'student' ? 'Manuscrito Aluno' : 'Guia do Mestre'})`);
 
-        try {
             const key = generateChapterKey(book, chapter);
             const existing = (await db.entities.PanoramaBiblico.filter({ study_key: key }))[0];
             const taskType = activeTab === 'teacher' ? 'teacher_ebd' : 'ebd';
             
             let prompt = '';
             if (activeTab === 'teacher') {
-                const studentText = content?.student_content || existing?.student_content || '';
+                const studentText = (conteudoNaTela?.study_key === key ? conteudoNaTela?.student_content : '') || existing?.student_content || '';
                 if (studentText && studentText.trim().length > 100) {
                     prompt = `LIVRO: ${book} | CAPÍTULO: ${chapter}\n\nAULA DO ALUNO (MANUSCRITO BASE):\n"""\n${studentText}\n"""`;
                     if (customInstructions) {
@@ -90,7 +94,7 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
                     setTheologicalDensity(Math.round(from + (to - from) * Math.min(100, prog.percent) / 100));
                     setCurrentStatusMessage(`${label}: ${prog.message}`);
                 };
-                const log = (m: string) => setValidationLog(prev => [...prev, m]);
+                const log = addLog;
 
                 log('🧭 Fase 1/4: planejador lendo o capítulo e pesando as porções...');
                 const planRaw: any = await generateContent(prompt, null, true, 'ebd_plan', ctx, stage(3, 22, 'Planejador'));
@@ -148,12 +152,13 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
                 throw new Error("Conteúdo insuficiente retornado (Falha de Volume).");
             }
 
-            setValidationPhase('theological');
             let clean = typeof res === 'string' ? res.trim() : JSON.stringify(res);
             if (clean.startsWith('{"text":')) { try { clean = JSON.parse(clean).text; } catch(e){} }
             if (clean.startsWith('```')) clean = clean.replace(/```[a-z]*\n|```/g, '');
             
-            const newContent: EBDContent = existing ? { ...existing } : {
+            // relê antes de gravar: outra geração pode ter salvo a outra aba enquanto esta rodava
+            const atual = (await db.entities.PanoramaBiblico.filter({ study_key: key }))[0];
+            const newContent: EBDContent = atual ? { ...atual } : {
                 study_key: key,
                 book,
                 chapter,
@@ -168,31 +173,18 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
             } else {
                 newContent.teacher_content = clean;
             }
+            (newContent as any).gen_id = genId;
 
             setCurrentStatusMessage('Gravando manuscrito no acervo bíblico...');
             setTheologicalDensity(95);
 
-            if (existing?.id) {
-                await db.entities.PanoramaBiblico.update(existing.id, newContent);
-            } else {
-                await db.entities.PanoramaBiblico.create(newContent);
+            if (atual?.id) {
+                await db.entities.PanoramaBiblico.update(atual.id, newContent);
+                return { ...newContent, id: atual.id };
             }
-
-            setContent(newContent);
-            setTheologicalDensity(100);
-            setValidationPhase('releasing');
-            setCurrentStatusMessage('Manuscrito Pérola de Ouro v116.0 Liberado!');
-            onShowToast('Manuscrito Pérola de Ouro v116.0 Liberado!', 'success');
-            setIsGenerating(false);
-            return newContent;
-        } catch (e: any) {
-            setTheologicalDensity(0);
-            setCurrentStatusMessage('');
-            onShowToast(`Erro na Geração: ${e.message}`, 'error');
-            setIsGenerating(false);
-            return null;
-        }
-    }, [content, onShowToast]);
+            return await db.entities.PanoramaBiblico.create(newContent as EBDContent);
+        });
+    }, [content]);
 
     const finalizeGeneration = useCallback(async (book: string, chapter: number) => {
         if (pendingContentBuffer.current && !commitLockRef.current) {

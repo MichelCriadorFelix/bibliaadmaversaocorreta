@@ -2,7 +2,10 @@ import React from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { Alvo, useTarefas, fecharAviso, pedirAbrir } from '../../services/geracao';
 
-const nome = (a: Alvo) => a.tipo === 'devotional'
+const nome = (a: Alvo) => a.tipo === 'lesson'
+    ? `${a.modo === 'teacher' ? 'Guia do professor' : 'Aula'} de ${a.book} ${a.chapter}`
+    : a.tipo === 'thematic' ? `Aula: ${a.titulo}`
+    : a.tipo === 'devotional'
     ? `Devocional de ${a.date.slice(8)}/${a.date.slice(5, 7)}`
     : `${a.tipo === 'commentary' ? 'Comentário' : 'Dicionário'} de ${a.book} ${a.chapter}:${a.verse}`;
 
@@ -15,6 +18,8 @@ export default function AvisoGeracao({ onNavigate }: { onNavigate: (v: string, p
     const abrir = () => {
         fecharAviso(t.chave);
         if (t.alvo.tipo === 'devotional') onNavigate('devotional');
+        else if (t.alvo.tipo === 'lesson') onNavigate('panorama', { book: t.alvo.book, chapter: t.alvo.chapter });
+        else if (t.alvo.tipo === 'thematic') onNavigate('panorama');
         else onNavigate('reader', { book: t.alvo.book, chapter: t.alvo.chapter });
         pedirAbrir(t.alvo);
     };
