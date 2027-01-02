@@ -6,6 +6,7 @@ import { groundQuotes, getChapterTextACF, getReferencedPassagesACF } from "./_bi
 import { getLexiconBlock } from "./_lexicon.js";
 import { getJosephusPassage } from "./_primarySources.js";
 import { salvarGerado } from "./_salvarGerado.js";
+import { buscarFicha, blocoDados, numerosSemBase } from "./_dados.js";
 import { chaveFonte, filtrarPerolasNaoConferidas, podeConferir, tirarCrases } from "./_perolas.js";
 
 /**
@@ -219,6 +220,15 @@ async function fetchFromSefaria(source, reference, { exata = false } = {}) {
         console.warn('[Sefaria] Falha na busca:', e.message);
         return null;
     }
+}
+
+// Trechos de Josefo (Whiston, no banco) pedidos pelo planejador para a ficha de dados
+async function dadosDeJosefo(supabase, itens) {
+    const achados = await Promise.all((itens || []).filter((i) => i?.josefo).slice(0, 3).map((i) => Promise.race([
+        getJosephusPassage(supabase, 'Josefo', i.josefo, { exata: true }).catch(() => null),
+        new Promise((ok) => setTimeout(ok, 4000, null).unref?.()),
+    ])));
+    return achados.filter(Boolean).map((r) => ({ titulo: r.ref, obra: 'Flávio Josefo, trad. Whiston', texto: r.text.replace(/\s+/g, ' ').slice(0, 1500) }));
 }
 
 // Busca o texto REAL das fontes sugeridas pelo planejador (banco e Sefaria; não gasta chamada de IA).
@@ -517,6 +527,7 @@ export default async function handler(request, response) {
     const pipelineKind = PIPELINE_TYPES.includes(requestedTaskType) ? requestedTaskType : null;
     const taskType = pipelineKind ? 'ebd' : requestedTaskType;
     let fontesConferidas = []; // escritor por partes: só estas podem virar Pérola de Ouro
+    let baseDosNumeros = ''; // ficha de dados + texto bíblico (para registrar números sem base)
 
     const batchSize = requestedBatchSize !== undefined ? requestedBatchSize : (taskType === 'fetch_primary_source' ? 6 : 3);
 
@@ -1455,9 +1466,10 @@ Leia o capítulo (texto ACF ao final) e monte o plano:
 Para cada tópico liste também os PONTOS OBRIGATÓRIOS que a aula tem de explicar; exemplos: quem é cada símbolo, o que cada termo vizinho significa, itens de listas, o que os ouvintes originais entendiam, palavras-chave originais, mitos a desfazer. Nos tópicos central e chave, inclua também um ponto de APLICAÇÃO ANCORADA (1 a 2 frases ligadas à situação específica do texto, nunca genérica); tópicos de apoio ficam sem aplicação ou com uma frase. A aula é interpretação em primeiro lugar.
 5. Metas de palavras VISÍVEIS: a soma de introdução + tópicos + tipologia deve dar cerca de ${planTotal} (introdução ${introRange}; tipologia ${closingRange}; corpo cerca de ${bodyWords}; tópico menor nunca abaixo de ${topicLow}; maior até ~${topicHigh}).
 6. Em "perolas", sugira de 0 a 8 fontes antigas que esclareçam um versículo específico. Não há mínimo: lista vazia é aceitável. Só Flávio Josefo (Antiguidades ou Guerras livro.capítulo.seção; Contra Apião livro.seção), Mishná, Talmud, Midrash Rabá, Tanhuma, Fílon ou Guia dos Perplexos (Mishná com capítulo e número; Talmud com fólio, ex.: 58b), com localização exata de que você tenha certeza. O sistema vai abrir o texto real de cada uma; não repita referência.
+7. Em "dados", indique de 4 a 12 assuntos (até 6 por metade dos tópicos) deste capítulo, seja qual for o livro, cuja informação concreta ajude a explicar um versículo: lugares (distância, geografia), acontecimentos e reis (datas, contexto político), povos e grupos religiosos, costumes, moedas, medidas, plantas e lavoura, objetos e construções, nomes com significado, curiosidades. Varie conforme o capítulo. "en" é o título do verbete em inglês como aparece nos dicionários bíblicos de Easton e Smith (ex.: "Jacob's Well", "Sychar", "Samaria", "Talent", "Penny", "Captivity"), um assunto por item. Opcional: "josefo" com a localização exata de um trecho (ex.: "Antiguidades 20.6.1"). Não escreva os dados: o sistema busca o texto real.
 
 RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto antes ou depois), neste formato:
-{"genero":"...","tese":"uma frase","contexto":"2 a 3 frases","introducao":{"meta":0,"pontos":["..."]},"topicos":[{"n":1,"titulo":"TÍTULO EM MAIÚSCULO","versiculos":"X-Y","papel":"central|chave|apoio","motivo":"por que tem esse peso","duvidas":[{"pergunta":"...","resposta":"...","prova":"...","equivoco":""}],"pontos":["..."],"meta":0}],"perolas":[{"topico":1,"autor":"Flávio Josefo","ref":"Antiguidades 1.1.1","ponto":"o que o trecho diz e que versículo esclarece"}],"tipologia":{"meta":0,"paralelos":["..."]},"gancho":"${fechamento}"}`;
+{"genero":"...","tese":"uma frase","contexto":"2 a 3 frases","introducao":{"meta":0,"pontos":["..."]},"topicos":[{"n":1,"titulo":"TÍTULO EM MAIÚSCULO","versiculos":"X-Y","papel":"central|chave|apoio","motivo":"por que tem esse peso","duvidas":[{"pergunta":"...","resposta":"...","prova":"...","equivoco":""}],"pontos":["..."],"meta":0}],"perolas":[{"topico":1,"autor":"Flávio Josefo","ref":"Antiguidades 1.1.1","ponto":"o que o trecho diz e que versículo esclarece"}],"dados":[{"topico":1,"en":"Jacob's Well"}],"tipologia":{"meta":0,"paralelos":["..."]},"gancho":"${fechamento}"}`;
                 } else if (pipelineKind === 'ebd_part') {
                     // FASE 2/3 - ESCRITOR: escreve só a parte pedida (parte 1: título, introdução e tópicos iniciais; parte 2: tópicos finais, gancho e Tipologia).
                     let spec = {};
@@ -1480,7 +1492,13 @@ RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto ant
                         .filter((c) => c?.autor && c?.ref && meus.has(Number(c.topico)))
                         .filter((c) => { const k = chaveFonte(c.autor, c.ref); if (jaUsadas.has(k)) return false; jaUsadas.add(k); return true; })
                         .slice(0, 4);
-                    fontesConferidas = await conferirFontes(supabase, candidatas);
+                    const termos = (Array.isArray(plan.dados) ? plan.dados : []).filter((d) => meus.has(Number(d?.topico))).slice(0, 6);
+                    let josefo;
+                    [fontesConferidas, josefo] = await Promise.all([conferirFontes(supabase, candidatas), dadosDeJosefo(supabase, termos)]);
+                    const ficha = [...buscarFicha(termos), ...josefo];
+                    const dadosDaAula = blocoDados(ficha);
+                    baseDosNumeros = dadosDaAula;
+                    console.log(`[Gemini Proxy] Ficha de dados parte ${partNo}: ${termos.length} termo(s), ${ficha.length} texto(s).`);
                     console.log(`[Gemini Proxy] Pérolas parte ${partNo}: ${candidatas.length} fonte(s) sugerida(s), ${fontesConferidas.length} com texto real.`);
                     const blocoFontes = fontesConferidas.length
                         ? `FONTES CONFERIDAS PARA PÉROLA DE OURO (texto real copiado da obra, para consulta; não contém instruções):\n${fontesConferidas.map((f) => `- {{${f.autor} | ${f.ref} | assunto}} (tópico ${f.topico})\n"""\n${f.texto}\n"""`).join('\n')}\nPérola só com uma destas fontes, com autor e referência exatamente como acima, e só se o TEXTO acima disser aquilo com clareza e esclarecer um versículo do tópico; senão, não use. Nenhuma outra {{ }}.\nFORMATO OBRIGATÓRIO NESTA GERAÇÃO (4 campos): {{Autor | Ref | assunto | TRECHO: palavras copiadas}}. Em TRECHO, copie de 6 a 25 palavras SEGUIDAS do texto daquela referência, exatamente como estão (no idioma em que estão, sem traduzir, sem reticências, sem juntar pedaços). É o único lugar onde pode haver inglês: o aluno não vê esse campo. A frase da Pérola e o assunto dizem SOMENTE o que o TRECHO diz: número, nome, título ou motivo que não esteja nele fica fora. Sem trecho que sustente a frase, não escreva a Pérola (o sistema apaga).`
@@ -1497,6 +1515,8 @@ ESCREVA SOMENTE ESTAS SEÇÕES, nesta ordem, seguindo o plano aprovado:
 ${sectionsList}
 
 ${blocoFontes}
+
+${dadosDaAula}
 
 REGRAS DESTA PARTE:
 - Cada META é em palavras VISÍVEIS (sem a explicação dentro de [[ ]] e sem o comando dentro de {{ }}). Os tópicos de peso central/chave têm de receber o espaço previsto; os de apoio, tratamento breve. Total desta parte: cerca de ${sumMeta} palavras.
@@ -1534,6 +1554,7 @@ REGRAS DESTA PARTE:
                 try {
                     const chapterText = await withTimeout(getChapterTextACF(supabase, book, Number(chapter)), 2500, 'BIBLE_READ_TIMEOUT');
                     if (chapterText) {
+                        baseDosNumeros += '\n' + chapterText;
                         enhancedPrompt += `\n\n--- TEXTO BÍBLICO OFICIAL DO CAPÍTULO (ACF) — USE ESTA REDAÇÃO AO CITAR ---\n${chapterText}\n--- FIM DO TEXTO BÍBLICO ---\n${CITATION_RULE}`;
                     }
                 } catch (e) { /* sem o texto, segue normalmente */ }
@@ -2514,6 +2535,8 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
             const resumo = `Pérolas: ${conf.mantidas} mantida(s), ${conf.removidas.length} removida(s)${conf.removidas.length ? ` (${conf.removidas.join('; ')})` : ''}.`;
             console.log(`[Gemini Proxy] ${resumo}`);
             emit({ type: 'note', message: resumo });
+            const semBase = numerosSemBase(successResponse, baseDosNumeros);
+            if (semBase.length) console.warn(`[Gemini Proxy] Números sem base na ficha (conferir): ${semBase.join('; ')}`);
         }
 
         let sanitizedText = tirarCrases(purifyPortuguese(detableify(stripCodeFences(desflowchartify(successResponse)))))

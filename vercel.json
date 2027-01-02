@@ -49,6 +49,10 @@
         "iad1"
       ]
     },
+    "api/gemini.js": {
+      "maxDuration": 300,
+      "includeFiles": "api/_data/**"
+    },
     "api/*.js": {
       "maxDuration": 300
     }
