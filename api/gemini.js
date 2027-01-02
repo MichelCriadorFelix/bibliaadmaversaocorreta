@@ -229,7 +229,7 @@ async function conferirFontes(supabase, candidatas) {
             if (!podeConferir(c.autor, c.ref)) return null;
             const josefo = await getJosephusPassage(supabase, c.autor, c.ref, { exata: true });
             const r = josefo || await fetchFromSefaria(c.autor, c.ref, { exata: true });
-            return r?.text ? { ...c, chave: chaveFonte(c.autor, c.ref), texto: r.text.slice(0, 4000) } : null;
+            return r?.text ? { ...c, chave: chaveFonte(c.autor, c.ref), texto: r.text.replace(/\s+/g, ' ').slice(0, 4000) } : null;
         } catch { return null; }
     }).map((p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 8000, null).unref?.())])));
     return achadas.filter(Boolean);

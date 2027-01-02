@@ -200,7 +200,7 @@ export function filtrarPerolasNaoConferidas(texto, conferidas = []) {
     else { mantidas++; fica.push(p); }
   }
   fecharCorpo();
-  const saida = (removidas.length ? juntar(fica) : original).replace(/[ \t]*\|\s*TRECHO\s*:[^{}]*(?=\}\})/gi, '') // o trecho pode ter quebra de linha
+  const saida = (removidas.length ? juntar(fica) : original).replace(/\s*\|\s*TRECHO\s*:[^{}]*(?=\}\})/gi, '') // o trecho pode ter quebra de linha
     .replace(/[ \t]*\|\s*TRECHO\s*:[^\n]*?(?=\}\}|$)/gim, ''); // marca malformada não pode aparecer na tela
   return { texto: saida, removidas, mantidas };
 }
