@@ -385,6 +385,7 @@ export default function DevotionalView({ onBack, onShowToast, isAdmin, onNavigat
         ATUE COMO: Michel Felix, teólogo Pentecostal Clássico.
         TAREFA: Criar um devocional para ${format(currentDate, 'dd/MM/yyyy')}.
         ${instruction}
+        REGRA DE FONTES (CRÍTICO): Não cite tradição ou costume judaico sem fonte verificável (ex.: Mishná, Talmud ou Josefo, com a referência). Na dúvida, não cite. Nunca invente.
         REGRAS DE FORMATAÇÃO VISUAL (CRÍTICO):
         1. O campo 'body' DEVE conter quebras de linha duplas (\\n\\n) para separar os parágrafos.
         2. SEM MARKDOWN: Não use asteriscos (**), negrito ou caracteres especiais.
