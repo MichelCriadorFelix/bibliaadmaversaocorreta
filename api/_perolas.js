@@ -11,13 +11,14 @@ export function chaveFonte(autor, ref) {
     : /filon|philo/.test(a) ? 'filon'
     : /maimon/.test(a) ? 'maimonides'
     : /zohar/.test(a) ? 'zohar' : a.trim();
-  let r = semAcento(ref).replace(/[*_]/g, '')
+  const r = semAcento(ref).replace(/[*_]/g, '')
     .replace(/\b(tratado|pirkei|pirke|flavio josefo)\b/g, ' ')
-    .replace(/antiguidades( (dos judeus|judaicas))?|antiquities( of the jews)?/g, 'ant')
-    .replace(/guerras?( (dos judeus|judaicas?))?|wars?( of the jews)?/g, 'guerra')
-    .replace(/contra a?pi[ao]o|against apion/g, 'apiao')
+    .replace(/\b(antiguidades|antiquities|antiq|ant)\b\.?( (dos judeus|judaicas|of the jews))?/g, 'ant')
+    .replace(/\b(guerras?|wars?)\b( (dos judeus|judaicas?|of the jews))?/g, 'guerra')
+    .replace(/\b(contra a?pi[ao]o|against apion)\b/g, 'apiao')
     .replace(/(\d)\s*[:,.]\s*(?=\d)/g, '$1.')
-    .replace(/\s+/g, ' ').replace(/^[\s,.]+|[\s,.]+$/g, '');
+    .replace(/(?<!\d)[.,;:()]|[.,;:()](?!\d)/g, ' ') // pontuação só vale entre números
+    .replace(/\s+/g, ' ').trim();
   return `${familia}|${r}`;
 }
 
@@ -25,25 +26,29 @@ const FONTE_RE = /\{\{([^{}|]+)\|([^{}|]+)(?:\|[^{}]*)?\}\}/g;
 const chavesDe = (t) => [...String(t).matchAll(FONTE_RE)].map((m) => chaveFonte(m[1], m[2]));
 export const listarChaves = (t) => [...new Set(chavesDe(t))];
 
-const MARCA = /(\*\*\s*)?P[ÉE]ROLA DE OURO\s*:?(\s*\*\*)?\s*:?/i;
+// Só em maiúsculas e com ** ou ":" (a expressão "pérola de ouro" no meio de uma frase é texto comum)
+const MARCA = /\*\*\s*PÉROLA DE OURO\s*:?\s*(\*\*)?\s*:?|PÉROLA DE OURO\s*(\*\*)?\s*:(\s*\*\*)?/;
 
-// Separa o texto em pedaços "pérola" e "resto". A pérola vai da marca até a fonte {{ }} (ou linha em branco/título).
+// Separa o texto em pedaços "pérola" e "resto". A pérola é a linha da marca; as linhas seguintes só entram
+// se a fonte {{ }} fechar no mesmo parágrafo.
 function partir(texto) {
   const linhas = String(texto).split('\n');
   const partes = [];
   const resto = (l) => partes.push({ perola: false, txt: l });
+  const corta = (l) => !l.trim() || /^\s*#/.test(l) || MARCA.test(l);
   for (let i = 0; i < linhas.length; i++) {
     const m = linhas[i].match(MARCA);
     if (!m || /^\s*#/.test(linhas[i])) { resto(linhas[i]); continue; }
     const antes = linhas[i].slice(0, m.index).replace(/^\s*(>|[-*]|\d+\.)?\s*$/, '').trimEnd();
     if (antes) resto(antes);
     let bloco = linhas[i].slice(m.index);
-    const vazia = () => !bloco.replace(MARCA, '').trim();
-    while (i + 1 < linhas.length && !/\}\}/.test(bloco)) {
-      const prox = linhas[i + 1];
-      if (/^\s*#/.test(prox) || MARCA.test(prox)) break;
-      if (!prox.trim()) { if (!vazia()) break; i++; continue; } // marca sozinha: o texto vem depois
-      bloco += '\n' + prox; i++;
+    if (!/\}\}/.test(bloco)) {
+      let j = i + 1;
+      // marca sozinha na linha: o texto dela é o parágrafo seguinte
+      if (!bloco.replace(MARCA, '').trim()) while (j < linhas.length && !linhas[j].trim()) j++;
+      for (; j < linhas.length && !corta(linhas[j]); j++) {
+        if (/\}\}/.test(linhas[j])) { bloco += '\n' + linhas.slice(i + 1, j + 1).filter((l) => l.trim()).join('\n'); i = j; break; }
+      }
     }
     partes.push({ perola: true, txt: bloco });
   }
@@ -65,6 +70,9 @@ export function removerPerolasRepetidas(texto) {
   return removidas.length ? { texto: juntar(fica), removidas } : { texto: original, removidas };
 }
 
+// Crases em volta de [[glossário]] ou {{fonte}} fazem a marca aparecer como código na tela
+export const tirarCrases = (texto) => String(texto || '').replace(/`+[ \t]*((?:\[\[|\{\{)[^`]*?(?:\]\]|\}\}))[ \t]*`+/g, '$1');
+
 // Números com unidade (dias, anos, medidas) precisam estar no texto da fonte (em inglês)
 const NUMEROS = { dois: 'two', duas: 'two', tres: 'three', quatro: 'four', cinco: 'five', seis: 'six', sete: 'seven', oito: 'eight', nove: 'nine', dez: 'ten', onze: 'eleven', doze: 'twelve', quinze: 'fifteen', vinte: 'twenty', trinta: 'thirty', quarenta: 'forty', cinquenta: 'fifty', sessenta: 'sixty', setenta: 'seventy', cem: 'hundred', duzentos: 'two hundred', duzentas: 'two hundred', trezentos: 'three hundred', trezentas: 'three hundred', mil: 'thousand' };
 const UNIDADES = { dia: 'day', ano: 'year', mes: 'month', hora: 'hour', semana: 'week', covado: 'cubit', estadio: '(furlong|stad)', talento: 'talent', quilometro: null, km: null, metro: null };
@@ -80,27 +88,44 @@ export function numerosConferem(frase, fonte) {
   });
 }
 
+// Só se confere o que aponta um trecho: Zohar devolve a parashá inteira; Mishná precisa de capítulo.mishná
+// e Talmud de fólio (58b) ou capítulo.halaká
+export function podeConferir(autor, ref) {
+  const [familia, r] = chaveFonte(autor, ref).split('|');
+  if (familia === 'zohar') return false;
+  if (familia === 'mishna') return /\d+\.\d+/.test(r);
+  if (familia === 'talmud' || familia === 'talmud-j') return /\d+[ab]\b|\d+\.\d+/.test(r);
+  return true;
+}
+
+// Citação solta no corpo, sem conferência: sai a citação, a frase fica
+function tirarCitacoes(trecho, fontes, removidas) {
+  const fora = (a, r) => { const k = chaveFonte(a, r); if (fontes.has(k)) return false; removidas.push(k); return true; };
+  return trecho
+    // sozinha entre parênteses: sai o parêntese inteiro
+    .replace(/[ \t]*\(\s*\{\{([^{}|]+)\|([^{}|]+)(?:\|[^{}]*)?\}\}\s*\)/g, (m, a, r) => fora(a, r) ? '' : m)
+    // no meio da frase: fica só o nome do autor, sem referência nem link
+    .replace(FONTE_RE, (m, a, r) => fora(a, r) ? a.replace(/[*_]/g, '').trim() : m);
+}
+
 // Mantém só Pérolas cuja fonte teve o texto real conferido. conferidas: [{ chave, texto }]
 export function filtrarPerolasNaoConferidas(texto, conferidas = []) {
   const original = String(texto || '');
   const fontes = new Map(conferidas.map((c) => [c.chave, c.texto]));
   const removidas = [];
   const fica = [];
+  let corpo = [];
+  const fecharCorpo = () => {
+    if (corpo.length) fica.push({ perola: false, txt: tirarCitacoes(corpo.join('\n'), fontes, removidas) });
+    corpo = [];
+  };
   for (const p of partir(original)) {
-    if (p.perola) {
-      const chaves = chavesDe(p.txt);
-      const ok = chaves.length && chaves.every((k) => fontes.has(k)) && numerosConferem(p.txt, chaves.map((k) => fontes.get(k)).join(' '));
-      if (ok) fica.push(p); else removidas.push(chaves.join(', ') || 'sem fonte');
-      continue;
-    }
-    // fonte solta entre parênteses no corpo do texto, sem conferência: sai só o parêntese
-    const txt = p.txt.replace(/\s*\(\s*\{\{([^{}|]+)\|([^{}|]+)(?:\|[^{}]*)?\}\}\s*\)/g, (m, a, r) => {
-      const k = chaveFonte(a, r);
-      if (fontes.has(k)) return m;
-      removidas.push(k);
-      return '';
-    });
-    fica.push({ perola: false, txt });
+    if (!p.perola) { corpo.push(p.txt); continue; }
+    fecharCorpo();
+    const chaves = chavesDe(p.txt);
+    const ok = chaves.length && chaves.every((k) => fontes.has(k)) && numerosConferem(p.txt, chaves.map((k) => fontes.get(k)).join(' '));
+    if (ok) fica.push(p); else removidas.push(chaves.join(', ') || 'sem fonte');
   }
+  fecharCorpo();
   return removidas.length ? { texto: juntar(fica), removidas } : { texto: original, removidas };
 }

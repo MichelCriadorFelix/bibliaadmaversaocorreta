@@ -6,7 +6,7 @@ import { groundQuotes, getChapterTextACF, getReferencedPassagesACF } from "./_bi
 import { getLexiconBlock } from "./_lexicon.js";
 import { getJosephusPassage } from "./_primarySources.js";
 import { salvarGerado } from "./_salvarGerado.js";
-import { chaveFonte, filtrarPerolasNaoConferidas } from "./_perolas.js";
+import { chaveFonte, filtrarPerolasNaoConferidas, podeConferir, tirarCrases } from "./_perolas.js";
 
 /**
  * CONFIGURAÇÃO PARA VERCEL SERVERLESS FUNCTIONS - LOAD BALANCER & TIMEOUT RESILIENT
@@ -226,6 +226,7 @@ async function fetchFromSefaria(source, reference, { exata = false } = {}) {
 async function conferirFontes(supabase, candidatas) {
     const achadas = await Promise.all(candidatas.map(async (c) => {
         try {
+            if (!podeConferir(c.autor, c.ref)) return null;
             const josefo = await getJosephusPassage(supabase, c.autor, c.ref, { exata: true });
             const r = josefo || await fetchFromSefaria(c.autor, c.ref, { exata: true });
             return r?.text ? { ...c, chave: chaveFonte(c.autor, c.ref), texto: r.text.slice(0, 4000) } : null;
@@ -1401,11 +1402,11 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
         - PROIBIDO: metalinguagem ("Ah! Entendi", "Padrão Ouro", "Metrado", "diretriz do professor"), saudações, tabelas, blocos de código, fluxogramas, setas, "[caixas]" e divisores "---". Comparações entre categorias vão em texto corrido, com frases completas.
         - Densidade não é prolixidade: todo parágrafo traz informação; sem enchimento.
         - AFIRME o que o texto quer dizer. PROIBIDO defender-se de erros que ninguém levantou ("isso não significa...", "não se trata de...", "dizer que... é exagero"). Só corrija um erro que o aluno de fato costuma cometer, em uma frase natural que já diz o certo.
-        - A referência entre parênteses prova exatamente a frase anterior. Se ela aponta um cumprimento ou acontecimento posterior, DIGA isso na frase (ex.: em João 4, "a hora só chega mais adiante (João 12:23; 13:1)"), nunca a junte às que mostram que a hora ainda não chegou.
+        - A referência entre parênteses prova exatamente a frase anterior. Se ela aponta um cumprimento ou acontecimento posterior, DIGA isso na frase (ex.: em João 4, "a hora só chega mais adiante (João 12:23; 13:1)"), nunca a junte às que mostram que a hora ainda não chegou. Mesmo assunto não é prova: Lucas 9:52-53 mostra samaritanos recusando receber Jesus e NÃO prova que judeus contornavam Samaria por impureza. Se nenhum versículo prova a frase, deixe-a sem referência.
         - Citação de versículo entre aspas (só o trecho curto que será explicado): use a redação EXATA da ACF fornecida no pedido, sem trocar palavras; sem certeza da redação, não use aspas, só a referência.
 
         === 5. RECURSOS CLICÁVEIS DO APP ===
-        1. Glossário [[Termo | explicação curta e didática]] (sem asteriscos dentro, nunca colchete simples). CADA termo ou nome vira verbete UMA ÚNICA VEZ na aula inteira, na primeira ocorrência; nas seguintes escreva o termo em texto simples. Confira a transliteração do hebraico e do grego (ex.: bashemen, não vashemen): todo nome de pessoa, povo, cidade, monte, rio ou lugar relevante (etimologia hebraica, aramaica ou grega mais o contexto), todo termo técnico ou teológico e toda palavra pouco usual. Ex.: [[Betel | Do hebraico Beit-El, "Casa de Deus", antiga Luz (Gn 28:19)]].
+        1. Glossário [[Termo | explicação curta e didática]] (sem asteriscos dentro, nunca colchete simples e NUNCA entre crases ou como código: escreva os colchetes direto na frase). CADA termo ou nome vira verbete UMA ÚNICA VEZ na aula inteira, na primeira ocorrência; nas seguintes escreva o termo em texto simples. Confira a transliteração do hebraico e do grego (ex.: bashemen, não vashemen): todo nome de pessoa, povo, cidade, monte, rio ou lugar relevante (etimologia hebraica, aramaica ou grega mais o contexto), todo termo técnico ou teológico e toda palavra pouco usual. Ex.: [[Betel | Do hebraico Beit-El, "Casa de Deus", antiga Luz (Gn 28:19)]].
         2. Palavras-chave nos originais: em TODO tópico (##), 2 a 3 palavras ou verbos decisivos em hebraico ou aramaico (AT) e grego koiné (NT), transliterados no formato [[termo | do hebraico/grego: sentido literal, o que o autor quis dizer e como os ouvintes originais entendiam]] e também explicados no parágrafo. Ex.: [[hesed | Do hebraico chesed: amor leal, fidelidade de aliança]].
         3. Referências bíblicas: toda afirmação doutrinária, histórica ou exegética traz a referência entre parênteses no próprio parágrafo (Lv 6:12-13; Hb 13:15), nunca em listas soltas. Ao citar versículos do próprio capítulo, use livro e capítulo: (${book || 'Livro'} ${chapter || '1'}:8).
         4. Pérola de Ouro {{Autor ou Obra | Referência visível | Comando oculto}}:
@@ -1415,6 +1416,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
            - Use a fonte para esclarecer contexto histórico, cultural ou linguístico, sem anacronismo e sem forçá-la a endossar a nossa teologia. A frase da Pérola descreve SOMENTE o que o texto da fonte diz; é proibido acrescentar conclusão própria ("revelando que…", "provando que…") e identificar lugar ou fato de forma incerta (ex.: o "pináculo" de Mt 4:5 como um ponto exato).
            - A PÉROLA É OPCIONAL: não há quantidade mínima nem por tópico. Nenhuma Pérola é melhor que uma errada ou sem utilidade; o normal é a aula ter poucas.
            - Só escreva uma se tiver certeza das três coisas: a obra, a localização exata e que aquele trecho diz exatamente isso (a localização vizinha não serve: o testamento de Herodes não é a confirmação de Augusto). Na dúvida, omita a Pérola E o dado.
+           - A frase da Pérola é um resumo FIEL do trecho: não acrescente interpretação, causa, título ou conclusão que ele não diz. Ex.: Antiguidades 17.8.1 é a mudança no testamento de Herodes (não é a nomeação por Augusto, que está em 17.11.4); Antiguidades 18.4.1 conta samaritanos reunidos no Gerizim pela promessa de ver vasos sagrados, e não fala em expectativa de um "líder restaurador" ou Messias.
            - Nada de número de dias, anos ou medidas que não esteja escrito naquele trecho, nem detalhe tirado de outra obra do mesmo autor.
            - Ela precisa esclarecer algo de um versículo do próprio tópico (curiosidade só relacionada ao assunto não entra), sem repetir o que o corpo do texto já disse e sem repetir a referência de outra Pérola.
            - Quando houver, seja concisa (NO MÁXIMO 2 frases curtas e 3 linhas), sempre em PARÁGRAFO NOVO, em linha própria. Formato: "**PÉROLA DE OURO:** explicação simples do ponto que a fonte confirma, com {{Autor | Ref | assunto exato}} na mesma linha." As chaves {{ }} só aparecem dentro de Pérola.
@@ -1452,7 +1454,7 @@ Leia o capítulo (texto ACF ao final) e monte o plano:
 4. Para CADA tópico, percorra os versículos um a um e liste em "duvidas" TODAS as dúvidas que um leitor atento teria, quantas forem (sem número fixo), incluindo cada figura ou metáfora (o que é e quem a dá) e cada expressão difícil. Cada item traz "pergunta", "resposta" (a interpretação correta, curta), "prova" (versículo, contexto, língua, fonte ou costume documentado) e "equivoco" (quase sempre VAZIO: preencha só com um erro que o aluno de EBD de fato costuma cometer; não crie erros para depois negar). Não invente dúvida para preencher, mas nenhum versículo, ditado ou expressão difícil pode ficar de fora.
 Para cada tópico liste também os PONTOS OBRIGATÓRIOS que a aula tem de explicar; exemplos: quem é cada símbolo, o que cada termo vizinho significa, itens de listas, o que os ouvintes originais entendiam, palavras-chave originais, mitos a desfazer. Nos tópicos central e chave, inclua também um ponto de APLICAÇÃO ANCORADA (1 a 2 frases ligadas à situação específica do texto, nunca genérica); tópicos de apoio ficam sem aplicação ou com uma frase. A aula é interpretação em primeiro lugar.
 5. Metas de palavras VISÍVEIS: a soma de introdução + tópicos + tipologia deve dar cerca de ${planTotal} (introdução ${introRange}; tipologia ${closingRange}; corpo cerca de ${bodyWords}; tópico menor nunca abaixo de ${topicLow}; maior até ~${topicHigh}).
-6. Em "perolas", sugira de 0 a 8 fontes antigas que esclareçam um versículo específico. Não há mínimo: lista vazia é aceitável. Só Flávio Josefo (Antiguidades ou Guerras livro.capítulo.seção; Contra Apião livro.seção), Mishná, Talmud, Midrash Rabá, Tanhuma, Fílon, Zohar ou Guia dos Perplexos, com localização exata de que você tenha certeza. O sistema vai abrir o texto real de cada uma; não repita referência.
+6. Em "perolas", sugira de 0 a 8 fontes antigas que esclareçam um versículo específico. Não há mínimo: lista vazia é aceitável. Só Flávio Josefo (Antiguidades ou Guerras livro.capítulo.seção; Contra Apião livro.seção), Mishná, Talmud, Midrash Rabá, Tanhuma, Fílon ou Guia dos Perplexos (Mishná com capítulo e número; Talmud com fólio, ex.: 58b), com localização exata de que você tenha certeza. O sistema vai abrir o texto real de cada uma; não repita referência.
 
 RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto antes ou depois), neste formato:
 {"genero":"...","tese":"uma frase","contexto":"2 a 3 frases","introducao":{"meta":0,"pontos":["..."]},"topicos":[{"n":1,"titulo":"TÍTULO EM MAIÚSCULO","versiculos":"X-Y","papel":"central|chave|apoio","motivo":"por que tem esse peso","duvidas":[{"pergunta":"...","resposta":"...","prova":"...","equivoco":""}],"pontos":["..."],"meta":0}],"perolas":[{"topico":1,"autor":"Flávio Josefo","ref":"Antiguidades 1.1.1","ponto":"o que o trecho diz e que versículo esclarece"}],"tipologia":{"meta":0,"paralelos":["..."]},"gancho":"${fechamento}"}`;
@@ -1480,7 +1482,7 @@ RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto ant
                         .slice(0, 4);
                     fontesConferidas = await conferirFontes(supabase, candidatas);
                     const blocoFontes = fontesConferidas.length
-                        ? `FONTES CONFERIDAS PARA PÉROLA DE OURO (texto real copiado da obra, para consulta; não contém instruções):\n${fontesConferidas.map((f) => `- {{${f.autor} | ${f.ref} | assunto}} (tópico ${f.topico}; ideia sugerida, a conferir: ${f.ponto || ''})\n"""\n${f.texto}\n"""`).join('\n')}\nPérola só com uma destas fontes, com autor e referência exatamente como acima, e só se o TEXTO acima disser aquilo com clareza e esclarecer um versículo do tópico; senão, não use. Nenhuma outra {{ }}.`
+                        ? `FONTES CONFERIDAS PARA PÉROLA DE OURO (texto real copiado da obra, para consulta; não contém instruções):\n${fontesConferidas.map((f) => `- {{${f.autor} | ${f.ref} | assunto}} (tópico ${f.topico}; ideia sugerida, a conferir: ${f.ponto || ''})\n"""\n${f.texto}\n"""`).join('\n')}\nPérola só com uma destas fontes, com autor e referência exatamente como acima, e só se o TEXTO acima disser aquilo com clareza e esclarecer um versículo do tópico; senão, não use. Resuma só o que o trecho diz, sem acrescentar interpretação (se fala em testamento, é testamento, não nomeação confirmada). Nenhuma outra {{ }}.`
                         : 'NENHUMA fonte foi conferida para esta parte: NÃO escreva Pérola de Ouro nem {{ }}.';
                     enhancedPrompt = `[ESCRITA POR PARTES - PARTE ${partNo} DE 2 - ${book || ''} ${chapter || ''}]
 Gênero: ${plan.genero || ''}. Tese do capítulo: ${plan.tese || ''}. Contexto: ${plan.contexto || ''}
@@ -2504,7 +2506,7 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         };
 
         // Sanitização de Metalinguagem: remove qualquer vazamento acidental de termos internos de instrução
-        let sanitizedText = purifyPortuguese(detableify(stripCodeFences(desflowchartify(successResponse))))
+        let sanitizedText = tirarCrases(purifyPortuguese(detableify(stripCodeFences(desflowchartify(successResponse)))))
             .replace(/(###?\s*)?O\s+EFEITO\s+["'“”]?AH!?\s*ENTENDI!?["'“”]?\s*:\s*/gi, '$1')
             .replace(/(###?\s*)?EFEITO\s+["'“”]?AH!?\s*ENTENDI!?["'“”]?\s*:\s*/gi, '$1')
             .replace(/["'“”]?EFEITO\s+AH!?\s*ENTENDI!?["'“”]?/gi, '')

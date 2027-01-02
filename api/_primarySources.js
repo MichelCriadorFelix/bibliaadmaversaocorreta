@@ -7,7 +7,7 @@ export async function getJosephusPassage(supabase, source, reference, { exata = 
   if (!supabase || !/jose?f|josephus/i.test(stripAccents(String(source)))) return null;
   const ref = stripAccents(String(reference).toLowerCase());
   let work = null;
-  if (/antigu|antiq/.test(ref)) work = 'ant';
+  if (/antigu|antiq|\bant\b/.test(ref)) work = 'ant';
   else if (/guerra|wars|bell/.test(ref)) work = 'war';
   else if (/apia|apion/.test(ref)) work = 'apion';
   if (!work) return null;
