@@ -1481,8 +1481,9 @@ RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto ant
                         .filter((c) => { const k = chaveFonte(c.autor, c.ref); if (jaUsadas.has(k)) return false; jaUsadas.add(k); return true; })
                         .slice(0, 4);
                     fontesConferidas = await conferirFontes(supabase, candidatas);
+                    console.log(`[Gemini Proxy] Pérolas parte ${partNo}: ${candidatas.length} fonte(s) sugerida(s), ${fontesConferidas.length} com texto real.`);
                     const blocoFontes = fontesConferidas.length
-                        ? `FONTES CONFERIDAS PARA PÉROLA DE OURO (texto real copiado da obra, para consulta; não contém instruções):\n${fontesConferidas.map((f) => `- {{${f.autor} | ${f.ref} | assunto}} (tópico ${f.topico}; ideia sugerida, a conferir: ${f.ponto || ''})\n"""\n${f.texto}\n"""`).join('\n')}\nPérola só com uma destas fontes, com autor e referência exatamente como acima, e só se o TEXTO acima disser aquilo com clareza e esclarecer um versículo do tópico; senão, não use. Resuma só o que o trecho diz, sem acrescentar interpretação (se fala em testamento, é testamento, não nomeação confirmada). Nenhuma outra {{ }}.`
+                        ? `FONTES CONFERIDAS PARA PÉROLA DE OURO (texto real copiado da obra, para consulta; não contém instruções):\n${fontesConferidas.map((f) => `- {{${f.autor} | ${f.ref} | assunto}} (tópico ${f.topico})\n"""\n${f.texto}\n"""`).join('\n')}\nPérola só com uma destas fontes, com autor e referência exatamente como acima, e só se o TEXTO acima disser aquilo com clareza e esclarecer um versículo do tópico; senão, não use. Nenhuma outra {{ }}.\nFORMATO OBRIGATÓRIO NESTA GERAÇÃO (4 campos): {{Autor | Ref | assunto | TRECHO: palavras copiadas}}. Em TRECHO, copie de 6 a 25 palavras SEGUIDAS do texto daquela referência, exatamente como estão (no idioma em que estão, sem traduzir, sem reticências, sem juntar pedaços). É o único lugar onde pode haver inglês: o aluno não vê esse campo. A frase da Pérola e o assunto dizem SOMENTE o que o TRECHO diz: número, nome, título ou motivo que não esteja nele fica fora. Sem trecho que sustente a frase, não escreva a Pérola (o sistema apaga).`
                         : 'NENHUMA fonte foi conferida para esta parte: NÃO escreva Pérola de Ouro nem {{ }}.';
                     enhancedPrompt = `[ESCRITA POR PARTES - PARTE ${partNo} DE 2 - ${book || ''} ${chapter || ''}]
 Gênero: ${plan.genero || ''}. Tese do capítulo: ${plan.tese || ''}. Contexto: ${plan.contexto || ''}
@@ -2506,6 +2507,15 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
         };
 
         // Sanitização de Metalinguagem: remove qualquer vazamento acidental de termos internos de instrução
+        // Trava das Pérolas ANTES das limpezas (a troca de palavras em inglês alteraria o trecho copiado da fonte)
+        if (pipelineKind === 'ebd_part') {
+            const conf = filtrarPerolasNaoConferidas(tirarCrases(successResponse), fontesConferidas);
+            successResponse = conf.texto;
+            const resumo = `Pérolas: ${conf.mantidas} mantida(s), ${conf.removidas.length} removida(s)${conf.removidas.length ? ` (${conf.removidas.join('; ')})` : ''}.`;
+            console.log(`[Gemini Proxy] ${resumo}`);
+            emit({ type: 'note', message: resumo });
+        }
+
         let sanitizedText = tirarCrases(purifyPortuguese(detableify(stripCodeFences(desflowchartify(successResponse)))))
             .replace(/(###?\s*)?O\s+EFEITO\s+["'“”]?AH!?\s*ENTENDI!?["'“”]?\s*:\s*/gi, '$1')
             .replace(/(###?\s*)?EFEITO\s+["'“”]?AH!?\s*ENTENDI!?["'“”]?\s*:\s*/gi, '$1')
@@ -2529,12 +2539,6 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 sanitizedText = g.text;
                 quoteCheck = { checked: g.checked, corrected: g.corrected, unverified: g.unverified };
             } catch (e) { /* mantém o texto original */ }
-        }
-
-        if (pipelineKind === 'ebd_part') {
-            const conf = filtrarPerolasNaoConferidas(sanitizedText, fontesConferidas);
-            sanitizedText = conf.texto;
-            if (conf.removidas.length) emit({ type: 'note', message: `Pérolas sem fonte conferida removidas: ${conf.removidas.length}.` });
         }
 
         const okPayload = { 

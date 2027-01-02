@@ -22,7 +22,7 @@ export function chaveFonte(autor, ref) {
   return `${familia}|${r}`;
 }
 
-const FONTE_RE = /\{\{([^{}|]+)\|([^{}|]+)(?:\|[^{}]*)?\}\}/g;
+const FONTE_RE = /\{\{([^{}|]+)\|([^{}|]+)((?:\|[^{}]*)?)\}\}/g;
 const chavesDe = (t) => [...String(t).matchAll(FONTE_RE)].map((m) => chaveFonte(m[1], m[2]));
 export const listarChaves = (t) => [...new Set(chavesDe(t))];
 
@@ -110,13 +110,17 @@ export function podeConferir(autor, ref) {
 const PEDE_NOME = /(^|[\s(])(em|no|na|nos|nas|de|do|da|dos|das|por|pelo|pela|com|ao|à|o|a|os|as|segundo|conforme|consoante|historiador|ver|vide|cf\.|como (relata|registra|conta|diz|escreve|informa|narra|afirma)|relata|registra)\s*$/i;
 
 // Citação solta no corpo, sem conferência: sai a citação inteira (fica o nome só se a frase depender dele)
-function tirarCitacoes(trecho, fontes, removidas) {
-  const fora = (a, r) => { const k = chaveFonte(a, r); if (fontes.has(k)) return false; removidas.push(k); return true; };
-  return trecho
+function tirarCitacoes(corpo, fontes, removidas) {
+  const fora = (a, r, resto) => {
+    const motivo = motivoCitacao(a, r, resto, fontes);
+    if (motivo) removidas.push(`${chaveFonte(a, r)}: ${motivo}`);
+    return Boolean(motivo);
+  };
+  return corpo
     // sozinha entre parênteses: sai o parêntese inteiro
-    .replace(/[ \t]*\(\s*\{\{([^{}|]+)\|([^{}|]+)(?:\|[^{}]*)?\}\}\s*\)/g, (m, a, r) => fora(a, r) ? '' : m)
-    .replace(FONTE_RE, (m, a, r, pos, tudo) => {
-      if (!fora(a, r)) return m;
+    .replace(/[ \t]*\(\s*\{\{([^{}|]+)\|([^{}|]+)((?:\|[^{}]*)?)\}\}\s*\)/g, (m, a, r, resto) => fora(a, r, resto) ? '' : m)
+    .replace(FONTE_RE, (m, a, r, resto, pos, tudo) => {
+      if (!fora(a, r, resto)) return m;
       const antes = tudo.slice(0, pos), depois = tudo.slice(pos + m.length);
       // é o sujeito da frase: "{{Josefo}} registra que..."
       const sujeito = /(^|[.!?:]|\bque|\be)\s*$/i.test(antes) && /^\s+\p{Ll}/u.test(depois);
@@ -129,12 +133,60 @@ function tirarCitacoes(trecho, fontes, removidas) {
     .replace(/[ \t]*\u0000/g, '');
 }
 
-// Mantém só Pérolas cuja fonte teve o texto real conferido. conferidas: [{ chave, texto }]
+// Trava do trecho: o escritor copia, no 4º campo, as palavras da fonte que sustentam a frase
+// ({{autor | ref | resumo | TRECHO: ...}}). O código confere que elas estão no texto daquela referência.
+const MIN_PALAVRAS = 5;
+const trechoDe = (resto) => (String(resto || '').match(/\|\s*TRECHO\s*:\s*([\s\S]*)$/i)?.[1] || '').trim();
+// caixa, acentos, vogais do hebraico, espaços e pontuação não contam
+const soPalavras = (t) => semAcento(String(t).replace(/[æÆ]/g, 'ae').replace(/[œŒ]/g, 'oe')).replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+export function trechoExiste(trecho, fonte) {
+  const t = soPalavras(trecho);
+  if (t.split(' ').length < MIN_PALAVRAS) return false;
+  const f = soPalavras(fonte);
+  // a segunda forma ignora números soltos de nota de rodapé que vêm no meio do texto de Josefo
+  return [f, f.replace(/(^| )\d{1,3}(?= |$)/g, '')].some((x) => ` ${x} `.includes(` ${t} `));
+}
+
+function motivoCitacao(autor, ref, resto, fontes) {
+  const fonte = fontes.get(chaveFonte(autor, ref));
+  if (fonte === undefined) return 'fonte não conferida';
+  const trecho = trechoDe(resto);
+  if (!trecho) return 'sem trecho';
+  if (soPalavras(trecho).split(' ').length < MIN_PALAVRAS) return 'trecho curto demais';
+  return trechoExiste(trecho, fonte) ? null : 'trecho não está nessa referência';
+}
+
+// Afirmações fortes que só entram se o trecho copiado também falar delas
+const NOMES = [
+  [/\b(augusto|cesar|imperador)\b/, /augustus|caesar|emperor/],
+  [/\b(messias|messianic[ao]s?)\b/, /messiah|christ|משיח/],
+  [/\bmoises\b/, /moses|משה/],
+  [/\brestaurador/, /restor/],
+];
+
+function motivoPerola(txt, fontes) {
+  const citacoes = [...txt.matchAll(FONTE_RE)];
+  if (!citacoes.length) return 'sem fonte';
+  for (const [, a, r, resto] of citacoes) {
+    const motivo = motivoCitacao(a, r, resto, fontes);
+    if (motivo) return motivo;
+  }
+  const trechos = citacoes.map((m) => trechoDe(m[3])).join('. ');
+  if (!numerosConferem(txt, trechos)) return 'número fora do trecho';
+  const frase = semAcento(txt.replace(FONTE_RE, ' ').replace(/\[\[([^\]|]+)\|[^\]]*\]\]/g, '$1'));
+  const ingles = soPalavras(trechos);
+  return NOMES.some(([pt, en]) => pt.test(frase) && !en.test(ingles)) ? 'nome ou título fora do trecho' : null;
+}
+
+// Mantém só Pérolas com texto real conferido e trecho que bate. conferidas: [{ chave, texto }]
+// Devolve o texto já sem o campo TRECHO (a tela e o formato salvo continuam {{autor | ref | resumo}}).
 export function filtrarPerolasNaoConferidas(texto, conferidas = []) {
   const original = String(texto || '');
   const fontes = new Map(conferidas.map((c) => [c.chave, c.texto]));
   const removidas = [];
   const fica = [];
+  let mantidas = 0;
   let corpo = [];
   const fecharCorpo = () => {
     if (corpo.length) fica.push({ perola: false, txt: tirarCitacoes(corpo.join('\n'), fontes, removidas) });
@@ -143,10 +195,12 @@ export function filtrarPerolasNaoConferidas(texto, conferidas = []) {
   for (const p of partir(original)) {
     if (!p.perola) { corpo.push(p.txt); continue; }
     fecharCorpo();
-    const chaves = chavesDe(p.txt);
-    const ok = chaves.length && chaves.every((k) => fontes.has(k)) && numerosConferem(p.txt, chaves.map((k) => fontes.get(k)).join(' '));
-    if (ok) fica.push(p); else removidas.push(chaves.join(', ') || 'sem fonte');
+    const motivo = motivoPerola(p.txt, fontes);
+    if (motivo) removidas.push(`${listarChaves(p.txt).join(', ') || 'sem referência'}: ${motivo}`);
+    else { mantidas++; fica.push(p); }
   }
   fecharCorpo();
-  return removidas.length ? { texto: juntar(fica), removidas } : { texto: original, removidas };
+  const saida = (removidas.length ? juntar(fica) : original).replace(/[ \t]*\|\s*TRECHO\s*:[^{}]*(?=\}\})/gi, '') // o trecho pode ter quebra de linha
+    .replace(/[ \t]*\|\s*TRECHO\s*:[^\n]*?(?=\}\}|$)/gim, ''); // marca malformada não pode aparecer na tela
+  return { texto: saida, removidas, mantidas };
 }
