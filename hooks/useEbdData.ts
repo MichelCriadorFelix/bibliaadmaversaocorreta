@@ -4,6 +4,7 @@ import { EBDContent } from '../types';
 import { generateChapterKey } from '../constants';
 import { generateContent, GenerationProgress } from '../services/geminiService';
 import { iniciar, progredir, AlvoAula } from '../services/geracao';
+import { listarChaves, removerPerolasRepetidas } from '../api/_perolas.js';
 
 // Contagem de palavras VISÍVEIS (sem a explicação oculta de [[termo|...]] nem o comando oculto de {{fonte|ref|...}})
 const visibleWords = (t: string) => String(t)
@@ -113,11 +114,13 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
                 if (p1.length < 800) throw new Error('A parte 1 saiu curta demais. Tente de novo.');
 
                 log('✍️ Fase 3/4: escritor, parte 2 (tópicos finais, gancho e Tipologia)...');
-                const p2Raw: any = await generateContent(JSON.stringify({ plan, part: 2, splitAt, prevTail: p1.slice(-1800), teacherPrompt: customInstructions || '' }), null, true, 'ebd_part', ctx, stage(55, 90, 'Escritor parte 2'));
+                const p2Raw: any = await generateContent(JSON.stringify({ plan, part: 2, splitAt, prevTail: p1.slice(-1800), perolasUsadas: listarChaves(p1), teacherPrompt: customInstructions || '' }), null, true, 'ebd_part', ctx, stage(55, 90, 'Escritor parte 2'));
                 const p2 = (typeof p2Raw === 'string' ? p2Raw : (p2Raw?.text || '')).trim();
                 if (p2.length < 500) throw new Error('A parte 2 saiu curta demais. Tente de novo.');
 
-                res = p1 + '\n\n' + p2;
+                const semRepetidas = removerPerolasRepetidas(p1 + '\n\n' + p2);
+                res = semRepetidas.texto;
+                if (semRepetidas.removidas.length) log(`🧹 Revisor: ${semRepetidas.removidas.length} Pérola(s) repetida(s) removida(s).`);
 
                 // Fase 4: revisor por código (conta palavras visíveis por seção e confere requisitos)
                 setCurrentStatusMessage('Revisor: conferindo volume por seção e requisitos...');
@@ -169,7 +172,7 @@ export function useEbdData(onShowToast: (msg: string, type: 'success' | 'error' 
             };
 
             if (activeTab === 'student') {
-                newContent.student_content = clean;
+                newContent.student_content = removerPerolasRepetidas(clean).texto;
             } else {
                 newContent.teacher_content = clean;
             }

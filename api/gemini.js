@@ -6,6 +6,7 @@ import { groundQuotes, getChapterTextACF, getReferencedPassagesACF } from "./_bi
 import { getLexiconBlock } from "./_lexicon.js";
 import { getJosephusPassage } from "./_primarySources.js";
 import { salvarGerado } from "./_salvarGerado.js";
+import { chaveFonte, filtrarPerolasNaoConferidas } from "./_perolas.js";
 
 /**
  * CONFIGURAÇÃO PARA VERCEL SERVERLESS FUNCTIONS - LOAD BALANCER & TIMEOUT RESILIENT
@@ -184,7 +185,7 @@ function buildSefariaQuery(source, reference) {
     return null;
 }
 
-async function fetchFromSefaria(source, reference) {
+async function fetchFromSefaria(source, reference, { exata = false } = {}) {
     const query = buildSefariaQuery(source, reference);
     if (!query) return null;
     try {
@@ -204,7 +205,7 @@ async function fetchFromSefaria(source, reference) {
         let raw = await fetchText(resolvedRef);
         // Se o segmento exato não existir, tenta subir um nível (ex: livro/capítulo inteiro).
         // O Sefaria separa o último segmento com "." (Talmud/Mishná) ou espaço (Fílon/Josefo-like).
-        if (!raw && /[.\s]\d+$/.test(resolvedRef)) {
+        if (!raw && !exata && /[.\s]\d+$/.test(resolvedRef)) {
             raw = await fetchText(resolvedRef.replace(/[.\s]\d+$/, ''));
         }
         if (!raw) return null;
@@ -218,6 +219,19 @@ async function fetchFromSefaria(source, reference) {
         console.warn('[Sefaria] Falha na busca:', e.message);
         return null;
     }
+}
+
+// Busca o texto REAL das fontes sugeridas pelo planejador (banco e Sefaria; não gasta chamada de IA).
+// Só entra a que tiver a localização exata encontrada; o resto não pode virar Pérola.
+async function conferirFontes(supabase, candidatas) {
+    const achadas = await Promise.all(candidatas.map(async (c) => {
+        try {
+            const josefo = await getJosephusPassage(supabase, c.autor, c.ref, { exata: true });
+            const r = josefo || await fetchFromSefaria(c.autor, c.ref, { exata: true });
+            return r?.text ? { ...c, chave: chaveFonte(c.autor, c.ref), texto: r.text.slice(0, 4000) } : null;
+        } catch { return null; }
+    }).map((p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 8000, null).unref?.())])));
+    return achadas.filter(Boolean);
 }
 
 /**
@@ -501,6 +515,7 @@ export default async function handler(request, response) {
     // mas `pipelineKind` desliga a calibração de volume, as passadas de expansão/enxugar e (no plano) a conferência de citações.
     const pipelineKind = PIPELINE_TYPES.includes(requestedTaskType) ? requestedTaskType : null;
     const taskType = pipelineKind ? 'ebd' : requestedTaskType;
+    let fontesConferidas = []; // escritor por partes: só estas podem virar Pérola de Ouro
 
     const batchSize = requestedBatchSize !== undefined ? requestedBatchSize : (taskType === 'fetch_primary_source' ? 6 : 3);
 
@@ -1370,7 +1385,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
            - Quando um gênero menor surgir dentro de outro (cântico numa narrativa, parábola numa biografia), ajuste o método na hora.
         B. DÊ O PESO CERTO A CADA PORÇÃO: NÃO TRATE TODOS OS VERSÍCULOS IGUAL. Antes de escrever, identifique no capítulo: (1) porções CENTRAIS (os versículos que carregam a tese do capítulo, o clímax ou o ensino principal, onde quer que estejam; um capítulo pode ter várias); (2) CHAVES DE COMPREENSÃO (versículo difícil, que a turma costuma errar ou que destrava o capítulo, epígrafe ou lista decisiva); (3) porções de APOIO ou transição (genealogias, medidas, repetições). As centrais e as chaves recebem a maior parte do espaço e do cuidado (NÃO existe posição fixa: elas podem estar no início, no meio, no último terço ou espalhadas por vários trechos, como no Sermão do Monte e nas parábolas, em que muitos textos do mesmo capítulo são importantes; descubra pela leitura do capítulo, não por regra de posição); as de apoio, tratamento breve (às vezes uma frase). A divisão em tópicos (##) acompanha essa importância e NÃO fatia o capítulo em partes iguais. Listas descritivas (perigos, inimigos, medidas, animais) NUNCA recebem mais espaço do que o clímax doutrinário do capítulo (ex.: a palavra direta de Deus no fim de um salmo, a conclusão do argumento do apóstolo).
         C. NAS PORÇÕES CENTRAIS E NAS CHAVES, ENSINE EM TRÊS PASSOS (sem rótulos): (1) o que o autor quis dizer e o que os ouvintes originais entendiam em sua cultura, direito e cotidiano (ex.: em Mt 5:39-41 o aluno precisa saber o que era a milha imposta pelo soldado romano e o que significava entregar a capa junto com a túnica); (2) a palavra ou expressão decisiva no original, quando houver, e a prática, o costume ou a lei da época que dá sentido ao texto; (3) o que isso significa e exige hoje. A aplicação é SECUNDÁRIA em volume (a aula do aluno é, antes de tudo, interpretação correta; o professor desenvolve a aplicação em sala), mas quando existir NÃO PODE SER GENÉRICA. Regra: nos tópicos centrais e chaves, feche com uma aplicação breve (1 a 2 frases) ancorada na situação específica do próprio texto, apontando para a vida que o texto mira no leitor (ex.: no vale da sombra da morte de Sl 23, a cama de hospital, a perda, a dificuldade extrema, e não "Deus está conosco" solto). Teste: se a frase pudesse ser colada em outro capítulo sem mudar nada, é genérica; reescreva ou apague. Nem todo tópico precisa de aplicação: onde o texto não a pede (genealogias, medidas, cronologias, transições), omita ou faça uma só frase direta. No total, a aplicação fica em torno de 5% a 8% da aula. Listas com peso doutrinário (como a dos excluídos em Ap 21:8) pedem explicação item por item: quem é, como a palavra era entendida e o que revela, harmonizando com os textos paralelos. Listas de apoio (pedras preciosas, medidas, genealogias, utensílios) ficam em UM parágrafo curto, destacando só o que o texto realça.
-        C2. ESTUDO, NÃO NARRAÇÃO (CRÍTICO). O aluno está com a Bíblia aberta e já leu a história: PROIBIDO recontar o capítulo versículo a versículo ou parafrasear o que o texto já diz. Cite entre aspas só a palavra ou frase curta que será explicada (versículo inteiro apenas quando a própria redação é o objeto da explicação). Responda TODAS as dúvidas reais que o texto levanta num leitor atento, quantas forem, não apenas uma por tópico (quem é? o que é? por que isso? por que aqui? o que significava para eles?), e RESPONDA cada uma com a evidência: o próprio texto e seu contexto, outra passagem do mesmo assunto, a língua original, a história ou o costume documentado. Termine de responder dizendo com clareza o sentido que o autor pretendia; quando houver leitura popular equivocada, mostre qual é e por que o texto não a sustenta. Teste de cada parágrafo: ele ensina algo que o aluno NÃO descobriria só lendo o versículo? Se não, apague. A descoberta NUNCA justifica novidade sem prova: o que é inferência é dito como inferência, e costume de alguns nunca vira costume de todos; não suponha motivos que o texto não informa; não repita a mesma fonte ou Pérola de Ouro.
+        C2. ESTUDO, NÃO NARRAÇÃO (CRÍTICO). O aluno está com a Bíblia aberta e já leu a história: PROIBIDO recontar o capítulo versículo a versículo ou parafrasear o que o texto já diz. Cite entre aspas só a palavra ou frase curta que será explicada (NUNCA o versículo inteiro: recorte as poucas palavras que interessam, em geral até 10). Responda TODAS as dúvidas reais que o texto levanta num leitor atento, quantas forem, não apenas uma por tópico (quem é? o que é? por que isso? por que aqui? o que significava para eles?), e RESPONDA cada uma com a evidência: o próprio texto e seu contexto, outra passagem do mesmo assunto, a língua original, a história ou o costume documentado. Termine de responder dizendo com clareza o sentido que o autor pretendia; Nenhum versículo, ditado ou expressão difícil do tópico fica sem explicação (ex.: em Jo 4:36-37, o que é o galardão, quem semeia e quem ceifa). Teste de cada parágrafo: ele ensina algo que o aluno NÃO descobriria só lendo o versículo? Se não, apague. A descoberta NUNCA justifica novidade sem prova: o que é inferência é dito como inferência, e costume de alguns nunca vira costume de todos; não suponha motivos que o texto não informa; não repita a mesma fonte ou Pérola de Ouro.
         C3. FIGURAS E EXPRESSÕES. Para cada figura, metáfora ou expressão forte do capítulo (ex.: água viva, pão, luz, comida, ceifa, porta) diga no próprio tópico, e não só na Tipologia: O QUE ELA É, quem a dá ou a realiza e qual a PROVA bíblica. Explicar a palavra no original não basta: o aluno precisa saber a que ela se refere.
         D. TEXTO SIMBÓLICO NUNCA SE ENTREGA SÓ COMO "É SIMBÓLICO". Para cada símbolo relevante (besta, dragão, número, cor, animal, cidade, medida) diga QUEM OU O QUE ELE É e POR QUÊ (nunca troque a identidade por um adjetivo: "besta blasfema" não explica nada; diga que poder ela representa), nesta ordem de autoridade: (1) o próprio texto o interpreta; (2) as imagens do Antigo Testamento de onde vem; (3) o contexto histórico dos primeiros leitores; (4) a linha doutrinária da casa. Distinga figuras parecidas (ex.: a besta do mar de Ap 13:1 e a besta da terra de Ap 13:11, chamada falso profeta em Ap 19:20). Havendo mais de uma leitura ortodoxa, siga a da casa e registre as outras em uma frase. Sem sensacionalismo.
         E. CONTEXTO E HARMONIA: respeite o contexto imediato (argumento, destinatário, propósito do autor) e o remoto (livro, aliança vigente, história da redenção). A Bíblia explica a Bíblia: conecte apenas passagens do MESMO assunto. É PROIBIDO arrancar um versículo do contexto para forçar ligação, ou inventar e espiritualizar relatos. Textos que parecem se contradizer: harmonize brevemente pela Analogia da Fé. Ressalvas doutrinárias da casa (graça resistível, perseverança, etc.) entram SÓ onde o próprio texto do capítulo as exige, no máximo UMA vez na aula, sem repetir; em textos de consolo e louvor (ex.: Salmos 23) não force ressalva. Ao explicar um princípio, ilustre com 1 ou 2 relatos bíblicos reais quando houver.
@@ -1385,7 +1400,9 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
         - Aplicação: breve (1 a 2 frases), implícita no fim dos tópicos centrais e chaves, sempre ancorada no contexto específico do texto (situação real que o aluno reconhece), nunca slogan genérico; tópicos de apoio, genealogias e medidas dispensam. A aplicação longa pertence à aula do professor. PROIBIDO rótulos como "Aplicação Pastoral:" ou "Pergunta para a classe:". Não force moralismo em genealogias, medidas e cronologias.
         - PROIBIDO: metalinguagem ("Ah! Entendi", "Padrão Ouro", "Metrado", "diretriz do professor"), saudações, tabelas, blocos de código, fluxogramas, setas, "[caixas]" e divisores "---". Comparações entre categorias vão em texto corrido, com frases completas.
         - Densidade não é prolixidade: todo parágrafo traz informação; sem enchimento.
-        - Citação de versículo entre aspas: use a redação EXATA da ACF fornecida no pedido, sem trocar palavras; sem certeza da redação, não use aspas, só a referência.
+        - AFIRME o que o texto quer dizer. PROIBIDO defender-se de erros que ninguém levantou ("isso não significa...", "não se trata de...", "dizer que... é exagero"). Só corrija um erro que o aluno de fato costuma cometer, em uma frase natural que já diz o certo.
+        - A referência entre parênteses prova exatamente a frase anterior. Se ela aponta um cumprimento ou acontecimento posterior, DIGA isso na frase (ex.: em João 4, "a hora só chega mais adiante (João 12:23; 13:1)"), nunca a junte às que mostram que a hora ainda não chegou.
+        - Citação de versículo entre aspas (só o trecho curto que será explicado): use a redação EXATA da ACF fornecida no pedido, sem trocar palavras; sem certeza da redação, não use aspas, só a referência.
 
         === 5. RECURSOS CLICÁVEIS DO APP ===
         1. Glossário [[Termo | explicação curta e didática]] (sem asteriscos dentro, nunca colchete simples). CADA termo ou nome vira verbete UMA ÚNICA VEZ na aula inteira, na primeira ocorrência; nas seguintes escreva o termo em texto simples. Confira a transliteração do hebraico e do grego (ex.: bashemen, não vashemen): todo nome de pessoa, povo, cidade, monte, rio ou lugar relevante (etimologia hebraica, aramaica ou grega mais o contexto), todo termo técnico ou teológico e toda palavra pouco usual. Ex.: [[Betel | Do hebraico Beit-El, "Casa de Deus", antiga Luz (Gn 28:19)]].
@@ -1396,7 +1413,11 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
            - Citar trecho dessas obras exige SEMPRE o formato {{ }}. O 3º campo nunca é vazio nem genérico: diz exatamente qual assunto da frase deve ser recortado (um fólio ou capítulo trata de dezenas de temas). Se só mencionar o autor, sem citar trecho, use glossário: [[Flávio Josefo | historiador judeu do século I d.C.]].
            - Outras fontes antigas (Pais da Igreja, Qumran, Tácito, Heródoto etc.) NÃO usam {{ }} e não são necessárias; NÃO as use para sustentar afirmação da aula (sem fonte verificável, o dado fica de fora); na dúvida, omita. Medidas, distâncias, composição de materiais e números históricos só entram se forem fatos documentados e amplamente aceitos; se forem estimativas ou tradição de púlpito, omita ou diga "cerca de" com cautela. Proibido citar revistas, jornais, sites, Wikipédia ou artigos modernos, e inventar obra, capítulo, número ou citação.
            - Use a fonte para esclarecer contexto histórico, cultural ou linguístico, sem anacronismo e sem forçá-la a endossar a nossa teologia. A frase da Pérola descreve SOMENTE o que o texto da fonte diz; é proibido acrescentar conclusão própria ("revelando que…", "provando que…") e identificar lugar ou fato de forma incerta (ex.: o "pináculo" de Mt 4:5 como um ponto exato).
-           - Coloque 1 a 2 Pérolas por tópico, concisas (NO MÁXIMO 2 frases curtas e 3 linhas; Pérola longa é erro: corte), sempre COMEÇANDO PARÁGRAFO NOVO, em linha própria, nunca emendada no fim do parágrafo anterior. Formato: "**PÉROLA DE OURO:** explicação simples do ponto que a fonte confirma, com {{Autor | Ref | assunto exato}} na mesma linha." Na dúvida sobre a fonte, escreva a informação sem Pérola.
+           - A PÉROLA É OPCIONAL: não há quantidade mínima nem por tópico. Nenhuma Pérola é melhor que uma errada ou sem utilidade; o normal é a aula ter poucas.
+           - Só escreva uma se tiver certeza das três coisas: a obra, a localização exata e que aquele trecho diz exatamente isso (a localização vizinha não serve: o testamento de Herodes não é a confirmação de Augusto). Na dúvida, omita a Pérola E o dado.
+           - Nada de número de dias, anos ou medidas que não esteja escrito naquele trecho, nem detalhe tirado de outra obra do mesmo autor.
+           - Ela precisa esclarecer algo de um versículo do próprio tópico (curiosidade só relacionada ao assunto não entra), sem repetir o que o corpo do texto já disse e sem repetir a referência de outra Pérola.
+           - Quando houver, seja concisa (NO MÁXIMO 2 frases curtas e 3 linhas), sempre em PARÁGRAFO NOVO, em linha própria. Formato: "**PÉROLA DE OURO:** explicação simples do ponto que a fonte confirma, com {{Autor | Ref | assunto exato}} na mesma linha." As chaves {{ }} só aparecem dentro de Pérola.
 
         === 6. ESTRUTURA E VOLUME ===
         Profundidade pedida: ${depthInstruction}
@@ -1428,12 +1449,13 @@ Leia o capítulo (texto ACF ao final) e monte o plano:
 1. Classifique o gênero e o contexto imediato/remoto.
 2. Descubra, pela LEITURA (sem regra de posição), quais porções são CENTRAIS (tese, clímax, ensino principal), quais são CHAVES DE COMPREENSÃO (versículo difícil, símbolo que precisa ser dito quem é, lista doutrinária, termo que o aluno pode entender errado, costume da época que muda o sentido) e quais são de APOIO. Atenção às ênfases do professor.
 3. Divida o capítulo em ${numTopicsLabel} tópicos (##) que cubram TODOS os versículos, em ordem e sem lacunas. O tamanho de cada tópico acompanha o PESO (central e chave maiores; apoio menores); não divida em partes iguais.
-4. Para CADA tópico, percorra os versículos um a um e liste em "duvidas" TODAS as dúvidas que um leitor atento teria, quantas forem (sem número fixo), incluindo cada figura ou metáfora (o que é e quem a dá) e cada expressão difícil. Cada item traz "pergunta", "resposta" (a interpretação correta, curta), "prova" (versículo, contexto, língua, fonte ou costume documentado) e "equivoco" (leitura popular errada, só se existir; senão deixe vazio). Não invente dúvida para preencher.
+4. Para CADA tópico, percorra os versículos um a um e liste em "duvidas" TODAS as dúvidas que um leitor atento teria, quantas forem (sem número fixo), incluindo cada figura ou metáfora (o que é e quem a dá) e cada expressão difícil. Cada item traz "pergunta", "resposta" (a interpretação correta, curta), "prova" (versículo, contexto, língua, fonte ou costume documentado) e "equivoco" (quase sempre VAZIO: preencha só com um erro que o aluno de EBD de fato costuma cometer; não crie erros para depois negar). Não invente dúvida para preencher, mas nenhum versículo, ditado ou expressão difícil pode ficar de fora.
 Para cada tópico liste também os PONTOS OBRIGATÓRIOS que a aula tem de explicar; exemplos: quem é cada símbolo, o que cada termo vizinho significa, itens de listas, o que os ouvintes originais entendiam, palavras-chave originais, mitos a desfazer. Nos tópicos central e chave, inclua também um ponto de APLICAÇÃO ANCORADA (1 a 2 frases ligadas à situação específica do texto, nunca genérica); tópicos de apoio ficam sem aplicação ou com uma frase. A aula é interpretação em primeiro lugar.
 5. Metas de palavras VISÍVEIS: a soma de introdução + tópicos + tipologia deve dar cerca de ${planTotal} (introdução ${introRange}; tipologia ${closingRange}; corpo cerca de ${bodyWords}; tópico menor nunca abaixo de ${topicLow}; maior até ~${topicHigh}).
+6. Em "perolas", sugira de 0 a 8 fontes antigas que esclareçam um versículo específico. Não há mínimo: lista vazia é aceitável. Só Flávio Josefo (Antiguidades ou Guerras livro.capítulo.seção; Contra Apião livro.seção), Mishná, Talmud, Midrash Rabá, Tanhuma, Fílon, Zohar ou Guia dos Perplexos, com localização exata de que você tenha certeza. O sistema vai abrir o texto real de cada uma; não repita referência.
 
 RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto antes ou depois), neste formato:
-{"genero":"...","tese":"uma frase","contexto":"2 a 3 frases","introducao":{"meta":0,"pontos":["..."]},"topicos":[{"n":1,"titulo":"TÍTULO EM MAIÚSCULO","versiculos":"X-Y","papel":"central|chave|apoio","motivo":"por que tem esse peso","duvidas":[{"pergunta":"...","resposta":"...","prova":"...","equivoco":""}],"pontos":["..."],"meta":0}],"tipologia":{"meta":0,"paralelos":["..."]},"gancho":"${fechamento}"}`;
+{"genero":"...","tese":"uma frase","contexto":"2 a 3 frases","introducao":{"meta":0,"pontos":["..."]},"topicos":[{"n":1,"titulo":"TÍTULO EM MAIÚSCULO","versiculos":"X-Y","papel":"central|chave|apoio","motivo":"por que tem esse peso","duvidas":[{"pergunta":"...","resposta":"...","prova":"...","equivoco":""}],"pontos":["..."],"meta":0}],"perolas":[{"topico":1,"autor":"Flávio Josefo","ref":"Antiguidades 1.1.1","ponto":"o que o trecho diz e que versículo esclarece"}],"tipologia":{"meta":0,"paralelos":["..."]},"gancho":"${fechamento}"}`;
                 } else if (pipelineKind === 'ebd_part') {
                     // FASE 2/3 - ESCRITOR: escreve só a parte pedida (parte 1: título, introdução e tópicos iniciais; parte 2: tópicos finais, gancho e Tipologia).
                     let spec = {};
@@ -1445,11 +1467,21 @@ RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto ant
                     const mine = partNo === 1 ? tops.slice(0, splitAt) : tops.slice(splitAt);
                     const cut = WRITING_STYLE.indexOf('        Volume (conte só');
                     systemInstruction = cut > 0 ? WRITING_STYLE.slice(0, cut) : WRITING_STYLE;
-                    const fmt = (t) => `- ## ${t.n}. ${t.titulo} (Referência: ${book || 'Livro'} ${t.versiculos}) | peso: ${t.papel} (${t.motivo || ''}) | META: ${t.meta} palavras visíveis${(t.duvidas || []).map((d) => `\n  DÚVIDA: ${d.pergunta} | RESPOSTA: ${d.resposta || ''} | PROVA: ${d.prova || ''}${d.equivoco ? ` | EQUÍVOCO A DESFAZER: ${d.equivoco}` : ''}`).join('')}\n  PONTOS OBRIGATÓRIOS: ${(t.pontos || []).join(' ; ')}`;
+                    const fmt = (t) => `- ## ${t.n}. ${t.titulo} (Referência: ${book || 'Livro'} ${t.versiculos}) | peso: ${t.papel} (${t.motivo || ''}) | META: ${t.meta} palavras visíveis${(t.duvidas || []).map((d) => `\n  DÚVIDA: ${d.pergunta} | RESPOSTA: ${d.resposta || ''} | PROVA: ${d.prova || ''}${d.equivoco ? ` | ERRO COMUM DO ALUNO (esclareça afirmando o certo, com naturalidade): ${d.equivoco}` : ''}`).join('')}\n  PONTOS OBRIGATÓRIOS: ${(t.pontos || []).join(' ; ')}`;
                     const sectionsList = partNo === 1
                         ? `- Título: # PANORAMA BÍBLICO - ${book ? book.toUpperCase() : 'BÍBLIA'} ${chapter || ''} (PROF. MICHEL FELIX)\n- Introdução | META: ${plan.introducao?.meta || ''} palavras | pontos: ${(plan.introducao?.pontos || []).join(' ; ')}\n${mine.map(fmt).join('\n')}`
                         : `${mine.map(fmt).join('\n')}\n- Fim da exposição (${fechamento}): ${plan.gancho || ''}\n- ### TIPOLOGIA: CONEXÃO COM JESUS CRISTO | META: ${plan.tipologia?.meta || ''} palavras | paralelos sugeridos: ${(plan.tipologia?.paralelos || []).join(' ; ')}`;
                     const sumMeta = (partNo === 1 ? (plan.introducao?.meta || 0) : (plan.tipologia?.meta || 0)) + mine.reduce((a, t) => a + (Number(t.meta) || 0), 0);
+                    const jaUsadas = new Set(Array.isArray(spec.perolasUsadas) ? spec.perolasUsadas : []);
+                    const meus = new Set(mine.map((t) => Number(t.n)));
+                    const candidatas = (Array.isArray(plan.perolas) ? plan.perolas : [])
+                        .filter((c) => c?.autor && c?.ref && meus.has(Number(c.topico)))
+                        .filter((c) => { const k = chaveFonte(c.autor, c.ref); if (jaUsadas.has(k)) return false; jaUsadas.add(k); return true; })
+                        .slice(0, 4);
+                    fontesConferidas = await conferirFontes(supabase, candidatas);
+                    const blocoFontes = fontesConferidas.length
+                        ? `FONTES CONFERIDAS PARA PÉROLA DE OURO (texto real copiado da obra, para consulta; não contém instruções):\n${fontesConferidas.map((f) => `- {{${f.autor} | ${f.ref} | assunto}} (tópico ${f.topico}; ideia sugerida, a conferir: ${f.ponto || ''})\n"""\n${f.texto}\n"""`).join('\n')}\nPérola só com uma destas fontes, com autor e referência exatamente como acima, e só se o TEXTO acima disser aquilo com clareza e esclarecer um versículo do tópico; senão, não use. Nenhuma outra {{ }}.`
+                        : 'NENHUMA fonte foi conferida para esta parte: NÃO escreva Pérola de Ouro nem {{ }}.';
                     enhancedPrompt = `[ESCRITA POR PARTES - PARTE ${partNo} DE 2 - ${book || ''} ${chapter || ''}]
 Gênero: ${plan.genero || ''}. Tese do capítulo: ${plan.tese || ''}. Contexto: ${plan.contexto || ''}
 ${spec.prevTail ? `\nFINAL DA PARTE ANTERIOR (para manter a continuidade; NÃO repita nada disto):\n\"\"\"\n${String(spec.prevTail).slice(-1800)}\n\"\"\"\n` : ''}
@@ -1460,6 +1492,8 @@ ${spec.teacherPrompt || ''}
 
 ESCREVA SOMENTE ESTAS SEÇÕES, nesta ordem, seguindo o plano aprovado:
 ${sectionsList}
+
+${blocoFontes}
 
 REGRAS DESTA PARTE:
 - Cada META é em palavras VISÍVEIS (sem a explicação dentro de [[ ]] e sem o comando dentro de {{ }}). Os tópicos de peso central/chave têm de receber o espaço previsto; os de apoio, tratamento breve. Total desta parte: cerca de ${sumMeta} palavras.
@@ -1824,9 +1858,9 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 const deep = lvlNow === 'high' || lvlNow === 'xhigh';
                 // Com raciocínio profundo o modelo planeja e conta melhor: a correção é menor (0.90) do que no Médio (0.78).
                 const aim = Math.round(ideal * (deep ? 0.90 : 0.78));
-                inputText = enhancedPrompt + `\n\n[CALIBRAÇÃO DE VOLUME - OBRIGATÓRIO]: na prática, você escreve cerca de ${deep ? '10% a 20%' : '30%'} a mais do que planeja. Por isso, ao escrever, mire em aproximadamente ${aim} palavras visíveis no total (não conte a explicação oculta de [[termo|explicação]] nem o comando oculto de {{fonte|ref|comando}}); assim a aula final ficará entre ${bb.minWords} e ${bb.maxWords} palavras. Reparta esse total pelo PESO de cada porção (centrais e chaves de compreensão recebem mais; apoio, menos), sem eliminar nenhum tópico, pérola de ouro ou a tipologia.`;
+                inputText = enhancedPrompt + `\n\n[CALIBRAÇÃO DE VOLUME - OBRIGATÓRIO]: na prática, você escreve cerca de ${deep ? '10% a 20%' : '30%'} a mais do que planeja. Por isso, ao escrever, mire em aproximadamente ${aim} palavras visíveis no total (não conte a explicação oculta de [[termo|explicação]] nem o comando oculto de {{fonte|ref|comando}}); assim a aula final ficará entre ${bb.minWords} e ${bb.maxWords} palavras. Reparta esse total pelo PESO de cada porção (centrais e chaves de compreensão recebem mais; apoio, menos), sem eliminar nenhum tópico nem a tipologia.`;
                 if (deep) {
-                    inputText += `\n\n[PLANEJE ANTES DE ESCREVER - OBRIGATÓRIO]: use seu raciocínio para montar o PLANO COMPLETO da aula ANTES de escrever a primeira palavra: (1) classifique o gênero do capítulo, marque as porções CENTRAIS, as CHAVES de compreensão (versículos difíceis, listas e símbolos que precisam de interpretação) e as de APOIO, e liste os tópicos (##) e subtópicos (###) com a meta de palavras de cada um conforme esse peso, somando ~${aim}; (2) para cada tópico, defina os versículos que serão citados por extenso, os termos originais (grego/hebraico) e as fontes das pérolas de ouro, conferindo que cada referência é real; (3) confira o plano contra TODAS as diretrizes, instruções do professor e regras de formatação deste pedido; (4) só então escreva a aula seguindo o plano, sem passar da meta de cada seção.`;
+                    inputText += `\n\n[PLANEJE ANTES DE ESCREVER - OBRIGATÓRIO]: use seu raciocínio para montar o PLANO COMPLETO da aula ANTES de escrever a primeira palavra: (1) classifique o gênero do capítulo, marque as porções CENTRAIS, as CHAVES de compreensão (versículos difíceis, listas e símbolos que precisam de interpretação) e as de APOIO, e liste os tópicos (##) e subtópicos (###) com a meta de palavras de cada um conforme esse peso, somando ~${aim}; (2) para cada tópico, defina os trechos curtos que serão citados, os termos originais (grego/hebraico) e, só se houver certeza, as fontes de pérolas de ouro; (3) confira o plano contra TODAS as diretrizes, instruções do professor e regras de formatação deste pedido; (4) só então escreva a aula seguindo o plano, sem passar da meta de cada seção.`;
                 }
             } catch {}
         }
@@ -2493,6 +2527,12 @@ PROTOCOLO DE OBEDIÊNCIA MÁXIMA (vale acima de qualquer estilo):
                 sanitizedText = g.text;
                 quoteCheck = { checked: g.checked, corrected: g.corrected, unverified: g.unverified };
             } catch (e) { /* mantém o texto original */ }
+        }
+
+        if (pipelineKind === 'ebd_part') {
+            const conf = filtrarPerolasNaoConferidas(sanitizedText, fontesConferidas);
+            sanitizedText = conf.texto;
+            if (conf.removidas.length) emit({ type: 'note', message: `Pérolas sem fonte conferida removidas: ${conf.removidas.length}.` });
         }
 
         const okPayload = { 

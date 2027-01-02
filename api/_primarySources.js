@@ -2,7 +2,8 @@
 // Coleção "josephus": id "jos_<obra>_<livro>_<capítulo>", { sections: { "1": "...", "2": "..." } }
 const stripAccents = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-export async function getJosephusPassage(supabase, source, reference) {
+// exata: só devolve se achar a seção pedida (usado para conferir Pérolas antes de escrever)
+export async function getJosephusPassage(supabase, source, reference, { exata = false } = {}) {
   if (!supabase || !/jose?f|josephus/i.test(stripAccents(String(source)))) return null;
   const ref = stripAccents(String(reference).toLowerCase());
   let work = null;
@@ -24,6 +25,7 @@ export async function getJosephusPassage(supabase, source, reference) {
 
   const names = { ant: 'Antiguidades dos Judeus', war: 'Guerras dos Judeus', apion: 'Contra Apião' };
   const label = work === 'apion' ? `${names[work]} ${book}.${section}` : `${names[work]} ${book}.${chapter}${section ? '.' + section : ''}`;
+  if (exata) return section && row.sections[String(section)] ? { ref: label, text: row.sections[String(section)] } : null;
   if (section && row.sections[String(section)]) {
     const next = row.sections[String(section + 1)];
     const text = row.sections[String(section)] + (next ? `\n\n[seção seguinte, ${section + 1}]: ${next}` : '');
