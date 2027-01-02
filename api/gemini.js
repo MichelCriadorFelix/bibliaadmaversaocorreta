@@ -1,3 +1,4 @@
+import { posicaoNoLivro } from './_livros.js';
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
@@ -1313,6 +1314,16 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
             else if (taskType === 'ebd' || taskType === 'upgrade_ebd') {
                 let depthInstruction = "";
                 const pageBudget = buildPageBudgetPlan(targetPages, 3);
+                const posicao = posicaoNoLivro(book, chapter);
+                // Capítulo do meio: introdução curta; as palavras que sobram vão para os tópicos.
+                if (!posicao.primeiro && !posicao.ultimo) {
+                    const [a, b] = pageBudget.introRange.split(' a ').map(Number);
+                    const sobra = Math.round((a + b) / 2) - 90;
+                    pageBudget.introRange = '70 a 110';
+                    pageBudget.bodyWords += sobra;
+                    pageBudget.topicAvg += Math.round(sobra / 4);
+                    pageBudget.topicHigh = Math.round(pageBudget.topicAvg * 1.5);
+                }
                 const { pages, baseWordCount, minWords, maxWords, wordCountTarget, numTopicsLabel, introRange, closingRange, topicWordRange, bodyWords, topicAvg, topicHigh, topicLow } = pageBudget;
                 const isUpgrade = taskType === 'upgrade_ebd';
                 
@@ -1324,9 +1335,16 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
                     depthInstruction = "Análise exegética e teológica aprofundada com uso abundante de palavras-chave nos idiomas originais (hebraico/aramaico/grego), intenção autoral e recepção dos ouvintes originais, onomástica e toponímia clicável, debates teológicos, harmonia canônica e contexto histórico detalhado, dimensionada para cobrir o capítulo dentro do limite de páginas solicitado.";
                 }
 
+                // Fim da exposição: gancho para o próximo capítulo ou, no último, o encerramento do livro.
+                const fechamento = !posicao.ultimo
+                    ? 'gancho instigante para o capítulo seguinte'
+                    : posicao.proximo
+                        ? `encerramento do livro de ${book} em 3 a 5 frases: retome a mensagem do livro inteiro e prepare o aluno para o próximo livro, ${posicao.proximo}`
+                        : `encerramento do livro de ${book} e de toda a Bíblia em 3 a 5 frases`;
+
                 const introInstruction = (chapter === 1) 
                     ? "2. INTRODUÇÃO GERAL:\n           Texto rico contextualizando O LIVRO (autor, data, propósito) e o cenário deste primeiro capítulo."
-                    : `2. INTRODUÇÃO DO CAPÍTULO (COM COSTURA DE TRANSIÇÃO):\n           Inicie com 1 ou 2 frases fazendo a ponte viva com o desfecho do capítulo anterior (${chapter - 1}), situando a continuidade da narrativa, e então FOQUE EXCLUSIVAMENTE no contexto imediato do capítulo ${chapter}. NÃO repita a introdução geral do livro de ${book} (autoria, data, etc), pois já foi dada nos capítulos anteriores.`;
+                    : `2. INTRODUÇÃO DO CAPÍTULO (COM COSTURA DE TRANSIÇÃO):\n           Inicie com 1 ou 2 frases fazendo a ponte viva com o desfecho do capítulo anterior (${chapter - 1}), situando a continuidade da narrativa, e então FOQUE EXCLUSIVAMENTE no contexto imediato do capítulo ${chapter}. Introdução CURTA, de ${introRange} palavras. NÃO repita a introdução geral do livro de ${book} (autoria, data, etc), pois já foi dada nos capítulos anteriores.`;
 
                 const WRITING_STYLE = `
         ATUE COMO: Professor Michel Felix, teólogo e exegeta sênior, doutor em Bíblia e História Antiga, com a didática magistral do EBD Panorama (Padrão Ouro).
@@ -1386,7 +1404,7 @@ INSTRUÇÕES FINAIS DE RENDERIZAÇÃO:
         1. # PANORAMA BÍBLICO - ${book ? book.toUpperCase() : 'BÍBLIA'} ${chapter || ''} (PROF. MICHEL FELIX), uma vez.
         ${introInstruction}
         3. ${numTopicsLabel} tópicos: "## 1. TÍTULO EM MAIÚSCULO (Referência: ${book || 'Livro'} X:Y-Z)", com subtópicos "###" quando ajudarem, análise versículo a versículo conforme os pesos da seção 3.B.
-        4. Última frase da exposição: gancho instigante para o capítulo seguinte.
+        4. Fim da exposição: ${fechamento}.
         5. "### TIPOLOGIA: CONEXÃO COM JESUS CRISTO" (único apêndice): de 1 a 5 paralelos (tipicamente 2 a 4) numerados "1. Título do paralelo: ...", cada um com UM parágrafo de 2 a 3 linhas ligando a figura do texto a Cristo, com a referência do capítulo e a do Novo Testamento que sela a tipologia. Sem alegoria forçada, sem texto corrido e sem "#" nos itens. Ex.: "1. O Sacrifício Sem Defeito: A exigência de animais sem defeito (${book || 'Lv'} ${chapter || '22'}:19-20) prefigura Jesus, o Cordeiro sem mácula cujo sangue nos resgatou (1 Pe 1:18-19)."
         Volume (conte só o texto VISÍVEL: sem a explicação dentro de [[ ]] e sem o comando dentro de {{ }}):
         - TOTAL entre ${minWords} e ${maxWords} palavras (${pages} páginas; 1 página = 600). Nem menos, nem mais.
@@ -1415,7 +1433,7 @@ Para cada tópico liste também os PONTOS OBRIGATÓRIOS que a aula tem de explic
 5. Metas de palavras VISÍVEIS: a soma de introdução + tópicos + tipologia deve dar cerca de ${planTotal} (introdução ${introRange}; tipologia ${closingRange}; corpo cerca de ${bodyWords}; tópico menor nunca abaixo de ${topicLow}; maior até ~${topicHigh}).
 
 RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto antes ou depois), neste formato:
-{"genero":"...","tese":"uma frase","contexto":"2 a 3 frases","introducao":{"meta":0,"pontos":["..."]},"topicos":[{"n":1,"titulo":"TÍTULO EM MAIÚSCULO","versiculos":"X-Y","papel":"central|chave|apoio","motivo":"por que tem esse peso","duvidas":[{"pergunta":"...","resposta":"...","prova":"...","equivoco":""}],"pontos":["..."],"meta":0}],"tipologia":{"meta":0,"paralelos":["..."]},"gancho":"frase de transição para o capítulo seguinte"}`;
+{"genero":"...","tese":"uma frase","contexto":"2 a 3 frases","introducao":{"meta":0,"pontos":["..."]},"topicos":[{"n":1,"titulo":"TÍTULO EM MAIÚSCULO","versiculos":"X-Y","papel":"central|chave|apoio","motivo":"por que tem esse peso","duvidas":[{"pergunta":"...","resposta":"...","prova":"...","equivoco":""}],"pontos":["..."],"meta":0}],"tipologia":{"meta":0,"paralelos":["..."]},"gancho":"${fechamento}"}`;
                 } else if (pipelineKind === 'ebd_part') {
                     // FASE 2/3 - ESCRITOR: escreve só a parte pedida (parte 1: título, introdução e tópicos iniciais; parte 2: tópicos finais, gancho e Tipologia).
                     let spec = {};
@@ -1430,7 +1448,7 @@ RESPONDA SOMENTE COM JSON VÁLIDO (sem markdown, sem comentários, sem texto ant
                     const fmt = (t) => `- ## ${t.n}. ${t.titulo} (Referência: ${book || 'Livro'} ${t.versiculos}) | peso: ${t.papel} (${t.motivo || ''}) | META: ${t.meta} palavras visíveis${(t.duvidas || []).map((d) => `\n  DÚVIDA: ${d.pergunta} | RESPOSTA: ${d.resposta || ''} | PROVA: ${d.prova || ''}${d.equivoco ? ` | EQUÍVOCO A DESFAZER: ${d.equivoco}` : ''}`).join('')}\n  PONTOS OBRIGATÓRIOS: ${(t.pontos || []).join(' ; ')}`;
                     const sectionsList = partNo === 1
                         ? `- Título: # PANORAMA BÍBLICO - ${book ? book.toUpperCase() : 'BÍBLIA'} ${chapter || ''} (PROF. MICHEL FELIX)\n- Introdução | META: ${plan.introducao?.meta || ''} palavras | pontos: ${(plan.introducao?.pontos || []).join(' ; ')}\n${mine.map(fmt).join('\n')}`
-                        : `${mine.map(fmt).join('\n')}\n- Última frase da exposição (gancho para o próximo capítulo): ${plan.gancho || ''}\n- ### TIPOLOGIA: CONEXÃO COM JESUS CRISTO | META: ${plan.tipologia?.meta || ''} palavras | paralelos sugeridos: ${(plan.tipologia?.paralelos || []).join(' ; ')}`;
+                        : `${mine.map(fmt).join('\n')}\n- Fim da exposição (${fechamento}): ${plan.gancho || ''}\n- ### TIPOLOGIA: CONEXÃO COM JESUS CRISTO | META: ${plan.tipologia?.meta || ''} palavras | paralelos sugeridos: ${(plan.tipologia?.paralelos || []).join(' ; ')}`;
                     const sumMeta = (partNo === 1 ? (plan.introducao?.meta || 0) : (plan.tipologia?.meta || 0)) + mine.reduce((a, t) => a + (Number(t.meta) || 0), 0);
                     enhancedPrompt = `[ESCRITA POR PARTES - PARTE ${partNo} DE 2 - ${book || ''} ${chapter || ''}]
 Gênero: ${plan.genero || ''}. Tese do capítulo: ${plan.tese || ''}. Contexto: ${plan.contexto || ''}
