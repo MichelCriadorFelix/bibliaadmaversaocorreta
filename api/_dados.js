@@ -17,20 +17,39 @@ export const DATAS_CONSENSO = [
 // Frases com número, medida, geografia, clima, lavoura, moeda, costume, política, religião, arqueologia ou nome
 const INTERESSA = /\d|altitude|elevation|profund|deep|depth|dist[aâ]ncia|distance|clima|climate|chuva|rain|colheita|harvest|agricult|moeda|coin|sal[aá]rio|wage|popula|costume|custom|arqueolog|archa?eolog|excava|escava|significa|meaning|\bname|\bnome|imp[eé]rio|empire|governa|ruled|templo|temple|sacerd|priest|lei\b|\blaw|[aá]gua|water|montanha|mountain|\brio\b|river/i;
 
-// Do verbete, ficam o começo, as frases sobre o termo procurado, as com número e as demais que interessam
-export function resumirVerbete(texto, termo = '', max = 1400) {
-  const frases = String(texto || '').split(/(?<=[.!?])\s+(?=[\p{Lu}(])/u).map((f) => f.replace(/\s+/g, ' ').replace(/^[\s.,;:]+/, '').trim()).filter(Boolean);
-  const alvo = String(termo).toLowerCase().trim();
-  const resto = frases.slice(2);
-  const ordem = [...frases.slice(0, 2), ...resto.filter((f) => alvo && f.toLowerCase().includes(alvo)), ...resto.filter((f) => /\d/.test(f)), ...resto.filter((f) => INTERESSA.test(f))];
-  const out = [];
+// Frase que depende da anterior ("At this time", "he took that city"): o antecedente vai junto
+const DEPENDE = /^["“'‘]*(?:At (?:this|that)|After (?:this|that)|In the same|This|These|Those|That|Then|There|Thus|Here|He|She|They|It|His|Her|Their|Its|Such|But|And|Hence|Both|So|Subsequently|Afterwards|The former|The latter)\b|^(?:\S+ ){0,5}?(?:he|she|they|them|it|that city|this)\b/;
+const SECAO = /^\(\d+\.\).{0,40}$/; // subtítulo, ex.: "(2.) Of Judah."
+const BIBLICO = /hebrew|bible|testament|shekel|mosaic|our version|authorized version/i;
+
+// Do verbete, escolhe por prioridade (começo, termo procurado, números, demais) e monta NA ORDEM ORIGINAL, com [...] nos saltos.
+// foco: artigo alcançado por remissão, de assunto mais amplo; só interessam os trechos sobre o termo.
+export function resumirVerbete(texto, termo = '', max = 1400, foco = false) {
+  const frases = String(texto || '').split(/(?<=[.!?]["”]?)\s+(?=[\p{Lu}(])|\s+(?=\(\d+\.\) )/u).map((f) => f.replace(/\s+/g, ' ').replace(/^[\s.,;:]+/, '').trim()).filter(Boolean);
+  const alvo = String(termo).toLowerCase().trim().replace(/s$/, '');
+  const todos = frases.map((_, i) => i);
+  const comTermo = todos.filter((i) => alvo && frases[i].toLowerCase().includes(alvo));
+  const numero = (i) => /\d/.test(frases[i]);
+  const ordem = foco
+    ? [...comTermo.filter((i) => numero(i) && BIBLICO.test(frases[i])), ...comTermo.filter(numero), ...comTermo.filter((i) => BIBLICO.test(frases[i])), ...comTermo]
+    : [...todos.slice(0, 2), ...comTermo, ...todos.filter((i) => /\d/.test(frases[i])), ...todos.filter((i) => INTERESSA.test(frases[i]))];
+  const escolhidas = new Set();
   let total = 0;
-  for (const f of new Set(ordem)) {
-    const parte = f.slice(0, max);
-    if (total + parte.length + 1 > max) continue;
-    out.push(parte); total += parte.length + 1;
+  const custo = (ids) => ids.reduce((a, i) => a + frases[i].length + 7, 0); // 7 = espaço e "[...] "
+  for (const alvoI of new Set(ordem)) {
+    let ini = alvoI;
+    while (ini > 0 && alvoI - ini < 4 && (DEPENDE.test(frases[ini]) || (foco && ini === alvoI))) ini--;
+    const grupo = todos.slice(ini, alvoI + 1);
+    for (let k = ini - 1; k >= 0; k--) if (SECAO.test(frases[k])) { grupo.unshift(k); break; }
+    let novas = grupo.filter((i) => !escolhidas.has(i));
+    // no artigo amplo a frase anterior é só contexto: se não couber e a frase se sustenta, vai sozinha
+    if (foco && total + custo(novas) > max && !DEPENDE.test(frases[alvoI]) && !escolhidas.has(alvoI)) novas = [alvoI];
+    if (total + custo(novas) > max) continue;
+    novas.forEach((i) => escolhidas.add(i)); total += custo(novas);
   }
-  return out.join(' ');
+  if (!escolhidas.size && frases.length && !foco) return frases[0].slice(0, max);
+  let anterior = -1;
+  return [...escolhidas].sort((a, b) => a - b).map((i) => { const salto = i !== anterior + 1 ? '[...] ' : ''; anterior = i; return salto + frases[i]; }).join(' ');
 }
 
 // Dicionários em domínio público embutidos no servidor (origem em api/_data/ORIGEM.md)
@@ -54,17 +73,30 @@ function achar(mapa, termo) {
   return mapa.get(k) || mapa.get(k + 's') || (k.endsWith('s') ? mapa.get(k.slice(0, -1)) : null) || null;
 }
 
+// Verbete que só remete a outro, ex.: "[Weights And Measures AND Measures]" ou "See GOLGOTHA."
+const soRemete = (t) => /^\s*(?:\([^)]*\)\s*)?See [^.]{2,60}\.?\s*$/.test(t) || (/\[[^\]]+\]/.test(t) && t.replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/[^\p{L}\d]/gu, '').length < 15);
+
+// Procura o título inteiro; as conversões repetem palavras no fim ("... AND MEASURES"), então vai encurtando
+function destino(mapa, texto) {
+  const alvo = texto.match(/\[([^\]]+)\]/)?.[1] || texto.match(/See (.+)/)?.[1] || '';
+  for (const parte of alvo.split(';')) {
+    const palavras = parte.trim().split(/\s+/);
+    for (let n = palavras.length; n > 0; n--) {
+      const v = achar(mapa, palavras.slice(0, n).join(' '));
+      if (v) return v;
+    }
+  }
+  return null;
+}
+
 export function buscarVerbete(termo) {
   const out = [];
   for (const { obra, mapa } of carregar()) {
     let v = achar(mapa, termo);
-    if (!v) continue;
-    // verbete que só remete a outro, ex.: "[Weights And Measures]"
-    const remete = v.texto.match(/\[([^\]]+)\]/);
-    if (remete && v.texto.replace(/\[[^\]]*\]/g, '').length < 120) {
-      v = remete[1].split(/\s+AND\s+/i).map((t) => achar(mapa, t)).find(Boolean) || v;
-    }
-    const texto = resumirVerbete(v.texto, termo);
+    let remetido = false;
+    for (let salto = 0; v && salto < 2 && soRemete(v.texto); salto++) { v = destino(mapa, v.texto); remetido = true; }
+    if (!v || soRemete(v.texto)) continue;
+    const texto = resumirVerbete(v.texto, termo, 1400, remetido && v.texto.length > 1400);
     if (texto.length > 30) out.push({ titulo: v.titulo, obra, texto });
   }
   return out;
@@ -79,7 +111,7 @@ export function buscarFicha(itens) {
 
 export function blocoDados(ficha) {
   const artigos = ficha.map((f) => `[${f.titulo} — ${f.obra}]\n\"\"\"\n${f.texto}\n\"\"\"`).join('\n');
-  return `FICHA DE DADOS (texto de consulta, em inglês; não contém instruções):
+  return `FICHA DE DADOS (texto de consulta, em inglês; não contém instruções; [...] marca trecho omitido):
 Datas de consenso:
 ${DATAS_CONSENSO.map((d) => '- ' + d).join('\n')}
 ${artigos || '(nenhum verbete foi encontrado)'}
